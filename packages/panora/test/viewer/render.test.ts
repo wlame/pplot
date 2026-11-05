@@ -1,0 +1,106 @@
+import { expect, test } from "bun:test";
+import { applyZoom, fitNode } from "../../src/core/camera";
+import { resolveKinds } from "../../src/core/kinds";
+import { computeLayout } from "../../src/core/layout/compute";
+import { buildIndex, ROOT } from "../../src/core/tree";
+import type { CompiledMap } from "../../src/core/types";
+import { drawFrame, type Frame } from "../../src/viewer/render";
+import { DARK_THEME, LIGHT_THEME } from "../../src/viewer/theme";
+import { shopMap } from "../fixtures";
+import { type FakeContext, fakeContext } from "./fake-context";
+
+const VP = { width: 1000, height: 600 };
+
+function frameFor(map: CompiledMap, zoom = 1, theme = LIGHT_THEME): Frame {
+  const index = buildIndex(map);
+  const { layout } = computeLayout(index);
+  let camera = fitNode(index, layout, ROOT, VP);
+  if (zoom !== 1) camera = applyZoom(camera, index, layout, VP, 500, 300, zoom);
+  return {
+    index,
+    layout,
+    kinds: resolveKinds(map.kinds).kinds,
+    camera,
+    viewport: VP,
+    dpr: 2,
+    theme,
+  };
+}
+
+const texts = (ctx: FakeContext) =>
+  ctx.calls.filter((c) => c.op === "fillText").map((c) => c.args[0]);
+const fills = (ctx: FakeContext) =>
+  ctx.calls.filter((c) => c.op === "set fillStyle").map((c) => c.args[0]);
+
+test("the frame starts with the device-pixel transform and the background", () => {
+  const ctx = fakeContext();
+  drawFrame(ctx, frameFor(shopMap()), new Map());
+  expect(ctx.calls[0]).toEqual({ op: "setTransform", args: [2, 0, 0, 2, 0, 0] });
+  expect(fills(ctx)[0]).toBe(LIGHT_THEME.background);
+  expect(ctx.calls.some((c) => c.op === "fillRect" && c.args.join() === "0,0,1000,600")).toBe(true);
+});
+
+test("every visible node is drawn once", () => {
+  const ctx = fakeContext();
+  expect(drawFrame(ctx, frameFor(shopMap()), new Map()).drawn).toBe(5);
+});
+
+test("large cards show their labels and small cards show none", () => {
+  const near = fakeContext();
+  drawFrame(near, frameFor(shopMap()), new Map());
+  expect(texts(near)).toEqual(["a", "b", "d", "c", "e"]);
+  const far = fakeContext();
+  drawFrame(far, frameFor(shopMap(), 0.45), new Map());
+  expect(texts(far)).toContain("a");
+  expect(texts(far)).not.toContain("d");
+});
+
+test("a label from map data is drawn as text and long labels are truncated", () => {
+  const map = shopMap();
+  map.nodes[4]!.label = `<img src=x onerror=alert(1)> ${"long ".repeat(200)}`;
+  const ctx = fakeContext();
+  drawFrame(ctx, frameFor(map), new Map());
+  const label = texts(ctx).find((t) => String(t).startsWith("<img")) as string;
+  expect(label.endsWith("…")).toBe(true);
+  expect(label.length).toBeLessThan(200);
+});
+
+test("an area uses the tint fill and a service uses the card fill", () => {
+  const map = shopMap();
+  map.nodes[0]!.kind = "area";
+  map.nodes[4]!.kind = "service";
+  const ctx = fakeContext();
+  drawFrame(ctx, frameFor(map), new Map());
+  expect(fills(ctx)).toContain(LIGHT_THEME.tints.gray);
+  expect(fills(ctx)).toContain(LIGHT_THEME.cardFill);
+  expect(fills(ctx)).toContain(LIGHT_THEME.tones.teal);
+});
+
+test("the dark theme changes the colours", () => {
+  const ctx = fakeContext();
+  drawFrame(ctx, frameFor(shopMap(), 1, DARK_THEME), new Map());
+  expect(fills(ctx)[0]).toBe(DARK_THEME.background);
+  expect(fills(ctx)).not.toContain(LIGHT_THEME.cardFill);
+});
+
+test("every mark shape can be drawn", () => {
+  const map = shopMap();
+  const kinds = ["service", "database", "class", "function", "table"];
+  map.nodes.forEach((node, i) => {
+    node.kind = kinds[i];
+  });
+  const ctx = fakeContext();
+  expect(() => drawFrame(ctx, frameFor(map), new Map())).not.toThrow();
+  expect(ctx.calls.some((c) => c.op === "arc")).toBe(true);
+  expect(ctx.calls.some((c) => c.op === "lineTo")).toBe(true);
+});
+
+test("text measurements are cached between frames", () => {
+  const ctx = fakeContext();
+  const cache = new Map<string, number>();
+  drawFrame(ctx, frameFor(shopMap()), cache);
+  const first = ctx.calls.filter((c) => c.op === "measureText").length;
+  expect(first).toBeGreaterThan(0);
+  drawFrame(ctx, frameFor(shopMap()), cache);
+  expect(ctx.calls.filter((c) => c.op === "measureText").length).toBe(first);
+});
