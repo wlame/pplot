@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "title": "Online shop",
+  "nodes": [
+    { "id": "shop", "kind": "area", "label": "Online shop" },
+
+    {
+      "id": "shop/web-app",
+      "parentId": "shop",
+      "kind": "service",
+      "label": "Web app",
+      "summary": "The storefront that customers use in a browser."
+    },
+    {
+      "id": "shop/api-gateway",
+      "parentId": "shop",
+      "kind": "service",
+      "label": "API gateway",
+      "summary": "Single entry point that routes requests to the services."
+    },
+
+    {
+      "id": "shop/order-service",
+      "parentId": "shop",
+      "kind": "service",
+      "label": "Order service",
+      "summary": "Creates and tracks orders and coordinates payment."
+    },
+    {
+      "id": "shop/order-service/web",
+      "parentId": "shop/order-service",
+      "kind": "module",
+      "label": "web"
+    },
+    {
+      "id": "shop/order-service/web/OrderController",
+      "parentId": "shop/order-service/web",
+      "kind": "class"
+    },
+    {
+      "id": "shop/order-service/domain",
+      "parentId": "shop/order-service",
+      "kind": "module",
+      "label": "domain"
+    },
+    {
+      "id": "shop/order-service/domain/Order",
+      "parentId": "shop/order-service/domain",
+      "kind": "class"
+    },
+    {
+      "id": "shop/order-service/domain/OrderService",
+      "parentId": "shop/order-service/domain",
+      "kind": "class"
+    },
+    {
+      "id": "shop/order-service/domain/CreateOrderSaga",
+      "parentId": "shop/order-service/domain",
+      "kind": "class"
+    },
+    {
+      "id": "shop/order-service/messaging",
+      "parentId": "shop/order-service",
+      "kind": "module",
+      "label": "messaging"
+    },
+    {
+      "id": "shop/order-service/messaging/OrderEventPublisher",
+      "parentId": "shop/order-service/messaging",
+      "kind": "class"
+    },
+
+    {
+      "id": "shop/payment-service",
+      "parentId": "shop",
+      "kind": "service",
+      "label": "Payment service",
+      "summary": "Charges customers and reports the result."
+    },
+    {
+      "id": "shop/payment-service/domain",
+      "parentId": "shop/payment-service",
+      "kind": "module",
+      "label": "domain"
+    },
+    {
+      "id": "shop/payment-service/domain/Payment",
+      "parentId": "shop/payment-service/domain",
+      "kind": "class"
+    },
+    {
+      "id": "shop/payment-service/domain/PaymentService",
+      "parentId": "shop/payment-service/domain",
+      "kind": "class"
+    },
+
+    {
+      "id": "shop/kafka",
+      "parentId": "shop",
+      "kind": "queue",
+      "label": "Kafka",
+      "summary": "Message broker between the services."
+    },
+    { "id": "shop/kafka/order-events", "parentId": "shop/kafka", "kind": "topic" },
+    { "id": "shop/kafka/payment-events", "parentId": "shop/kafka", "kind": "topic" },
+
+    {
+      "id": "shop/orders-db",
+      "parentId": "shop",
+      "kind": "database",
+      "label": "Orders DB",
+      "summary": "Relational database owned by the order service."
+    },
+    { "id": "shop/orders-db/orders", "parentId": "shop/orders-db", "kind": "table" },
+    { "id": "shop/orders-db/order_items", "parentId": "shop/orders-db", "kind": "table" },
+
+    {
+      "id": "shop/payments-db",
+      "parentId": "shop",
+      "kind": "database",
+      "label": "Payments DB",
+      "summary": "Relational database owned by the payment service."
+    },
+    { "id": "shop/payments-db/payments", "parentId": "shop/payments-db", "kind": "table" },
+
+    { "id": "customer", "kind": "external", "label": "Customer" }
+  ],
+  "links": [
+    { "from": "customer", "to": "shop/web-app", "kind": "uses" },
+    { "from": "shop/web-app", "to": "shop/api-gateway", "kind": "calls", "label": "HTTPS" },
+    {
+      "from": "shop/api-gateway",
+      "to": "shop/order-service/web/OrderController",
+      "kind": "calls",
+      "label": "POST /orders"
+    },
+    {
+      "from": "shop/order-service/web/OrderController",
+      "to": "shop/order-service/domain/OrderService",
+      "kind": "calls"
+    },
+    {
+      "from": "shop/order-service/domain/OrderService",
+      "to": "shop/order-service/domain/CreateOrderSaga",
+      "kind": "calls"
+    },
+    {
+      "from": "shop/order-service/domain/OrderService",
+      "to": "shop/orders-db/orders",
+      "kind": "writes"
+    },
+    {
+      "from": "shop/order-service/domain/OrderService",
+      "to": "shop/orders-db/order_items",
+      "kind": "writes"
+    },
+    {
+      "from": "shop/order-service/domain/CreateOrderSaga",
+      "to": "shop/order-service/messaging/OrderEventPublisher",
+      "kind": "calls"
+    },
+    {
+      "from": "shop/order-service/messaging/OrderEventPublisher",
+      "to": "shop/kafka/order-events",
+      "kind": "publishes"
+    },
+    {
+      "from": "shop/kafka/order-events",
+      "to": "shop/payment-service/domain/PaymentService",
+      "kind": "consumed by"
+    },
+    {
+      "from": "shop/payment-service/domain/PaymentService",
+      "to": "shop/payments-db/payments",
+      "kind": "writes"
+    },
+    {
+      "from": "shop/payment-service/domain/PaymentService",
+      "to": "shop/kafka/payment-events",
+      "kind": "publishes"
+    },
+    {
+      "from": "shop/kafka/payment-events",
+      "to": "shop/order-service/domain/CreateOrderSaga",
+      "kind": "consumed by"
+    }
+  ]
+}

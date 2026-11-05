@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Panora demo</title>
+    <style>
+      :root { color-scheme: light dark; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex;
+        flex-direction: column;
+        font: 14px/1.4 system-ui, sans-serif;
+        background: #f6f4ef;
+        color: #2c2c2a;
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        padding: 10px 16px;
+        border-bottom: 1px solid #d8d4ca;
+      }
+      h1 { font-size: 16px; font-weight: 600; margin: 0; }
+      header p { margin: 0; color: #5f5e5a; }
+      panora-map { flex: 1; block-size: auto; min-height: 0; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #1f1e1c; color: #eceae3; }
+        header { border-color: #45433e; }
+        header p { color: #a8a69d; }
+      }
+    </style>
+    <script type="module" src="/dist/define.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Panora</h1>
+      <p>Scroll to zoom. Drag to move.</p>
+    </header>
+    <panora-map id="map"></panora-map>
+    <script type="module">
+      // The map to show can be chosen in the URL: ?map=samples/shop.json
+      const map = document.getElementById("map");
+      const requested = new URLSearchParams(location.search).get("map");
+      // Only relative paths inside the samples folder are accepted from the URL.
+      const isSafe = requested !== null && /^samples\/[\w.-]+\.json$/.test(requested);
+      map.src = isSafe ? requested : "samples/shop.json";
+      map.addEventListener("data-error", (event) => {
+        console.error("Map problems:", event.detail.problems);
+      });
+    </script>
+  </body>
+</html>
