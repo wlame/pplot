@@ -5,3 +5,5 @@ minimumReleaseAge = 604800
 
 [test]
 coverageThreshold = 0.8
+# Provides a simulated DOM and a recording canvas to every test file.
+preload = ["./packages/panora/test/setup-dom.ts"]
