@@ -1,0 +1,186 @@
+/**
+ * Validation of a compiled map. The input is untrusted: it may come from a file written by
+ * hand or by another program. Validation never throws and always terminates; it returns a
+ * list of problems instead.
+ */
+import { resolveKinds } from "./kinds";
+import type { CompiledMap, KindDef, MapLink, MapNode, Problem, ValidationResult } from "./types";
+
+/** One segment of an id path: letters, digits, underscore, dot and dash. */
+const ID_SEGMENT = /^[A-Za-z0-9_.-]+$/;
+
+/** The only format version this code reads. */
+const SUPPORTED_VERSION = 1;
+
+/**
+ * True for a plain JSON object (not null, not an array).
+ * The `value is Record<...>` return type is a "type guard": after a successful check,
+ * TypeScript treats `value` as an object with string keys.
+ */
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function fail(code: Problem["code"], message: string): ValidationResult {
+  return { ok: false, problems: [{ severity: "error", code, message }] };
+}
+
+/** True when every "/"-separated segment of the id is well formed. */
+function isWellFormedId(id: unknown): id is string {
+  return typeof id === "string" && id.split("/").every((segment) => ID_SEGMENT.test(segment));
+}
+
+/** Text used to name a possibly malformed id in a message, shortened so messages stay small. */
+function show(id: unknown): string {
+  const text = typeof id === "string" ? id : JSON.stringify(id);
+  return text !== undefined && text.length > 80 ? `${text.slice(0, 77)}...` : String(text);
+}
+
+/**
+ * Checks a document and reports every problem found.
+ *
+ * Errors (the map cannot be used): wrong shape, unsupported version, malformed or duplicate
+ * ids, missing parents, parent cycles, ids that do not match their parent's path, links to
+ * unknown nodes.
+ *
+ * Warnings (the map is usable): unknown kinds, bad weights, and links that cannot be drawn
+ * because one end contains the other.
+ *
+ * @example
+ *   const result = validateMap(JSON.parse(text));
+ *   if (result.ok) show(result.map); else report(result.problems);
+ */
+export function validateMap(input: unknown): ValidationResult {
+  if (!isObject(input)) return fail("bad-shape", "The map must be a JSON object.");
+  if (!Array.isArray(input.nodes)) return fail("bad-shape", 'The map must have a "nodes" list.');
+  if (input.links !== undefined && !Array.isArray(input.links)) {
+    return fail("bad-shape", '"links" must be a list.');
+  }
+  if (input.kinds !== undefined && !isObject(input.kinds)) {
+    return fail("bad-shape", '"kinds" must be an object.');
+  }
+  if (!input.nodes.every(isObject)) return fail("bad-shape", "Every node must be an object.");
+  if (input.links?.some((link: unknown) => !isObject(link))) {
+    return fail("bad-shape", "Every link must be an object.");
+  }
+  if (input.version !== SUPPORTED_VERSION) {
+    return fail(
+      "unsupported-version",
+      `Map version ${show(input.version)} is not supported. Expected ${SUPPORTED_VERSION}.`,
+    );
+  }
+
+  const nodes = input.nodes as MapNode[];
+  const links = (input.links ?? []) as MapLink[];
+  const problems: Problem[] = [];
+  const { kinds, problems: kindProblems } = resolveKinds(input.kinds as Record<string, KindDef>);
+
+  // First pass: collect the ids, so that a parent may appear after its child in the list.
+  // A Map (not a plain object) keeps ids such as "__proto__" harmless.
+  const firstIndexById = new Map<string, number>();
+  nodes.forEach((node, i) => {
+    if (typeof node.id === "string" && !firstIndexById.has(node.id)) firstIndexById.set(node.id, i);
+  });
+
+  nodes.forEach((node, i) => {
+    const id = node.id;
+    const error = (code: Problem["code"], message: string) =>
+      problems.push({ severity: "error", code, message, nodeId: show(id) });
+    const warning = (code: Problem["code"], message: string) =>
+      problems.push({ severity: "warning", code, message, nodeId: show(id) });
+
+    if (!isWellFormedId(id)) {
+      error("bad-id", `Node id ${show(id)} is not valid. Use letters, digits, "_", "." and "-".`);
+      return;
+    }
+    if (firstIndexById.get(id) !== i) {
+      error("duplicate-id", `Node id "${id}" is used more than once.`);
+      return;
+    }
+    const parentId = node.parentId;
+    if (parentId !== undefined) {
+      if (typeof parentId !== "string" || !firstIndexById.has(parentId)) {
+        error(
+          "missing-parent",
+          `Node "${id}" names the parent ${show(parentId)}, which does not exist.`,
+        );
+      } else if (!id.startsWith(`${parentId}/`) || id.slice(parentId.length + 1).includes("/")) {
+        error("id-path-mismatch", `Node id "${id}" must be "${parentId}/" plus one name.`);
+      }
+    } else if (id.includes("/")) {
+      error("id-path-mismatch", `Top-level node id "${id}" must not contain "/".`);
+    }
+    if (node.weight !== undefined && !(Number.isFinite(node.weight) && node.weight > 0)) {
+      warning("bad-weight", `Node "${id}" has an unusable weight. The weight 1 is used.`);
+    }
+    if (node.kind !== undefined && !kinds.has(node.kind)) {
+      warning("unknown-kind", `Node "${id}" has the unknown kind ${show(node.kind)}.`);
+    }
+  });
+
+  problems.push(...findParentCycles(nodes, firstIndexById));
+  problems.push(...kindProblems);
+
+  links.forEach((link, linkIndex) => {
+    for (const end of [link.from, link.to]) {
+      if (typeof end !== "string" || !firstIndexById.has(end)) {
+        problems.push({
+          severity: "error",
+          code: "unknown-link-end",
+          message: `Link ${linkIndex} refers to the unknown node ${show(end)}.`,
+          linkIndex,
+        });
+        return;
+      }
+    }
+    if (link.from === link.to || contains(link.from, link.to) || contains(link.to, link.from)) {
+      problems.push({
+        severity: "warning",
+        code: "link-not-drawable",
+        message: `Link ${linkIndex} from "${link.from}" to "${link.to}" joins a node with itself or with a node inside it. It is not drawn.`,
+        linkIndex,
+      });
+    }
+  });
+
+  if (problems.some((p) => p.severity === "error")) return { ok: false, problems };
+  return { ok: true, map: input as unknown as CompiledMap, problems };
+}
+
+/** True when `inner` lies inside `outer` according to the id paths. */
+function contains(outer: string, inner: string): boolean {
+  return inner.startsWith(`${outer}/`);
+}
+
+/**
+ * Finds nodes whose chain of parents leads back to themselves. Each cycle is reported once,
+ * on the first of its nodes in list order. The walk is bounded by the number of nodes, so it
+ * always ends.
+ */
+function findParentCycles(nodes: MapNode[], indexById: Map<string, number>): Problem[] {
+  const problems: Problem[] = [];
+  // 0 = not visited, 1 = on the chain being walked now, 2 = finished.
+  const state = new Uint8Array(nodes.length);
+  for (let start = 0; start < nodes.length; start++) {
+    if (state[start] !== 0) continue;
+    const chain: number[] = [];
+    let current: number | undefined = start;
+    while (current !== undefined && state[current] === 0) {
+      state[current] = 1;
+      chain.push(current);
+      const parentId: unknown = nodes[current]!.parentId;
+      current = typeof parentId === "string" ? indexById.get(parentId) : undefined;
+    }
+    if (current !== undefined && state[current] === 1) {
+      const id = nodes[current]!.id;
+      problems.push({
+        severity: "error",
+        code: "parent-cycle",
+        message: `Node "${show(id)}" is its own ancestor.`,
+        nodeId: show(id),
+      });
+    }
+    for (const visited of chain) state[visited] = 2;
+  }
+  return problems;
+}
