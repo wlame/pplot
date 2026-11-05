@@ -1,0 +1,179 @@
+/**
+ * Computes the layout of a whole map by running one strategy per container, and converts
+ * layouts to and from their JSON form.
+ */
+import { CARD_RATIO, CONTENT_BOX, CONTENT_RATIO, MAX_CHILD_WIDTH_FRACTION } from "../geometry";
+import { childrenOf, type MapIndex, ROOT } from "../tree";
+import type { CompiledMap, LayoutJson, Problem } from "../types";
+import "./grid"; // Registers the "grid" strategy.
+import { getLayout, type LayoutChild } from "./strategy";
+
+/**
+ * A computed layout. `rects` holds four numbers per node, at position `nodeIndex * 4`:
+ * x, y, width and height as fractions (0 to 1) of the parent's rectangle. For top-level
+ * nodes the parent is the invisible root rectangle, whose shape is `rootRatio`.
+ */
+export interface LayoutTable {
+  rootRatio: number;
+  rects: Float64Array;
+}
+
+const DEFAULT_STRATEGY = "grid";
+
+/** A usable weight: the given one when it is a finite number above 0, otherwise 1. */
+function cleanWeight(weight: unknown): number {
+  return typeof weight === "number" && Number.isFinite(weight) && weight > 0 ? weight : 1;
+}
+
+/**
+ * Lays out every container of the map, including the invisible root.
+ * The result depends only on the map, so the same map always gives the same layout.
+ */
+export function computeLayout(index: MapIndex): { layout: LayoutTable; problems: Problem[] } {
+  const rects = new Float64Array(index.nodes.length * 4);
+  const problems: Problem[] = [];
+  let rootRatio = CARD_RATIO;
+
+  for (let container = ROOT; container < index.nodes.length; container++) {
+    const kids = childrenOf(index, container);
+    if (kids.length === 0) continue;
+
+    const node = container === ROOT ? undefined : index.nodes[container]!;
+    const hints = node?.layout ?? {};
+    let strategy = getLayout(hints.strategy ?? DEFAULT_STRATEGY);
+    if (!strategy) {
+      problems.push({
+        severity: "warning",
+        code: "unknown-layout",
+        message: `Node "${node?.id}" asks for the unknown layout "${hints.strategy}". The grid layout is used.`,
+        nodeId: node?.id,
+      });
+      strategy = getLayout(DEFAULT_STRATEGY)!;
+    }
+
+    const children: LayoutChild[] = kids.map((ix) => ({
+      weight: cleanWeight(index.nodes[ix]!.weight),
+      ratio: CARD_RATIO,
+    }));
+    const raw = strategy({
+      targetRatio: container === ROOT ? CARD_RATIO : CONTENT_RATIO,
+      children,
+      links: [],
+      hints,
+    });
+
+    // Bounding box of what the strategy produced, in the strategy's units.
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < kids.length; i++) {
+      minX = Math.min(minX, raw[i * 4]!);
+      minY = Math.min(minY, raw[i * 4 + 1]!);
+      maxX = Math.max(maxX, raw[i * 4]! + raw[i * 4 + 2]!);
+      maxY = Math.max(maxY, raw[i * 4 + 1]! + raw[i * 4 + 3]!);
+    }
+    const boxWidth = maxX - minX;
+    const boxHeight = maxY - minY;
+
+    if (container === ROOT) {
+      // The root rectangle IS the bounding box: top-level nodes are stored as shares of it.
+      rootRatio = boxWidth / boxHeight;
+      kids.forEach((ix, i) => {
+        rects[ix * 4] = (raw[i * 4]! - minX) / boxWidth;
+        rects[ix * 4 + 1] = (raw[i * 4 + 1]! - minY) / boxHeight;
+        rects[ix * 4 + 2] = raw[i * 4 + 2]! / boxWidth;
+        rects[ix * 4 + 3] = raw[i * 4 + 3]! / boxHeight;
+      });
+      continue;
+    }
+
+    // Work in units where the container is CARD_RATIO wide and 1 high, so that one unit has
+    // the same length in both directions. Fit the box into the content area without
+    // stretching, and keep a weight-1 card within the maximum share of the container.
+    const areaWidth = CONTENT_BOX.w * CARD_RATIO;
+    const areaHeight = CONTENT_BOX.h;
+    const scale = Math.min(areaWidth / boxWidth, areaHeight / boxHeight, MAX_CHILD_WIDTH_FRACTION);
+    const offsetX = CONTENT_BOX.x * CARD_RATIO + (areaWidth - boxWidth * scale) / 2;
+    const offsetY = CONTENT_BOX.y + (areaHeight - boxHeight * scale) / 2;
+    kids.forEach((ix, i) => {
+      rects[ix * 4] = (offsetX + (raw[i * 4]! - minX) * scale) / CARD_RATIO;
+      rects[ix * 4 + 1] = offsetY + (raw[i * 4 + 1]! - minY) * scale;
+      rects[ix * 4 + 2] = (raw[i * 4 + 2]! * scale) / CARD_RATIO;
+      rects[ix * 4 + 3] = raw[i * 4 + 3]! * scale;
+    });
+  }
+  return { layout: { rootRatio, rects }, problems };
+}
+
+/** Converts a layout to its JSON form, keyed by node id. */
+export function layoutToJson(index: MapIndex, table: LayoutTable): LayoutJson {
+  const rects: LayoutJson["rects"] = {};
+  index.nodes.forEach((node, ix) => {
+    const at = ix * 4;
+    rects[node.id] = [
+      table.rects[at]!,
+      table.rects[at + 1]!,
+      table.rects[at + 2]!,
+      table.rects[at + 3]!,
+    ];
+  });
+  return { rootRatio: table.rootRatio, rects };
+}
+
+/** How far a stored fraction may leave the range 0 to 1 before the layout is rejected. */
+const FRACTION_TOLERANCE = 1e-6;
+
+/**
+ * Reads a stored layout. Returns null when it cannot be trusted: a node is missing, a value
+ * is not a finite number, or a rectangle is outside its parent.
+ */
+export function layoutFromJson(index: MapIndex, json: LayoutJson): LayoutTable | null {
+  if (typeof json !== "object" || json === null) return null;
+  if (!(Number.isFinite(json.rootRatio) && json.rootRatio > 0)) return null;
+  if (typeof json.rects !== "object" || json.rects === null) return null;
+  const rects = new Float64Array(index.nodes.length * 4);
+  for (let ix = 0; ix < index.nodes.length; ix++) {
+    const id = index.nodes[ix]!.id;
+    // `Object.hasOwn` ignores inherited properties, so an id such as "constructor" is safe.
+    const rect = Object.hasOwn(json.rects, id) ? json.rects[id] : undefined;
+    if (!Array.isArray(rect) || rect.length !== 4) return null;
+    const [x, y, w, h] = rect;
+    if (![x, y, w, h].every((v) => typeof v === "number" && Number.isFinite(v))) return null;
+    const inside =
+      w > 0 &&
+      h > 0 &&
+      x >= -FRACTION_TOLERANCE &&
+      y >= -FRACTION_TOLERANCE &&
+      x + w <= 1 + FRACTION_TOLERANCE &&
+      y + h <= 1 + FRACTION_TOLERANCE;
+    if (!inside) return null;
+    rects.set(rect, ix * 4);
+  }
+  return { rootRatio: json.rootRatio, rects };
+}
+
+/**
+ * The layout to use for a map: the stored one when it is valid, otherwise a computed one.
+ * A stored layout that had to be replaced is reported as a warning.
+ */
+export function resolveLayout(
+  index: MapIndex,
+  map: CompiledMap,
+): { layout: LayoutTable; problems: Problem[] } {
+  if (map.layout === undefined) return computeLayout(index);
+  const stored = layoutFromJson(index, map.layout);
+  if (stored) return { layout: stored, problems: [] };
+  const computed = computeLayout(index);
+  return {
+    layout: computed.layout,
+    problems: [
+      {
+        severity: "warning",
+        code: "bad-layout",
+        message: "The stored layout does not match the nodes. A new layout was computed.",
+      },
+      ...computed.problems,
+    ],
+  };
+}
