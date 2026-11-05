@@ -45,10 +45,11 @@ fmt-check:
 lint:
     just _bun x biome lint .
 
-# Type-check the pure core (no browser types), the whole package, and the scripts
+# Type-check the pure core (no browser types), the viewer package, the compiler, and the scripts
 typecheck:
     just _bun x tsc --noEmit --project packages/panora/tsconfig.core.json
     just _bun x tsc --noEmit --project packages/panora/tsconfig.json
+    just _bun x tsc --noEmit --project packages/panora-cli/tsconfig.json
     just _bun x tsc --noEmit --project tsconfig.json
 
 # Run the tests (pass a path or bun test flags to narrow the run)
@@ -69,6 +70,21 @@ ci: fmt-check lint typecheck test build
 # The full battery to run before sharing work
 check: ci cover
 
+# ---- Maps -----------------------------------------------------------------
+
+# Run the map compiler, for example: just panora compile samples/ftgo/panora.yaml --out=out/ftgo.json
+panora *args:
+    just _bun run packages/panora-cli/src/cli.ts {{args}}
+
+# Compile every sample map in samples/ into out/, as JSON and as a single HTML page
+samples:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for root in samples/*/panora.yaml; do
+        name="$(basename "$(dirname "$root")")"
+        just panora compile "$root" --out="out/$name.json" --html="out/$name.html"
+    done
+
 # ---- Development ----------------------------------------------------------
 
 # Serve the demo page at http://localhost:5173 and rebuild on change
@@ -77,7 +93,7 @@ dev:
 
 # Remove build and coverage output
 clean:
-    rm -rf packages/panora/dist coverage
+    rm -rf packages/panora/dist coverage out
 
 # Print the version a build would be stamped with
 version:

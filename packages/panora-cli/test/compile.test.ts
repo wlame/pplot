@@ -1,0 +1,310 @@
+import { expect, test } from "bun:test";
+import { validateMap } from "../../panora/src/core/index";
+import { type CompilerHost, compileMap, formatProblems } from "../src/compile";
+import { buildHtmlPage, jsonForScript } from "../src/html";
+
+/** A compiler host over files kept in memory. */
+function memory(files: Record<string, string>): CompilerHost {
+  return {
+    read: (path) => (Object.hasOwn(files, path) ? files[path]! : null),
+    parseYaml: (text) => Bun.YAML.parse(text),
+  };
+}
+
+const ROOT = `
+panora: 1
+title: Shop
+include:
+  - file: services/orders.yaml
+    under: shop
+kinds:
+  saga: { extends: class, mark: triangle }
+nodes:
+  - id: shop
+    kind: area
+    label: Online shop
+    layout: { direction: right }
+    children:
+      - { id: gateway, kind: service, label: API gateway }
+      - id: kafka
+        kind: queue
+        children:
+          - { id: order-events, kind: topic }
+links:
+  - from: shop/gateway
+    to: shop/orders/web/OrderController
+    kind: calls
+    label: POST /orders
+`;
+const ORDERS = `
+panora: 1
+nodes:
+  - id: orders
+    kind: service
+    summary: Creates orders.
+    weight: 2
+    children:
+      - id: web
+        kind: module
+        children:
+          - { id: OrderController, kind: class }
+      - id: domain
+        kind: module
+        children:
+          - { id: CreateOrderSaga, kind: saga }
+links:
+  - from: orders/web/OrderController
+    to: orders/domain/CreateOrderSaga
+  - from: orders/domain/CreateOrderSaga
+    to: /shop/kafka/order-events
+    kind: publishes
+`;
+
+const codes = (files: Record<string, string>, root = "panora.yaml") =>
+  compileMap(root, memory(files)).problems.map((p) => p.code);
+
+test("a map in two files compiles to full ids, resolved links and a layout", () => {
+  const result = compileMap(
+    "panora.yaml",
+    memory({ "panora.yaml": ROOT, "services/orders.yaml": ORDERS }),
+  );
+  expect(result.problems).toEqual([]);
+  const map = result.map!;
+  expect(result.files).toEqual(["panora.yaml", "services/orders.yaml"]);
+  expect(map.title).toBe("Shop");
+  expect(map.nodes.map((n) => n.id)).toEqual([
+    "shop",
+    "shop/gateway",
+    "shop/kafka",
+    "shop/kafka/order-events",
+    "shop/orders",
+    "shop/orders/web",
+    "shop/orders/web/OrderController",
+    "shop/orders/domain",
+    "shop/orders/domain/CreateOrderSaga",
+  ]);
+  expect(map.nodes[4]).toEqual({
+    id: "shop/orders",
+    parentId: "shop",
+    kind: "service",
+    summary: "Creates orders.",
+    weight: 2,
+  });
+  expect(map.nodes[0]!.layout).toEqual({ direction: "right" });
+  expect(map.links).toEqual([
+    {
+      from: "shop/gateway",
+      to: "shop/orders/web/OrderController",
+      kind: "calls",
+      label: "POST /orders",
+    },
+    { from: "shop/orders/web/OrderController", to: "shop/orders/domain/CreateOrderSaga" },
+    {
+      from: "shop/orders/domain/CreateOrderSaga",
+      to: "shop/kafka/order-events",
+      kind: "publishes",
+    },
+  ]);
+  expect(map.kinds).toEqual({ saga: { extends: "class", mark: "triangle" } });
+  expect(Object.keys(map.layout!.rects)).toHaveLength(9);
+  // The compiled map is exactly what the viewer accepts, including the stored layout.
+  expect(validateMap(JSON.parse(JSON.stringify(map))).problems).toEqual([]);
+});
+
+test("the layout can be left out", () => {
+  const result = compileMap(
+    "panora.yaml",
+    memory({ "panora.yaml": ROOT, "services/orders.yaml": ORDERS }),
+    { layout: false },
+  );
+  expect(result.map!.layout).toBeUndefined();
+});
+
+test("compiling twice gives the same bytes", () => {
+  const files = { "panora.yaml": ROOT, "services/orders.yaml": ORDERS };
+  const first = JSON.stringify(compileMap("panora.yaml", memory(files)).map);
+  expect(JSON.stringify(compileMap("panora.yaml", memory(files)).map)).toBe(first);
+});
+
+test("an include without `under` mounts at the including file's own place", () => {
+  const result = compileMap(
+    "panora.yaml",
+    memory({
+      "panora.yaml":
+        "panora: 1\ninclude: [more.yaml]\nnodes: [{ id: a }]\nlinks: [{ from: a, to: b }]\n",
+      "more.yaml": "panora: 1\nnodes: [{ id: b }]\n",
+    }),
+  );
+  expect(result.problems).toEqual([]);
+  expect(result.map!.nodes.map((n) => n.id)).toEqual(["a", "b"]);
+});
+
+test("includes resolve relative to the including file, and nest", () => {
+  const result = compileMap(
+    "panora.yaml",
+    memory({
+      "panora.yaml":
+        "panora: 1\nnodes: [{ id: top }]\ninclude: [{ file: a/one.yaml, under: top }]\n",
+      "a/one.yaml":
+        "panora: 1\nnodes: [{ id: one }]\ninclude: [{ file: ../b/two.yaml, under: one }]\nlinks: [{ from: one, to: one/two }]\n",
+      "b/two.yaml": "panora: 1\nnodes: [{ id: two }]\nlinks: [{ from: two, to: /top }]\n",
+    }),
+  );
+  // The files were found and mounted. Both links join a node with its own ancestor, which is
+  // a warning that names the file each link came from.
+  expect(result.map!.nodes.map((n) => n.id)).toEqual(["top", "top/one", "top/one/two"]);
+  expect(result.problems.map((p) => [p.severity, p.code, p.file])).toEqual([
+    ["warning", "link-not-drawable", "a/one.yaml"],
+    ["warning", "link-not-drawable", "b/two.yaml"],
+  ]);
+});
+
+test.each([
+  ["a missing root file", {}, ["missing-file"]],
+  ["invalid YAML", { "panora.yaml": "a: [1, 2\nb: {" }, ["bad-yaml"]],
+  ["a list at the top", { "panora.yaml": "- a\n- b\n" }, ["bad-file"]],
+  ["a missing format line", { "panora.yaml": "nodes: []\n" }, ["unsupported-format"]],
+  ["a wrong format number", { "panora.yaml": "panora: 2\n" }, ["unsupported-format"]],
+  [
+    "a missing included file",
+    { "panora.yaml": "panora: 1\ninclude: [gone.yaml]\n" },
+    ["missing-file"],
+  ],
+  [
+    "an include outside the folder",
+    { "panora.yaml": "panora: 1\ninclude: [../secret.yaml]\n" },
+    ["include-outside"],
+  ],
+  [
+    "an absolute include",
+    { "panora.yaml": "panora: 1\ninclude: [/etc/passwd]\n" },
+    ["include-outside"],
+  ],
+  [
+    "a file that includes itself",
+    { "panora.yaml": "panora: 1\ninclude: [panora.yaml]\n" },
+    ["include-cycle"],
+  ],
+  [
+    "a cycle of two files",
+    {
+      "panora.yaml": "panora: 1\ninclude: [b.yaml]\n",
+      "b.yaml": "panora: 1\ninclude: [panora.yaml]\n",
+    },
+    ["include-cycle"],
+  ],
+  [
+    "a file included twice",
+    {
+      "panora.yaml": "panora: 1\ninclude: [b.yaml, b.yaml]\n",
+      "b.yaml": "panora: 1\nnodes: [{ id: x }]\n",
+    },
+    ["duplicate-include"],
+  ],
+  [
+    "a mount point that does not exist",
+    {
+      "panora.yaml": "panora: 1\ninclude: [{ file: b.yaml, under: nowhere }]\n",
+      "b.yaml": "panora: 1\n",
+    },
+    ["missing-mount"],
+  ],
+  ["an invalid id", { "panora.yaml": "panora: 1\nnodes: [{ id: 'a b' }]\n" }, ["bad-id"]],
+  ["an id with a slash", { "panora.yaml": "panora: 1\nnodes: [{ id: 'a/b' }]\n" }, ["bad-id"]],
+  ["a node without an id", { "panora.yaml": "panora: 1\nnodes: [{ label: x }]\n" }, ["bad-id"]],
+  ["a node that is not a mapping", { "panora.yaml": "panora: 1\nnodes: [text]\n" }, ["bad-node"]],
+  [
+    "two siblings with one id",
+    { "panora.yaml": "panora: 1\nnodes: [{ id: a }, { id: a }]\n" },
+    ["duplicate-id"],
+  ],
+  [
+    "children that are not a list",
+    { "panora.yaml": "panora: 1\nnodes: [{ id: a, children: 7 }]\n" },
+    ["bad-node"],
+  ],
+  [
+    "a link without ends",
+    { "panora.yaml": "panora: 1\nnodes: [{ id: a }]\nlinks: [{ from: a }]\n" },
+    ["bad-link"],
+  ],
+  [
+    "a link to an unknown node",
+    { "panora.yaml": "panora: 1\nnodes: [{ id: a }]\nlinks: [{ from: a, to: b }]\n" },
+    ["unknown-link-end"],
+  ],
+  [
+    "one kind declared in two files",
+    {
+      "panora.yaml": "panora: 1\nkinds: { k: {} }\ninclude: [b.yaml]\n",
+      "b.yaml": "panora: 1\nkinds: { k: {} }\n",
+    },
+    ["duplicate-kind"],
+  ],
+])("%s is reported", (_name, files, expected) => {
+  expect(codes(files as Record<string, string>)).toEqual(expected);
+  expect(compileMap("panora.yaml", memory(files as Record<string, string>)).map).toBeNull();
+});
+
+test("warnings do not stop the compilation and name their file", () => {
+  const result = compileMap(
+    "panora.yaml",
+    memory({
+      "panora.yaml":
+        "panora: 1\nnodes: [{ id: a, kind: nope, label: [1] }, { id: b, weight: -1 }]\n",
+    }),
+  );
+  expect(result.map).not.toBeNull();
+  expect(result.problems.map((p) => [p.severity, p.code, p.file])).toEqual([
+    ["warning", "bad-field", "panora.yaml"],
+    ["warning", "unknown-kind", "panora.yaml"],
+    ["warning", "bad-weight", "panora.yaml"],
+  ]);
+  expect(formatProblems(result.problems).split("\n")[0]).toBe(
+    'warning: panora.yaml: Field "label" of node "a" must be text. It is ignored. [bad-field]',
+  );
+});
+
+test("a duplicate id across files names both files", () => {
+  const result = compileMap(
+    "panora.yaml",
+    memory({
+      "panora.yaml": "panora: 1\nnodes: [{ id: a }]\ninclude: [b.yaml]\n",
+      "b.yaml": "panora: 1\nnodes: [{ id: a }]\n",
+    }),
+  );
+  expect(result.problems).toHaveLength(1);
+  expect(result.problems[0]!.file).toBe("b.yaml");
+  expect(result.problems[0]!.message).toContain("panora.yaml");
+});
+
+test("numbers and booleans in text fields become text", () => {
+  const result = compileMap(
+    "panora.yaml",
+    memory({ "panora.yaml": "panora: 1\nnodes: [{ id: a, label: 42, summary: true }]\n" }),
+  );
+  expect(result.map!.nodes[0]).toEqual({ id: "a", label: "42", summary: "true" });
+});
+
+test("data embedded in a page cannot close its script block", () => {
+  const hostile = { label: "</script><script>alert(1)</script>", other: "a b" };
+  const text = jsonForScript(hostile);
+  expect(text).not.toContain("<");
+  expect(text).not.toContain(" ");
+  expect(JSON.parse(text)).toEqual(hostile);
+});
+
+test("the single-file page contains the title, the data and the script, all escaped", () => {
+  const map = compileMap(
+    "panora.yaml",
+    memory({
+      "panora.yaml":
+        "panora: 1\ntitle: 'A <b>bold</b> & map'\nnodes: [{ id: a, label: '</script>' }]\n",
+    }),
+  ).map!;
+  const page = buildHtmlPage(map, 'console.log("</script>");');
+  expect(page).toContain("<title>A &lt;b&gt;bold&lt;/b&gt; &amp; map</title>");
+  // Exactly two script blocks close: the data block and the module block.
+  expect(page.match(/<\/script>/g)).toHaveLength(2);
+  expect(page).toContain('<panora-map id="map">');
+});

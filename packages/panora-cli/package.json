@@ -1,0 +1,10 @@
+{
+  "name": "panora-cli",
+  "version": "0.0.0",
+  "description": "Compiles Panora map sources (YAML) into a compiled map. Requires the Bun runtime.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "panora": "./src/cli.ts"
+  }
+}

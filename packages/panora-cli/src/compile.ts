@@ -1,0 +1,385 @@
+/**
+ * The compiler: turns map source files (YAML, possibly many) into one compiled map.
+ *
+ * This module is pure: it receives a function that reads a file and a function that parses
+ * YAML. It touches no disk and no network itself, so tests can feed it files from memory.
+ */
+import {
+  buildIndex,
+  buildLinks,
+  type CompiledMap,
+  computeLayout,
+  type KindDef,
+  type LayoutHints,
+  layoutToJson,
+  type MapLink,
+  type MapNode,
+  type Problem,
+  siblingLinks,
+  validateMap,
+} from "../../panora/src/core/index";
+
+/** A problem found while compiling. `file` says which source file it is about, when known. */
+export interface SourceProblem {
+  severity: "error" | "warning";
+  code: string;
+  message: string;
+  file?: string;
+}
+
+/** What the compiler needs from the outside world. */
+export interface CompilerHost {
+  /** Returns the text of a file, or null when it does not exist. Paths use "/" and are relative to the root folder. */
+  read(path: string): string | null;
+  /** Parses YAML text. Throws on a syntax error. */
+  parseYaml(text: string): unknown;
+}
+
+export interface CompileOptions {
+  /** Compute the layout and store it in the result. Default true. */
+  layout?: boolean;
+}
+
+export interface CompileResult {
+  /** The compiled map, or null when there were errors. */
+  map: CompiledMap | null;
+  problems: SourceProblem[];
+  /** The source files that were read, in reading order. */
+  files: string[];
+}
+
+const SUPPORTED_FORMAT = 1;
+const ID_SEGMENT = /^[A-Za-z0-9_.-]+$/;
+/** Node fields that are copied from the source as they are, after a type check. */
+const TEXT_FIELDS = ["label", "kind", "summary", "doc", "url"] as const;
+/** A guard against include chains that never end. */
+const MAX_FILES = 2000;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Joins a mount point and a local path into a full id. */
+function join(mount: string, local: string): string {
+  return mount === "" ? local : `${mount}/${local}`;
+}
+
+/** Folder part of a file path ("services/a.yaml" gives "services"; "a.yaml" gives ""). */
+function folderOf(path: string): string {
+  const cut = path.lastIndexOf("/");
+  return cut < 0 ? "" : path.slice(0, cut);
+}
+
+/**
+ * Resolves `relative` against `folder` and normalises "." and "..".
+ * Returns null when the result would leave the root folder.
+ */
+function resolvePath(folder: string, relative: string): string | null {
+  if (relative.startsWith("/") || relative.includes("\\") || relative.includes("\0")) return null;
+  const parts = folder === "" ? [] : folder.split("/");
+  for (const segment of relative.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      if (parts.length === 0) return null; // would leave the root folder
+      parts.pop();
+    } else {
+      parts.push(segment);
+    }
+  }
+  return parts.join("/");
+}
+
+/**
+ * Compiles the map whose root file is `rootFile`.
+ *
+ * How ids work: a node's id in a source file is local. Its full id is the path of local ids
+ * from the top. A file that is included `under` a node adds its nodes below that node.
+ * A reference in a link (and in `under`) without a leading "/" is relative to the node the
+ * file is mounted under; with a leading "/" it is counted from the top.
+ */
+export function compileMap(
+  rootFile: string,
+  host: CompilerHost,
+  options: CompileOptions = {},
+): CompileResult {
+  const problems: SourceProblem[] = [];
+  const files: string[] = [];
+  const nodes: MapNode[] = [];
+  const links: MapLink[] = [];
+  const kinds: Record<string, KindDef> = {};
+  /** For each node id and kind name, the file that declared it, to report duplicates well. */
+  const nodeFile = new Map<string, string>();
+  const kindFile = new Map<string, string>();
+  /** For each link, the file it came from, to attach validation problems to a file. */
+  const linkFile: string[] = [];
+  /** Mount points whose existence is checked once all files are read. */
+  const mounts: Array<{ id: string; file: string }> = [];
+  let title: string | undefined;
+
+  const error = (file: string, code: string, message: string) =>
+    problems.push({ severity: "error", code, message, file });
+  const warning = (file: string, code: string, message: string) =>
+    problems.push({ severity: "warning", code, message, file });
+
+  /** Turns a reference from a source file into a full id. */
+  const resolveRef = (ref: string, mount: string): string => {
+    if (ref.startsWith("/")) return ref.slice(1);
+    return join(mount, ref);
+  };
+
+  function addNode(source: unknown, parentId: string, file: string): void {
+    if (!isObject(source)) {
+      error(file, "bad-node", `A node under "${parentId || "the top"}" is not a mapping.`);
+      return;
+    }
+    const local = source.id;
+    if (typeof local !== "string" || !ID_SEGMENT.test(local)) {
+      error(
+        file,
+        "bad-id",
+        `Node id ${JSON.stringify(local)} under "${parentId || "the top"}" is not valid. Use letters, digits, "_", "." and "-".`,
+      );
+      return;
+    }
+    const id = join(parentId, local);
+    const earlier = nodeFile.get(id);
+    if (earlier !== undefined) {
+      error(file, "duplicate-id", `Node "${id}" is declared twice (also in ${earlier}).`);
+      return;
+    }
+    nodeFile.set(id, file);
+
+    const node: MapNode = { id };
+    if (parentId !== "") node.parentId = parentId;
+    for (const field of TEXT_FIELDS) {
+      const value = source[field];
+      if (value === undefined || value === null) continue;
+      if (typeof value === "string") node[field] = value;
+      else if (typeof value === "number" || typeof value === "boolean") node[field] = String(value);
+      else
+        warning(file, "bad-field", `Field "${field}" of node "${id}" must be text. It is ignored.`);
+    }
+    if (source.weight !== undefined) {
+      if (typeof source.weight === "number") node.weight = source.weight;
+      else
+        warning(
+          file,
+          "bad-field",
+          `Field "weight" of node "${id}" must be a number. It is ignored.`,
+        );
+    }
+    if (Array.isArray(source.tags))
+      node.tags = source.tags.filter((tag) => typeof tag === "string");
+    if (isObject(source.meta)) node.meta = source.meta;
+    if (isObject(source.layout)) {
+      const hints: LayoutHints = {};
+      const { strategy, direction, columns } = source.layout;
+      if (typeof strategy === "string") hints.strategy = strategy;
+      if (direction === "right" || direction === "down") hints.direction = direction;
+      if (typeof columns === "number") hints.columns = columns;
+      node.layout = hints;
+    }
+    nodes.push(node);
+
+    if (source.children === undefined || source.children === null) return;
+    if (!Array.isArray(source.children)) {
+      error(file, "bad-node", `"children" of node "${id}" must be a list.`);
+      return;
+    }
+    for (const child of source.children) addNode(child, id, file);
+  }
+
+  function addLink(source: unknown, position: number, mount: string, file: string): void {
+    if (!isObject(source) || typeof source.from !== "string" || typeof source.to !== "string") {
+      error(file, "bad-link", `Link ${position + 1} in ${file} needs a "from" and a "to".`);
+      return;
+    }
+    const link: MapLink = {
+      from: resolveRef(source.from, mount),
+      to: resolveRef(source.to, mount),
+    };
+    for (const field of ["kind", "label", "description"] as const) {
+      if (typeof source[field] === "string") link[field] = source[field];
+    }
+    if (typeof source.weight === "number") link.weight = source.weight;
+    if (isObject(source.meta)) link.meta = source.meta;
+    links.push(link);
+    linkFile.push(file);
+  }
+
+  /** Files being read, to detect a file that includes itself through others. */
+  const inProgress = new Set<string>();
+  const done = new Set<string>();
+
+  function loadFile(path: string, mount: string, includedFrom: string | null): void {
+    if (inProgress.has(path)) {
+      error(
+        includedFrom ?? path,
+        "include-cycle",
+        `The file ${path} includes itself, directly or through other files.`,
+      );
+      return;
+    }
+    if (done.has(path)) {
+      error(
+        includedFrom ?? path,
+        "duplicate-include",
+        `The file ${path} is included more than once.`,
+      );
+      return;
+    }
+    if (files.length >= MAX_FILES) {
+      error(includedFrom ?? path, "too-many-files", `More than ${MAX_FILES} files are included.`);
+      return;
+    }
+    const text = host.read(path);
+    if (text === null) {
+      error(includedFrom ?? path, "missing-file", `The file ${path} does not exist.`);
+      return;
+    }
+    files.push(path);
+    let document: unknown;
+    try {
+      document = host.parseYaml(text);
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      error(path, "bad-yaml", `The file ${path} is not valid YAML: ${reason}`);
+      return;
+    }
+    if (!isObject(document)) {
+      error(path, "bad-file", `The file ${path} must contain a mapping at the top.`);
+      return;
+    }
+    if (document.panora !== SUPPORTED_FORMAT) {
+      error(
+        path,
+        "unsupported-format",
+        `The file ${path} must start with "panora: ${SUPPORTED_FORMAT}".`,
+      );
+      return;
+    }
+    inProgress.add(path);
+
+    if (includedFrom === null && typeof document.title === "string") title = document.title;
+
+    if (isObject(document.kinds)) {
+      for (const [name, def] of Object.entries(document.kinds)) {
+        const earlier = kindFile.get(name);
+        if (earlier !== undefined) {
+          error(path, "duplicate-kind", `Kind "${name}" is declared twice (also in ${earlier}).`);
+        } else if (isObject(def)) {
+          kindFile.set(name, path);
+          kinds[name] = def as KindDef;
+        } else {
+          error(path, "bad-kind", `Kind "${name}" in ${path} must be a mapping.`);
+        }
+      }
+    }
+
+    if (Array.isArray(document.nodes)) {
+      for (const node of document.nodes) addNode(node, mount, path);
+    } else if (document.nodes !== undefined && document.nodes !== null) {
+      error(path, "bad-file", `"nodes" in ${path} must be a list.`);
+    }
+
+    if (Array.isArray(document.links)) {
+      document.links.forEach((link, position) => {
+        addLink(link, position, mount, path);
+      });
+    } else if (document.links !== undefined && document.links !== null) {
+      error(path, "bad-file", `"links" in ${path} must be a list.`);
+    }
+
+    if (Array.isArray(document.include)) {
+      for (const entry of document.include) {
+        const file = isObject(entry) ? entry.file : entry;
+        if (typeof file !== "string") {
+          error(path, "bad-include", `An include in ${path} needs a "file".`);
+          continue;
+        }
+        const target = resolvePath(folderOf(path), file);
+        if (target === null) {
+          error(
+            path,
+            "include-outside",
+            `The include "${file}" in ${path} points outside the map's folder.`,
+          );
+          continue;
+        }
+        const under = isObject(entry) && typeof entry.under === "string" ? entry.under : null;
+        const childMount = under === null ? mount : resolveRef(under, mount);
+        if (childMount !== "") mounts.push({ id: childMount, file: path });
+        loadFile(target, childMount, path);
+      }
+    } else if (document.include !== undefined && document.include !== null) {
+      error(path, "bad-file", `"include" in ${path} must be a list.`);
+    }
+
+    inProgress.delete(path);
+    done.add(path);
+  }
+
+  const root = resolvePath("", rootFile);
+  if (root === null) {
+    error(rootFile, "missing-file", `The root file ${rootFile} is not inside the map's folder.`);
+    return { map: null, problems, files };
+  }
+  loadFile(root, "", null);
+
+  for (const mount of mounts) {
+    if (!nodeFile.has(mount.id)) {
+      error(
+        mount.file,
+        "missing-mount",
+        `${mount.file} includes a file under "${mount.id}", but no such node exists.`,
+      );
+    }
+  }
+
+  const draft: CompiledMap = { version: 1, nodes };
+  if (title !== undefined) draft.title = title;
+  if (links.length > 0) draft.links = links;
+  if (Object.keys(kinds).length > 0) draft.kinds = kinds;
+
+  // The same validation that the viewer runs. It catches unknown link ends, unknown kinds
+  // and links that cannot be drawn. Its findings are attached to the source file when known.
+  const validation = validateMap(draft);
+  for (const problem of validation.problems) {
+    // A duplicate or malformed id was already reported above, with the file name.
+    if (problem.code === "duplicate-id" || problem.code === "bad-id") continue;
+    problems.push({ ...problem, file: fileOf(problem, nodeFile, linkFile) });
+  }
+  if (problems.some((p) => p.severity === "error") || !validation.ok) {
+    return { map: null, problems, files };
+  }
+
+  if (options.layout !== false) {
+    const index = buildIndex(draft);
+    const table = buildLinks(index, draft);
+    const { layout, problems: layoutProblems } = computeLayout(index, siblingLinks(index, table));
+    for (const problem of layoutProblems)
+      problems.push({ ...problem, file: fileOf(problem, nodeFile, linkFile) });
+    draft.layout = layoutToJson(index, layout);
+  }
+  return { map: draft, problems, files };
+}
+
+function fileOf(
+  problem: Problem,
+  nodeFile: Map<string, string>,
+  linkFile: string[],
+): string | undefined {
+  if (problem.nodeId !== undefined) return nodeFile.get(problem.nodeId);
+  if (problem.linkIndex !== undefined) return linkFile[problem.linkIndex];
+  return undefined;
+}
+
+/** One line per problem, for a terminal. */
+export function formatProblems(problems: SourceProblem[]): string {
+  return problems
+    .map(
+      (p) =>
+        `${p.severity === "error" ? "error" : "warning"}: ${p.file ? `${p.file}: ` : ""}${p.message} [${p.code}]`,
+    )
+    .join("\n");
+}
