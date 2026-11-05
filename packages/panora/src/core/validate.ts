@@ -70,8 +70,8 @@ export function validateMap(input: unknown): ValidationResult {
     );
   }
 
-  const nodes = input.nodes as MapNode[];
-  const links = (input.links ?? []) as MapLink[];
+  const nodes = input.nodes as unknown as MapNode[];
+  const links = (input.links ?? []) as unknown as MapLink[];
   const problems: Problem[] = [];
   const { kinds, problems: kindProblems } = resolveKinds(input.kinds as Record<string, KindDef>);
 
