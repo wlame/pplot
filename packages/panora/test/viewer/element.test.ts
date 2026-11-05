@@ -395,8 +395,8 @@ test("a click selects the node under the pointer and fires node-select once", as
 
 test("a click on a closed container selects the container, not its hidden content", async () => {
   const el = await ready();
-  click(el, ...centreOf("a/b"));
-  expect(el.selected).toBe("a");
+  click(el, ...centreOf("a/b/d"));
+  expect(el.selected).toBe("a/b");
 });
 
 test("select from the page changes the selection without an event", async () => {

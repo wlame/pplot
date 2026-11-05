@@ -3,6 +3,7 @@ import fc from "fast-check";
 import { applyZoom, fitNode, nodePlacement } from "../../src/core/camera";
 import {
   DEFAULT_DETAIL,
+  childVisibility,
   ENTERED_OPENNESS,
   hitTest,
   locationOf,
@@ -24,10 +25,10 @@ function setup(map: CompiledMap) {
 
 test("a small card is closed and a view-covering card is open", () => {
   expect(openness(100, 62, VP)).toBe(0);
-  expect(openness(349, 200, VP)).toBe(0);
+  expect(openness(230, 143, VP)).toBe(0);
   expect(openness(1000, 600, VP)).toBe(1);
-  expect(openness(560, 350, VP)).toBe(1);
-  const half = openness(450, 281, VP);
+  expect(openness(400, 250, VP)).toBe(1);
+  const half = openness(320, 200, VP);
   expect(half).toBeGreaterThan(0);
   expect(half).toBeLessThan(1);
 });
@@ -67,49 +68,57 @@ test("a card that covers the view is fully open in any view size", () => {
 });
 
 test("the pixel limits delay opening in a small view and advance it in a large one", () => {
-  // 35% of a 400 px view is 140 px, but opening never starts below 240 px (capped at 60% of the view).
+  // 24% of a 400 px view is 96 px, but opening never starts below 220 px (capped at 60% of the view).
   expect(openness(200, 125, { width: 400, height: 4000 })).toBe(0);
-  // 35% of a 3000 px view is 1050 px, but opening starts at 640 px at the latest.
-  expect(openness(800, 500, { width: 3000, height: 3000 })).toBeGreaterThan(0);
+  // 24% of a 4000 px view is 960 px, but opening starts at 640 px at the latest.
+  expect(openness(800, 500, { width: 4000, height: 4000 })).toBeGreaterThan(0);
 });
 
 test("an empty view gives openness 0", () => {
   expect(openness(500, 300, { width: 0, height: 0 })).toBe(0);
 });
 
-test("children of a closed container are not visited, and alpha is the parents' openness", () => {
+test("children of a closed container are not visited, and alpha follows the parents' openness", () => {
   const { index, layout, camera } = setup(shopMap());
   const seen = new Map<string, { alpha: number; open: number }>();
   walkDetail(index, layout, camera, VP, DEFAULT_DETAIL, (ix, _l, _t, _w, _h, alpha, open) => {
     seen.set(index.nodes[ix]!.id, { alpha, open });
   });
+  // "a" is open at the overview; "a/b" is small and closed, so "a/b/d" is not visited.
   expect([...seen.keys()]).toEqual(["a", "a/b", "a/c", "e"]);
   expect(seen.get("a")!.alpha).toBe(1);
-  expect(seen.get("a/b")!.alpha).toBeCloseTo(seen.get("a")!.open, 12);
+  expect(seen.get("a/b")!.alpha).toBeCloseTo(childVisibility(seen.get("a")!.open), 12);
+  expect(seen.get("a/b")!.open).toBe(0);
   expect(seen.get("e")!.open).toBe(0); // a node without children never opens
+});
+
+test("children appear only in the later part of the opening", () => {
+  expect(childVisibility(0)).toBe(0);
+  expect(childVisibility(0.3)).toBe(0);
+  expect(childVisibility(0.65)).toBeCloseTo(0.5, 9);
+  expect(childVisibility(1)).toBe(1);
 });
 
 test("hit testing returns a closed container, not what is hidden inside it", () => {
   const { index, layout, camera } = setup(shopMap());
-  const a = index.ixById.get("a")!;
-  const b = nodePlacement(camera, index, layout, index.ixById.get("a/b")!);
-  // "a" is only slightly open at the overview, so a point over "a/b" still means "a".
+  const bIx = index.ixById.get("a/b")!;
+  const d = nodePlacement(camera, index, layout, index.ixById.get("a/b/d")!);
+  // "a/b" is closed at the overview, so a point over "a/b/d" means "a/b".
   expect(
-    hitTest(index, layout, camera, VP, DEFAULT_DETAIL, b.left + b.width / 2, b.top + b.height / 2),
-  ).toBe(a);
+    hitTest(index, layout, camera, VP, DEFAULT_DETAIL, d.left + d.width / 2, d.top + d.height / 2),
+  ).toBe(bIx);
   expect(hitTest(index, layout, camera, VP, DEFAULT_DETAIL, 2, 2)).toBeNull();
 });
 
 test("hit testing enters a container once it is mostly open", () => {
   const { index, layout, camera } = setup(shopMap());
-  const bIx = index.ixById.get("a/b")!;
-  const p = nodePlacement(camera, index, layout, bIx);
-  const near = applyZoom(camera, index, layout, VP, p.left + p.width / 2, p.top + p.height / 2, 2);
-  const q = nodePlacement(near, index, layout, bIx);
-  expect(openness(nodePlacement(near, index, layout, 0).width, 1, VP)).toBeGreaterThanOrEqual(
-    ENTERED_OPENNESS,
-  );
-  expect(hitTest(index, layout, near, VP, DEFAULT_DETAIL, q.left + 5, q.top + 5)).toBe(bIx);
+  const dIx = index.ixById.get("a/b/d")!;
+  const p = nodePlacement(camera, index, layout, dIx);
+  const near = applyZoom(camera, index, layout, VP, p.left + p.width / 2, p.top + p.height / 2, 3);
+  const q = nodePlacement(near, index, layout, dIx);
+  const b = nodePlacement(near, index, layout, index.ixById.get("a/b")!);
+  expect(openness(b.width, b.height, VP)).toBeGreaterThanOrEqual(ENTERED_OPENNESS);
+  expect(hitTest(index, layout, near, VP, DEFAULT_DETAIL, q.left + 5, q.top + 5)).toBe(dIx);
 });
 
 test("the location is the deepest mostly-open container at the centre", () => {

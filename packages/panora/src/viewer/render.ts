@@ -75,6 +75,10 @@ export function createRenderCaches(): RenderCaches {
   return { textWidths: new Map(), wrapped: new Map() };
 }
 
+/** The title has reached the header when the container is this open. */
+const TITLE_MOVE_END = 0.5;
+/** The summary has disappeared when the container is this open. */
+const SUMMARY_FADE_END = 0.35;
 const MAX_CORNER_RADIUS = 10;
 const SELECTED_LINE_WIDTH = 2;
 const CORNER_RADIUS_FRACTION = 0.06;
@@ -102,6 +106,12 @@ const MAX_CACHE_ENTRIES = 20_000;
 
 function roundToStep(value: number): number {
   return Math.round(value / FONT_STEP) * FONT_STEP;
+}
+
+/** Progress of one stage of the opening: 0 before `from`, 1 after `to`, smooth in between. */
+function stage(open: number, from: number, to: number): number {
+  const t = clamp((open - from) / (to - from), 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 /** Linear blend: `a` at t = 0, `b` at t = 1. */
@@ -215,8 +225,13 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       const padding = Math.max(6, width * 0.04);
       const headerHeight = height * HEADER_FRACTION;
 
-      // The summary, shown under the title while the card is closed.
-      const summaryAlpha = alpha * (1 - open);
+      // The opening is staged so that texts never sit on top of each other: first the summary
+
+      // fades and the title moves to the header, then the children appear.
+
+      const titleMove = stage(open, 0, TITLE_MOVE_END);
+
+      const summaryAlpha = alpha * (1 - stage(open, 0, SUMMARY_FADE_END));
       let summaryLines: string[] = [];
       let summaryFont = 0;
       if (node.summary && width >= MIN_SUMMARY_PX && summaryAlpha >= MIN_VISIBLE_ALPHA) {
@@ -236,7 +251,7 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       // The title: one piece of text that moves from the centre to the header as the card opens.
       const closedFont = clamp(width * CLOSED_FONT_FRACTION, ...CLOSED_FONT_RANGE);
       const headerFont = clamp(headerHeight * HEADER_FONT_FRACTION, ...HEADER_FONT_RANGE);
-      const fontSize = roundToStep(lerp(closedFont, headerFont, open));
+      const fontSize = roundToStep(lerp(closedFont, headerFont, titleMove));
       setFont(fontSize, 500);
       const markSize = fontSize * MARK_SIZE_FRACTION;
       const markGap = fontSize * MARK_GAP_FRACTION;
@@ -252,8 +267,8 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
         top + height / 2 - (summaryHeight > 0 ? (summaryHeight + fontSize * 0.4) / 2 : 0);
       const headerX = left + padding;
       const headerY = top + headerHeight / 2 + padding * 0.25;
-      const titleX = lerp(closedX, headerX, open);
-      const titleY = lerp(closedY, headerY, open);
+      const titleX = lerp(closedX, headerX, titleMove);
+      const titleY = lerp(closedY, headerY, titleMove);
 
       ctx.globalAlpha = alpha;
       ctx.textAlign = "left";

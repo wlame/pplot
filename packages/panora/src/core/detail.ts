@@ -25,9 +25,9 @@ export interface DetailSettings {
 }
 
 export const DEFAULT_DETAIL: Readonly<DetailSettings> = Object.freeze({
-  openStart: 0.35,
-  openEnd: 0.55,
-  minOpenPx: 240,
+  openStart: 0.24,
+  openEnd: 0.4,
+  minOpenPx: 220,
   maxOpenPx: 640,
 });
 
@@ -43,6 +43,17 @@ export const MIN_HIT_PX = 8;
 
 /** A container counts as "entered" for hit testing from this openness on. */
 export const ENTERED_OPENNESS = 0.5;
+
+/** Children start to appear when their container is this open. */
+const CHILDREN_APPEAR_FROM = 0.3;
+
+/**
+ * How visible the children of a container are, for its openness. Children appear in the
+ * later part of the opening, after the container's own title has moved out of their way.
+ */
+export function childVisibility(open: number): number {
+  return smoothstep((open - CHILDREN_APPEAR_FROM) / (1 - CHILDREN_APPEAR_FROM));
+}
 
 /** Smooth S-curve from 0 to 1: slow start, slow end, no sudden change of speed. */
 function smoothstep(t: number): number {
@@ -125,7 +136,7 @@ export function walkDetail(
     if (l >= viewport.width || t >= viewport.height || l + w <= 0 || t + h <= 0) return;
     const open = index.children[ix]!.length > 0 ? openness(w, h, viewport, settings) : 0;
     visit(ix, l, t, w, h, alpha, open);
-    const childAlpha = alpha * open;
+    const childAlpha = alpha * childVisibility(open);
     if (childAlpha >= MIN_VISIBLE_ALPHA) walkChildren(ix, l, t, w, h, childAlpha);
   }
 
