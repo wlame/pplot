@@ -73,3 +73,44 @@ test("an unknown kind falls back by role", () => {
   expect(kindOf(kinds, n("a"), true).name).toBe("group");
   expect(kindOf(kinds, n("a", { kind: "service" }), false).name).toBe("service");
 });
+
+test("a chain of fifty thousand kinds is resolved quickly and without a stack overflow", () => {
+  const custom: Record<string, { extends?: string; tone?: "teal" }> = { k0: { tone: "teal" } };
+  for (let i = 1; i < 50_000; i++) custom[`k${i}`] = { extends: `k${i - 1}` };
+  // Listed deepest first, which is the worst order for a recursive resolver.
+  const reversed = Object.fromEntries(Object.entries(custom).reverse());
+  const started = performance.now();
+  const { kinds, problems } = resolveKinds(reversed);
+  expect(performance.now() - started).toBeLessThan(1500);
+  expect(problems).toEqual([]);
+  expect(kinds.get("k49999")!.tone).toBe("teal");
+});
+
+test("a long cycle is reported once per member", () => {
+  const custom: Record<string, { extends: string }> = {};
+  for (let i = 0; i < 2000; i++) custom[`c${i}`] = { extends: `c${(i + 1) % 2000}` };
+  const { kinds, problems } = resolveKinds(custom);
+  expect(problems).toHaveLength(2000);
+  expect(problems.every((p) => p.code === "kind-cycle")).toBe(true);
+  expect(kinds.get("c7")!.mark).toBe("square");
+});
+
+test("unknown field values and redefined built-in kinds are reported and ignored", () => {
+  const { kinds, problems } = resolveKinds({
+    // biome-ignore lint/suspicious/noExplicitAny: the test passes values that the types forbid
+    odd: { tone: "pink", surface: "__proto__", mark: 7 } as any,
+    service: { tone: "amber" },
+    // biome-ignore lint/suspicious/noExplicitAny: the test passes values that the types forbid
+    broken: "text" as any,
+  });
+  expect(problems.map((p) => p.code)).toEqual([
+    "bad-kind",
+    "bad-kind",
+    "bad-kind",
+    "bad-kind",
+    "bad-kind",
+  ]);
+  expect(kinds.get("odd")).toEqual({ name: "odd", mark: "square", tone: "gray", surface: "card" });
+  expect(kinds.get("service")!.tone).toBe("teal");
+  expect(kinds.has("broken")).toBe(false);
+});

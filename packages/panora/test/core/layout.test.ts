@@ -179,3 +179,22 @@ test.each([
   breakIt(json as any);
   expect(layoutFromJson(index, json)).toBeNull();
 });
+
+test("a stored layout whose cards have the wrong shape is rejected", () => {
+  const index = buildIndex(shopMap());
+  const json = layoutToJson(index, computeLayout(index).layout);
+  const [x, y, w] = json.rects["a/b"]!;
+  json.rects["a/b"] = [x, y, w, w / 4]; // inside the parent, but four times too flat
+  expect(layoutFromJson(index, json)).toBeNull();
+  const top = layoutToJson(index, computeLayout(index).layout);
+  top.rootRatio = top.rootRatio * 2; // every top-level card now has the wrong shape
+  expect(layoutFromJson(index, top)).toBeNull();
+});
+
+test("a node with the id __proto__ survives the JSON round trip of a layout", () => {
+  const index = buildIndex({ version: 1, nodes: [n("__proto__"), n("constructor")] });
+  const { layout } = computeLayout(index);
+  const json = JSON.parse(JSON.stringify(layoutToJson(index, layout)));
+  expect(Object.keys(json.rects).sort()).toEqual(["__proto__", "constructor"]);
+  expect(Array.from(layoutFromJson(index, json)!.rects)).toEqual(Array.from(layout.rects));
+});

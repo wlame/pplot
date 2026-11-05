@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { truncateToWidth } from "../../src/core/text";
+import { truncateToWidth, wrapText } from "../../src/core/text";
 
 /** A fake measure: every character is 10 px wide. */
 const mono = (s: string) => [...s].length * 10;
@@ -31,4 +31,29 @@ test("a 5,000-character label needs few measurements", () => {
   });
   expect(out).toBe(`${"x".repeat(19)}…`);
   expect(calls).toBeLessThan(40);
+});
+
+test("text is wrapped between words", () => {
+  expect(wrapText("Creates and tracks orders", 110, 3, mono)).toEqual([
+    "Creates and",
+    "tracks",
+    "orders",
+  ]);
+  expect(wrapText("Creates and tracks orders", 1000, 3, mono)).toEqual([
+    "Creates and tracks orders",
+  ]);
+});
+
+test("text that needs more lines than allowed ends with an ellipsis", () => {
+  const lines = wrapText("one two three four five six", 80, 2, mono);
+  expect(lines).toHaveLength(2);
+  expect(lines[1]!.endsWith("…")).toBe(true);
+  for (const line of lines) expect(mono(line)).toBeLessThanOrEqual(80);
+});
+
+test("a word wider than the line is shortened, and nothing is returned when nothing fits", () => {
+  expect(wrapText("Supercalifragilistic word", 80, 3, mono)).toEqual(["Superca…", "word"]);
+  expect(wrapText("word", 5, 3, mono)).toEqual([]);
+  expect(wrapText("", 100, 3, mono)).toEqual([]);
+  expect(wrapText("word", 100, 0, mono)).toEqual([]);
 });

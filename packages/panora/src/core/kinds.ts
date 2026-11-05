@@ -49,12 +49,20 @@ const CONTAINER_FALLBACK = "group";
 /** The kind used for a leaf with a missing or unknown kind. */
 const LEAF_FALLBACK = "note";
 
+const MARKS: ReadonlySet<string> = new Set(["square", "circle", "diamond", "triangle", "bar"]);
+const TONES: ReadonlySet<string> = new Set(["teal", "amber", "purple", "blue", "coral", "gray"]);
+const SURFACES: ReadonlySet<string> = new Set(["card", "tint"]);
+
 /**
  * Combines the built-in kinds with the kinds declared in a map.
  *
  * A declared kind inherits every field it does not set from the kind named in `extends`
- * ("group" when absent). A cycle of `extends`, or an unknown `extends` target, is reported
- * and the kind inherits from "group".
+ * ("group" when absent). Problems are reported as warnings and never stop the map: a cycle
+ * of `extends`, an unknown `extends` target, an unknown field value, or an attempt to
+ * redefine a built-in kind. In each case the affected field falls back to the inherited value.
+ *
+ * The chains of `extends` are followed with a loop and an explicit list, not with recursion,
+ * so that a hostile map with a chain of many thousands of kinds cannot overflow the stack.
  */
 export function resolveKinds(custom: Record<string, KindDef> = {}): {
   kinds: Map<string, ResolvedKind>;
@@ -62,94 +70,80 @@ export function resolveKinds(custom: Record<string, KindDef> = {}): {
 } {
   const kinds = new Map<string, ResolvedKind>(Object.entries(BUILT_IN_KINDS));
   const problems: Problem[] = [];
+  const warn = (code: Problem["code"], message: string) =>
+    problems.push({ severity: "warning", code, message });
   const group = BUILT_IN_KINDS[CONTAINER_FALLBACK]!;
+
   // `Object.entries` lists only the object's own keys, so a key such as "__proto__" in
   // hostile JSON cannot reach the prototype chain.
-  const declared = new Map<string, KindDef>(Object.entries(custom));
-
-  // Names currently being resolved. Meeting one of them again means a cycle.
-  const inProgress = new Set<string>();
-
-  function resolve(name: string): ResolvedKind {
-    const done = kinds.get(name);
-    if (done && !inProgress.has(name)) return done;
-    const def = declared.get(name);
-    if (!def) return group;
-
-    let base = group;
-    const parentName = def.extends;
-    if (parentName !== undefined) {
-      if (inProgress.has(parentName) || parentName === name) {
-        problems.push({
-          severity: "warning",
-          code: "kind-cycle",
-          message: `Kind "${name}" extends itself through "${parentName}".`,
-        });
-      } else if (!kinds.has(parentName) && !declared.has(parentName)) {
-        problems.push({
-          severity: "warning",
-          code: "unknown-kind",
-          message: `Kind "${name}" extends the unknown kind "${parentName}".`,
-        });
-      } else {
-        inProgress.add(name);
-        base = resolve(parentName);
-        inProgress.delete(name);
-      }
+  const declared = new Map<string, KindDef>();
+  for (const [name, def] of Object.entries(custom)) {
+    if (kinds.has(name)) {
+      warn("bad-kind", `The built-in kind "${name}" cannot be redefined.`);
+    } else if (typeof def !== "object" || def === null || Array.isArray(def)) {
+      warn("bad-kind", `Kind "${name}" must be an object.`);
+    } else {
+      declared.set(name, def);
     }
-    const resolved: ResolvedKind = {
-      name,
-      mark: def.mark ?? base.mark,
-      tone: def.tone ?? base.tone,
-      surface: def.surface ?? base.surface,
-    };
-    kinds.set(name, resolved);
-    return resolved;
   }
 
-  for (const name of declared.keys()) {
-    if (!kinds.has(name) || !(name in BUILT_IN_KINDS)) resolve(name);
-  }
-  // A kind that was part of a cycle may have been resolved before the cycle was noticed on
-  // its partner. Report the partner too, and reset both to plain inheritance from "group".
-  const cyclic = findCyclicKinds(declared);
-  for (const name of cyclic) {
-    const def = declared.get(name)!;
-    kinds.set(name, {
-      name,
-      mark: def.mark ?? group.mark,
-      tone: def.tone ?? group.tone,
-      surface: def.surface ?? group.surface,
-    });
-  }
-  const reported = problems.filter((p) => p.code === "kind-cycle").length;
-  for (let i = reported; i < cyclic.length; i++) {
-    problems.push({
-      severity: "warning",
-      code: "kind-cycle",
-      message: `Kind "${cyclic[i]}" is part of a cycle of "extends".`,
-    });
-  }
-  return { kinds, problems };
-}
+  /** Returns the field value when it is one of the allowed values, otherwise the inherited one. */
+  const pick = <T extends string>(
+    name: string,
+    field: string,
+    value: unknown,
+    allowed: ReadonlySet<string>,
+    inherited: T,
+  ): T => {
+    if (value === undefined) return inherited;
+    if (typeof value === "string" && allowed.has(value)) return value as T;
+    warn("bad-kind", `Kind "${name}" has an unknown ${field}. The inherited value is used.`);
+    return inherited;
+  };
 
-/** Returns the declared kinds whose `extends` chain leads back to themselves. */
-function findCyclicKinds(declared: Map<string, KindDef>): string[] {
-  const cyclic: string[] = [];
   for (const start of declared.keys()) {
-    const visited = new Set<string>([start]);
-    let current = declared.get(start)?.extends;
-    while (current !== undefined && declared.has(current)) {
-      if (current === start) {
-        cyclic.push(start);
+    if (kinds.has(start)) continue;
+    // Follow the chain of "extends" from `start` until something already resolved is met.
+    const path: string[] = [];
+    const onPath = new Set<string>();
+    const cyclic = new Set<string>();
+    let name = start;
+    for (;;) {
+      if (kinds.has(name)) break;
+      if (onPath.has(name)) {
+        // The chain came back to a kind it already passed: everything from there on is a cycle.
+        for (const member of path.slice(path.indexOf(name))) cyclic.add(member);
         break;
       }
-      if (visited.has(current)) break; // A cycle further along that does not include `start`.
-      visited.add(current);
-      current = declared.get(current)?.extends;
+      const def = declared.get(name);
+      if (!def) {
+        warn("unknown-kind", `Kind "${path[path.length - 1]}" extends the unknown kind "${name}".`);
+        break;
+      }
+      onPath.add(name);
+      path.push(name);
+      name = typeof def.extends === "string" ? def.extends : CONTAINER_FALLBACK;
+    }
+    // Resolve the chain backwards: the last kind on the path first, then those that extend it.
+    let base = kinds.get(name) ?? group;
+    for (let i = path.length - 1; i >= 0; i--) {
+      const member = path[i]!;
+      const def = declared.get(member)!;
+      if (cyclic.has(member)) {
+        warn("kind-cycle", `Kind "${member}" is part of a cycle of "extends".`);
+        base = group;
+      }
+      const resolved: ResolvedKind = {
+        name: member,
+        mark: pick(member, "mark", def.mark, MARKS, base.mark),
+        tone: pick(member, "tone", def.tone, TONES, base.tone),
+        surface: pick(member, "surface", def.surface, SURFACES, base.surface),
+      };
+      kinds.set(member, resolved);
+      base = resolved;
     }
   }
-  return cyclic;
+  return { kinds, problems };
 }
 
 /**

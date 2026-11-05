@@ -8,6 +8,8 @@ import {
   initialCamera,
   KEEP_IN_VIEW_FRACTION,
   MAX_ANCHOR_WIDTH_PX,
+  MAX_LEAF_VIEW_FACTOR,
+  MAX_STRADDLE_VIEW_FACTOR,
   MIN_ROOT_VIEW_FRACTION,
   nodePlacement,
   normalizeAnchor,
@@ -112,9 +114,18 @@ test("deep zoom keeps numbers viewport-sized, and zooming out is the reverse", (
   let cam = fitNode(index, layout, ROOT, VP);
   let steps = 0;
   for (; steps < 200; steps++) {
+    // Bring the leaf to the centre of the view, then zoom about the centre.
     const p = nodePlacement(cam, index, layout, leaf);
-    const next = applyZoom(cam, index, layout, VP, p.left + p.width / 2, p.top + p.height / 2, 1.5);
-    if (next === cam) break; // the zoom limit was reached
+    const centred = applyPan(
+      cam,
+      index,
+      layout,
+      VP,
+      500 - (p.left + p.width / 2),
+      300 - (p.top + p.height / 2),
+    );
+    const next = applyZoom(centred, index, layout, VP, 500, 300, 1.5);
+    if (next === centred) break; // the zoom limit was reached
     cam = next;
     expect(Math.abs(cam.left)).toBeLessThanOrEqual(MAX_ANCHOR_WIDTH_PX);
     expect(cam.width).toBeLessThanOrEqual(MAX_ANCHOR_WIDTH_PX);
@@ -124,7 +135,7 @@ test("deep zoom keeps numbers viewport-sized, and zooming out is the reverse", (
   expect(index.depth[cam.anchor]).toBe(11);
   // The leaf fills the view and its numbers are small, although the root is wider than a 32-bit float can count pixels (2^24).
   const p = nodePlacement(cam, index, layout, leaf);
-  expect(p.width).toBeLessThanOrEqual(4 * 1000 + 1e-6);
+  expect(p.width).toBeLessThanOrEqual(MAX_LEAF_VIEW_FACTOR * 1000 + 1e-6);
   expect(nodePlacement(cam, index, layout, ROOT).width).toBeGreaterThan(2 ** 24);
 
   for (let i = 0; i < steps + 5; i++) cam = applyZoom(cam, index, layout, VP, 500, 300, 1 / 1.5);
@@ -160,4 +171,30 @@ test("panning moves every node by the same amount", () => {
   expect(after.left - before.left).toBeCloseTo(30, 9);
   expect(after.top - before.top).toBeCloseTo(-20, 9);
   expect(after.width).toBeCloseTo(before.width, 9);
+});
+
+test("zooming into the gap between two leaves stops long before the technical limit", () => {
+  const index = buildIndex({
+    version: 1,
+    nodes: [{ id: "p" }, { id: "p/a", parentId: "p" }, { id: "p/b", parentId: "p" }],
+  });
+  const { layout } = computeLayout(index);
+  let cam = fitNode(index, layout, ROOT, VP);
+  for (let i = 0; i < 100; i++) {
+    const a = nodePlacement(cam, index, layout, 1);
+    const b = nodePlacement(cam, index, layout, 2);
+    const gapX = (a.left + a.width + b.left) / 2;
+    cam = applyZoom(cam, index, layout, VP, gapX, a.top + a.height / 2, 2);
+  }
+  // A leaf never becomes more than a few views wide, wherever the pointer is.
+  expect(nodePlacement(cam, index, layout, 1).width).toBeLessThanOrEqual(
+    MAX_STRADDLE_VIEW_FACTOR * 1000 + 1e-6,
+  );
+});
+
+test("an unusable padding falls back to the default", () => {
+  const { index, layout } = setup(shopMap());
+  const expected = fitNode(index, layout, ROOT, VP);
+  expect(fitNode(index, layout, ROOT, VP, Number.NaN)).toEqual(expected);
+  expect(fitNode(index, layout, ROOT, VP, -1)).toEqual(expected);
 });

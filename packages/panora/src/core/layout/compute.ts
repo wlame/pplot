@@ -4,7 +4,7 @@
  */
 import { CARD_RATIO, CONTENT_BOX, CONTENT_RATIO, MAX_CHILD_WIDTH_FRACTION } from "../geometry";
 import { childrenOf, type MapIndex, ROOT } from "../tree";
-import type { CompiledMap, LayoutJson, Problem } from "../types";
+import type { CompiledMap, LayoutJson, Problem, Rect4 } from "../types";
 import { getLayout } from "./registry";
 import type { LayoutChild } from "./strategy";
 
@@ -108,21 +108,25 @@ export function computeLayout(index: MapIndex): { layout: LayoutTable; problems:
 
 /** Converts a layout to its JSON form, keyed by node id. */
 export function layoutToJson(index: MapIndex, table: LayoutTable): LayoutJson {
-  const rects: LayoutJson["rects"] = {};
+  // Entries are collected first and turned into an object in one step. Assigning
+  // `object[id] = ...` would misbehave for the valid id "__proto__".
+  const entries: Array<[string, Rect4]> = [];
   index.nodes.forEach((node, ix) => {
     const at = ix * 4;
-    rects[node.id] = [
-      table.rects[at]!,
-      table.rects[at + 1]!,
-      table.rects[at + 2]!,
-      table.rects[at + 3]!,
-    ];
+    entries.push([
+      node.id,
+      [table.rects[at]!, table.rects[at + 1]!, table.rects[at + 2]!, table.rects[at + 3]!],
+    ]);
   });
-  return { rootRatio: table.rootRatio, rects };
+  return { rootRatio: table.rootRatio, rects: Object.fromEntries(entries) };
 }
 
 /** How far a stored fraction may leave the range 0 to 1 before the layout is rejected. */
 const FRACTION_TOLERANCE = 1e-6;
+/** How far a stored rectangle's shape may differ from the card shape (relative). */
+const SHAPE_TOLERANCE = 1e-4;
+/** A stored rectangle narrower than this share of its parent is rejected as unusable. */
+const MIN_STORED_FRACTION = 1e-9;
 
 /**
  * Reads a stored layout. Returns null when it cannot be trusted: a node is missing, a value
@@ -148,6 +152,10 @@ export function layoutFromJson(index: MapIndex, json: LayoutJson): LayoutTable |
       x + w <= 1 + FRACTION_TOLERANCE &&
       y + h <= 1 + FRACTION_TOLERANCE;
     if (!inside) return null;
+    // Every card must have the card shape, because the camera derives heights from widths.
+    // For a nested node that means equal fractions; for a top-level node the root shape counts.
+    const shape = index.parent[ix] === ROOT ? (w * json.rootRatio) / h / CARD_RATIO : w / h;
+    if (Math.abs(shape - 1) > SHAPE_TOLERANCE || w < MIN_STORED_FRACTION) return null;
     rects.set(rect, ix * 4);
   }
   return { rootRatio: json.rootRatio, rects };

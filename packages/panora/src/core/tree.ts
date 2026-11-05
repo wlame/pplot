@@ -69,3 +69,21 @@ export function labelOf(node: MapNode): string {
   if (typeof node.label === "string" && node.label !== "") return node.label;
   return node.id.slice(node.id.lastIndexOf("/") + 1);
 }
+
+/**
+ * The deepest node that contains both `a` and `b` (a node contains itself).
+ * Returns {@link ROOT} when the two share no real ancestor. Accepts ROOT as an argument.
+ */
+export function lowestCommonAncestor(index: MapIndex, a: number, b: number): number {
+  let x = a;
+  let y = b;
+  const depthOf = (ix: number) => (ix === ROOT ? -1 : index.depth[ix]!);
+  // Bring the deeper one up to the level of the other, then climb together.
+  while (depthOf(x) > depthOf(y)) x = index.parent[x]!;
+  while (depthOf(y) > depthOf(x)) y = index.parent[y]!;
+  while (x !== y) {
+    x = index.parent[x]!;
+    y = index.parent[y]!;
+  }
+  return x;
+}

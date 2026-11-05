@@ -3,20 +3,25 @@
  * loop, and connects them to the page.
  */
 import {
+  anchorPlacement,
   applyPan,
   applyZoom,
   type Camera,
   fitNode,
   initialCamera,
+  normalizeAnchor,
+  ratioOf,
   type Viewport,
 } from "../core/camera";
+import { DEFAULT_DETAIL, type DetailSettings, hitTest, locationOf } from "../core/detail";
+import { easeInOut, type Flight, flightBetween } from "../core/flight";
 import { resolveKinds } from "../core/kinds";
 import { type LayoutTable, resolveLayout } from "../core/layout/compute";
 import { buildIndex, type MapIndex, ROOT } from "../core/tree";
-import type { CompiledMap, Problem, ResolvedKind } from "../core/types";
+import type { CompiledMap, MapNode, NodeId, Problem, ResolvedKind } from "../core/types";
 import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
-import { type Ctx2D, drawFrame } from "./render";
+import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
 import { observeSurface } from "./surface";
 import { DARK_THEME, LIGHT_THEME, type Theme } from "./theme";
 
@@ -28,11 +33,50 @@ export interface DataErrorDetail {
   problems: Problem[];
 }
 
+/** Detail of the `node-select` and `node-hover` events. `node` is null when nothing is selected or hovered. */
+export interface NodeEventDetail {
+  id: NodeId | null;
+  node: MapNode | null;
+}
+
+/**
+ * A saved view: small, plain data that a page can keep in its URL.
+ * The camera is described relative to one node, so a saved view stays valid when other
+ * parts of the map change, and it does not depend on the size of the element.
+ */
+export interface ViewState {
+  /** The node the view is described by. Null means the whole map. */
+  node: NodeId | null;
+  /** Centre of the view inside that node, as fractions of its width and height. */
+  x: number;
+  y: number;
+  /** Width of the view as a fraction of the node's width. Smaller means zoomed in further. */
+  w: number;
+  /** The selected node, if any. */
+  selected?: NodeId | null;
+}
+
+/** Detail of the `view-change` event. */
+export interface ViewChangeDetail {
+  view: ViewState;
+}
+
 /** Everything derived from one valid map. Rebuilt on every data load. */
 interface Scene {
   index: MapIndex;
   layout: LayoutTable;
   kinds: Map<string, ResolvedKind>;
+}
+
+/** A camera move in progress. */
+interface ActiveFlight {
+  flight: Flight;
+  target: Camera;
+  startMs: number;
+  /** Settles the promise returned to the caller of the method that started the flight. */
+  done: () => void;
+  /** True when the reader started it (double-click), so that `view-change` is fired at the end. */
+  byReader: boolean;
 }
 
 const STATUS_TEXT: Readonly<Record<Exclude<MapStatus, "ready">, string>> = {
@@ -41,16 +85,41 @@ const STATUS_TEXT: Readonly<Record<Exclude<MapStatus, "ready">, string>> = {
   error: "This map could not be loaded.",
 };
 
+/** Free space around a node that a flight ends on, as a share of the view's smaller side. */
+const FLY_PADDING_CONTAINER = 0.06;
+const FLY_PADDING_LEAF = 0.2;
+/** Zoom factor of one press of an on-screen zoom button. */
+const BUTTON_ZOOM_FACTOR = 1.6;
+
 const STYLE = `
 :host { display: block; position: relative; block-size: 480px; overflow: hidden; }
 :host([hidden]) { display: none; }
-canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; touch-action: none; cursor: grab; }
+canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; touch-action: none; cursor: grab; outline: none; }
+canvas.over-node { cursor: pointer; }
 [part="status"] {
   position: absolute; inset: 0; display: grid; place-items: center; padding: 16px;
   text-align: center; font: 14px/1.4 system-ui, sans-serif; color: #5F5E5A; pointer-events: none;
 }
-[part="status"][hidden] { display: none; }
-@media (prefers-color-scheme: dark) { [part="status"] { color: #A8A69D; } }
+[part="status"][hidden], [part="controls"][hidden] { display: none; }
+[part="controls"] {
+  position: absolute; inset-block-end: 12px; inset-inline-end: 12px; display: flex; flex-direction: column;
+  border: 1px solid #D8D4CA; border-radius: 8px; overflow: hidden; background: #FFFFFF;
+}
+[part="controls"] button {
+  all: unset; box-sizing: border-box; inline-size: 32px; block-size: 32px; display: grid; place-items: center;
+  font: 16px/1 system-ui, sans-serif; color: #2C2C2A; cursor: pointer;
+}
+[part="controls"] button + button { border-block-start: 1px solid #D8D4CA; }
+[part="controls"] button:hover { background: #F1EFE8; }
+[part="controls"] button:focus-visible { outline: 2px solid #378ADD; outline-offset: -2px; }
+:host([controls="none"]) [part="controls"] { display: none; }
+@media (prefers-color-scheme: dark) {
+  [part="status"] { color: #A8A69D; }
+  [part="controls"] { background: #2B2A27; border-color: #45433E; }
+  [part="controls"] button { color: #ECEAE3; }
+  [part="controls"] button + button { border-color: #45433E; }
+  [part="controls"] button:hover { background: #3A3935; }
+}
 `;
 
 /**
@@ -69,9 +138,14 @@ const BaseElement: typeof HTMLElement =
  * @example
  *   const map = document.querySelector("panora-map");
  *   map.data = { version: 1, nodes: [{ id: "a" }, { id: "a/b", parentId: "a" }] };
- *   map.addEventListener("data-error", (event) => console.log(event.detail.problems));
+ *   map.addEventListener("node-select", (event) => console.log(event.detail.id));
  *
- * Fires `data-error` (bubbling, crossing shadow boundaries) when data cannot be used.
+ * Attributes: `src` (URL of a map), `no-animation` (camera moves are instant),
+ * `controls="none"` (hides the on-screen buttons).
+ *
+ * Events (all bubble and cross shadow boundaries): `data-error`, `node-select`,
+ * `node-hover`, `view-change`. They report what the reader did; calling a method or setting
+ * a property does not fire `node-select` or `view-change`.
  */
 export class PanoraMapElement extends BaseElement {
   /** The attributes whose changes the browser reports to `attributeChangedCallback`. */
@@ -80,6 +154,7 @@ export class PanoraMapElement extends BaseElement {
   // `#name` fields are private to this class.
   #canvas: HTMLCanvasElement;
   #statusElement: HTMLElement;
+  #controls: HTMLElement;
   #context: Ctx2D | null = null;
 
   #status: MapStatus = "empty";
@@ -89,16 +164,28 @@ export class PanoraMapElement extends BaseElement {
   #viewport: Viewport = { width: 0, height: 0 };
   #dpr = 1;
   #theme: Theme = LIGHT_THEME;
-  #textWidths = new Map<string, number>();
+  #detail: DetailSettings = DEFAULT_DETAIL;
+  #caches = createRenderCaches();
 
+  #selected: number | null = null;
+  #hovered: number | null = null;
+  #flight: ActiveFlight | null = null;
+  /** A view to restore as soon as the element has data and a size. */
+  #pendingView: ViewState | null = null;
   /** True when the map must be fitted as soon as the element has a size. */
   #fitPending = false;
+  /** True when the reader moved the view since the last frame; `view-change` is then fired once. */
+  #movedByReader = false;
   /** Handle of the scheduled animation frame, or 0 when none is scheduled. */
   #frameHandle = 0;
   /** Functions that undo what `connectedCallback` set up. */
   #disposers: Array<() => void> = [];
   /** Cancels the running `src` request. */
   #loadAbort: AbortController | null = null;
+  /** URL of the load that was started last, to notice a changed `src` on reconnection. */
+  #loadedSrc: string | null = null;
+  /** The last size that was not empty, to keep the view centred across hide and show. */
+  #lastSize: Viewport | null = null;
   /** Counts loads, so that a late response of an older load can be recognised and ignored. */
   #loadToken = 0;
 
@@ -111,7 +198,8 @@ export class PanoraMapElement extends BaseElement {
     this.#statusElement = document.createElement("div");
     this.#statusElement.setAttribute("part", "status");
     this.#statusElement.setAttribute("role", "status");
-    root.append(style, this.#canvas, this.#statusElement);
+    this.#controls = this.#buildControls();
+    root.append(style, this.#canvas, this.#statusElement, this.#controls);
     this.#showStatus();
   }
 
@@ -142,16 +230,69 @@ export class PanoraMapElement extends BaseElement {
     return this.#status;
   }
 
+  /** Id of the selected node, or null. */
+  get selected(): NodeId | null {
+    return this.#idOf(this.#selected);
+  }
+
   /** Shows the whole map. Resolves when the view has been set. */
   fit(): Promise<void> {
+    this.#endFlight();
     this.#fit();
     return Promise.resolve();
   }
 
   /** Zooms about the centre of the view. A factor above 1 zooms in. */
   zoomBy(factor: number): Promise<void> {
+    this.#endFlight();
     this.#zoom(this.#viewport.width / 2, this.#viewport.height / 2, factor);
     return Promise.resolve();
+  }
+
+  /**
+   * Flies to a node so that it fills the view. Resolves when the move has ended or was
+   * interrupted. An unknown id changes nothing.
+   */
+  flyTo(id: NodeId): Promise<void> {
+    const ix = this.#scene?.index.ixById.get(id);
+    if (ix === undefined) return Promise.resolve();
+    return this.#flyToNode(ix, false);
+  }
+
+  /** Flies one level up: to the container around the place the reader is in. */
+  up(): Promise<void> {
+    return this.#up(false);
+  }
+
+  /** Selects a node (or nothing, with null). Does not move the view and fires no event. */
+  select(id: NodeId | null): void {
+    const ix = id === null ? null : (this.#scene?.index.ixById.get(id) ?? null);
+    this.#selected = ix;
+    this.#schedule();
+  }
+
+  /** The current view as plain data, or null while there is no map or no size. */
+  getViewState(): ViewState | null {
+    if (!this.#scene || !this.#hasSize()) return null;
+    const anchor = anchorPlacement(this.#camera, this.#scene.layout);
+    return {
+      node: this.#idOf(this.#camera.anchor),
+      x: (this.#viewport.width / 2 - anchor.left) / anchor.width,
+      y: (this.#viewport.height / 2 - anchor.top) / anchor.height,
+      w: this.#viewport.width / anchor.width,
+      selected: this.#idOf(this.#selected),
+    };
+  }
+
+  /**
+   * Restores a view made by {@link getViewState}. A view that cannot be used (unknown node,
+   * numbers that are not finite) falls back to the whole map. May be called before the map
+   * has loaded: the view is then applied when the map is ready.
+   */
+  setViewState(state: ViewState): void {
+    this.#endFlight();
+    this.#pendingView = state;
+    this.#applyPendingView();
   }
 
   // ---- Lifecycle, called by the browser -----------------------------------
@@ -166,14 +307,25 @@ export class PanoraMapElement extends BaseElement {
     this.#disposers.push(
       observeSurface(this.#canvas, (width, height, dpr) => this.#resize(width, height, dpr)),
       attachInput(this.#canvas, {
-        zoom: (px, py, factor) => this.#zoom(px, py, factor),
-        pan: (dx, dy) => this.#pan(dx, dy),
+        begin: () => this.#endFlight(),
+        zoom: (px, py, factor) => {
+          this.#movedByReader = true;
+          this.#zoom(px, py, factor);
+        },
+        pan: (dx, dy) => {
+          this.#movedByReader = true;
+          this.#pan(dx, dy);
+        },
+        click: (px, py) => this.#clickAt(px, py),
+        doubleClick: (px, py) => this.#doubleClickAt(px, py),
+        hover: (px, py) => this.#hoverAt(px, py),
       }),
       this.#watchColorScheme(),
     );
 
     const src = this.getAttribute("src");
-    if (src !== null && this.#map === null && this.#status !== "loading") this.#load(src);
+    // Load when the attribute names something that has not been loaded (or was interrupted).
+    if (src !== null && src !== this.#loadedSrc) this.#load(src);
     this.#schedule();
   }
 
@@ -182,6 +334,9 @@ export class PanoraMapElement extends BaseElement {
     this.#disposers = [];
     if (this.#frameHandle !== 0) cancelAnimationFrame(this.#frameHandle);
     this.#frameHandle = 0;
+    this.#endFlight();
+    // An interrupted load must start again when the element comes back.
+    if (this.#loadAbort) this.#loadedSrc = null;
     this.#cancelLoad();
   }
 
@@ -200,8 +355,16 @@ export class PanoraMapElement extends BaseElement {
     (this as unknown as Record<string, unknown>)[name] = value;
   }
 
+  #idOf(ix: number | null): NodeId | null {
+    if (ix === null || ix === ROOT || !this.#scene) return null;
+    return this.#scene.index.nodes[ix]?.id ?? null;
+  }
+
   #applyData(value: unknown): void {
-    this.#textWidths.clear();
+    this.#caches = createRenderCaches();
+    this.#endFlight();
+    this.#selected = null;
+    this.#hovered = null;
     if (value === null || value === undefined) {
       this.#map = null;
       this.#scene = null;
@@ -224,7 +387,8 @@ export class PanoraMapElement extends BaseElement {
     this.#map = result.map;
     this.#scene = { index, layout, kinds };
     this.#setStatus("ready");
-    this.#fit();
+    if (this.#pendingView) this.#applyPendingView();
+    else this.#fit();
   }
 
   #fail(problems: Problem[]): void {
@@ -234,8 +398,12 @@ export class PanoraMapElement extends BaseElement {
     this.#setStatus("error", first?.message);
     this.#schedule();
     const detail: DataErrorDetail = { problems };
-    // `composed` lets the event leave the shadow DOM; `bubbles` lets ancestors listen.
-    this.dispatchEvent(new CustomEvent("data-error", { bubbles: true, composed: true, detail }));
+    this.#emit("data-error", detail);
+  }
+
+  /** Fires an event that bubbles and crosses the shadow boundary, so any ancestor can listen. */
+  #emit<T>(type: string, detail: T): void {
+    this.dispatchEvent(new CustomEvent<T>(type, { bubbles: true, composed: true, detail }));
   }
 
   #cancelLoad(): void {
@@ -250,7 +418,12 @@ export class PanoraMapElement extends BaseElement {
     const token = this.#loadToken;
     const abort = new AbortController();
     this.#loadAbort = abort;
+    this.#loadedSrc = url;
+    // The previous map is dropped at once, so the old picture never sits under "Loading map…".
+    this.#map = null;
+    this.#scene = null;
     this.#setStatus("loading");
+    this.#schedule();
     try {
       const response = await fetch(url, { signal: abort.signal });
       if (!response.ok) throw new Error(`the server answered ${response.status}`);
@@ -272,7 +445,7 @@ export class PanoraMapElement extends BaseElement {
     }
   }
 
-  // ---- Status --------------------------------------------------------------
+  // ---- Status and controls --------------------------------------------------
 
   #setStatus(status: MapStatus, detail?: string): void {
     this.#status = status;
@@ -282,6 +455,7 @@ export class PanoraMapElement extends BaseElement {
   #showStatus(detail?: string): void {
     const status = this.#status;
     this.#statusElement.hidden = status === "ready";
+    this.#controls.hidden = status !== "ready";
     if (status === "ready") {
       this.#statusElement.textContent = "";
       return;
@@ -292,10 +466,45 @@ export class PanoraMapElement extends BaseElement {
       : STATUS_TEXT[status];
   }
 
+  #buildControls(): HTMLElement {
+    const group = document.createElement("div");
+    group.setAttribute("part", "controls");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", "Map controls");
+    // The buttons are described as data: symbol, accessible name, action.
+    const buttons: ReadonlyArray<readonly [string, string, () => void]> = [
+      ["+", "Zoom in", () => this.#buttonZoom(BUTTON_ZOOM_FACTOR)],
+      ["−", "Zoom out", () => this.#buttonZoom(1 / BUTTON_ZOOM_FACTOR)],
+      ["↑", "Go up one level", () => void this.#up(true)],
+      ["⤢", "Show the whole map", () => void this.#flyToNode(ROOT, true)],
+    ];
+    for (const [symbol, name, action] of buttons) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = symbol;
+      button.title = name;
+      button.setAttribute("aria-label", name);
+      button.addEventListener("click", action);
+      group.append(button);
+    }
+    return group;
+  }
+
+  #buttonZoom(factor: number): void {
+    this.#endFlight();
+    this.#movedByReader = true;
+    this.#zoom(this.#viewport.width / 2, this.#viewport.height / 2, factor);
+  }
+
   // ---- View ----------------------------------------------------------------
 
   #hasSize(): boolean {
     return this.#viewport.width > 0 && this.#viewport.height > 0;
+  }
+
+  #animationsEnabled(): boolean {
+    if (this.hasAttribute("no-animation")) return false;
+    return !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   }
 
   #fit(): void {
@@ -305,6 +514,37 @@ export class PanoraMapElement extends BaseElement {
     }
     this.#fitPending = false;
     this.#camera = fitNode(this.#scene.index, this.#scene.layout, ROOT, this.#viewport);
+    this.#schedule();
+  }
+
+  #applyPendingView(): void {
+    const state = this.#pendingView;
+    if (!state || !this.#scene || !this.#hasSize()) return;
+    this.#pendingView = null;
+    this.#fitPending = false;
+    const { index, layout } = this.#scene;
+    const anchor = state.node === null ? ROOT : index.ixById.get(state.node);
+    const usable =
+      anchor !== undefined &&
+      [state.x, state.y, state.w].every((v) => typeof v === "number" && Number.isFinite(v)) &&
+      state.w > 0;
+    if (!usable) {
+      this.#fit();
+      return;
+    }
+    const width = this.#viewport.width / state.w;
+    const height = width / ratioOf(layout, anchor);
+    const camera: Camera = {
+      anchor,
+      left: this.#viewport.width / 2 - state.x * width,
+      top: this.#viewport.height / 2 - state.y * height,
+      width,
+    };
+    // A pan by nothing applies the usual limits and re-chooses the anchor.
+    this.#camera = applyPan(camera, index, layout, this.#viewport, 0, 0);
+    if (state.selected !== undefined) {
+      this.#selected = state.selected === null ? null : (index.ixById.get(state.selected) ?? null);
+    }
     this.#schedule();
   }
 
@@ -327,14 +567,18 @@ export class PanoraMapElement extends BaseElement {
     this.#viewport = { width, height };
     this.#dpr = dpr;
     if (this.#scene && this.#hasSize()) {
-      const hadSize = old.width > 0 && old.height > 0;
-      if (this.#fitPending || !hadSize) {
+      // Compare with the last real size, so that hiding and showing the element keeps the view.
+      const previous = old.width > 0 && old.height > 0 ? old : this.#lastSize;
+      if (this.#pendingView) {
+        this.#applyPendingView();
+      } else if (this.#fitPending || !previous) {
         this.#fit();
       } else {
         // Keep the centre of the view where it was.
-        this.#pan((width - old.width) / 2, (height - old.height) / 2);
+        this.#pan((width - previous.width) / 2, (height - previous.height) / 2);
       }
     }
+    if (this.#hasSize()) this.#lastSize = this.#viewport;
     this.#schedule();
   }
 
@@ -350,6 +594,100 @@ export class PanoraMapElement extends BaseElement {
     return () => query.removeEventListener("change", update);
   }
 
+  // ---- Flights ---------------------------------------------------------------
+
+  #flyToNode(ix: number, byReader: boolean): Promise<void> {
+    this.#endFlight();
+    if (!this.#scene || !this.#hasSize()) return Promise.resolve();
+    const { index, layout } = this.#scene;
+    const isLeaf = ix !== ROOT && index.children[ix]!.length === 0;
+    const padding = ix === ROOT ? undefined : isLeaf ? FLY_PADDING_LEAF : FLY_PADDING_CONTAINER;
+    const target = fitNode(index, layout, ix, this.#viewport, padding);
+    if (!this.#animationsEnabled()) {
+      this.#camera = target;
+      if (byReader) this.#movedByReader = true;
+      this.#schedule();
+      return Promise.resolve();
+    }
+    return new Promise<void>((done) => {
+      this.#flight = {
+        flight: flightBetween(this.#camera, target, index, layout),
+        target,
+        startMs: performance.now(),
+        done,
+        byReader,
+      };
+      this.#schedule();
+    });
+  }
+
+  #up(byReader: boolean): Promise<void> {
+    if (!this.#scene || !this.#hasSize()) return Promise.resolve();
+    const { index, layout } = this.#scene;
+    const here = locationOf(index, layout, this.#camera, this.#viewport, this.#detail);
+    return this.#flyToNode(here === ROOT ? ROOT : index.parent[here]!, byReader);
+  }
+
+  /** Stops a flight where it is and settles its promise. Safe to call when nothing is flying. */
+  #endFlight(): void {
+    const active = this.#flight;
+    if (!active) return;
+    this.#flight = null;
+    if (active.byReader) this.#movedByReader = true;
+    active.done();
+  }
+
+  /** Moves the camera along the active flight. Returns true while the flight continues. */
+  #advanceFlight(): boolean {
+    const active = this.#flight;
+    if (!active || !this.#scene) return false;
+    const { index, layout } = this.#scene;
+    const progress = (performance.now() - active.startMs) / active.flight.durationMs;
+    if (progress >= 1) {
+      this.#camera = active.target;
+      this.#endFlight();
+      return false;
+    }
+    const camera = active.flight.at(easeInOut(progress));
+    this.#camera = normalizeAnchor(camera, index, layout, this.#viewport);
+    return true;
+  }
+
+  // ---- Pointing ----------------------------------------------------------------
+
+  #nodeAt(px: number, py: number): number | null {
+    if (!this.#scene || !this.#hasSize()) return null;
+    const { index, layout } = this.#scene;
+    return hitTest(index, layout, this.#camera, this.#viewport, this.#detail, px, py);
+  }
+
+  #nodeDetail(ix: number | null): NodeEventDetail {
+    const node = ix === null ? null : (this.#scene?.index.nodes[ix] ?? null);
+    return { id: node?.id ?? null, node };
+  }
+
+  #clickAt(px: number, py: number): void {
+    const ix = this.#nodeAt(px, py);
+    if (ix === this.#selected) return;
+    this.#selected = ix;
+    this.#schedule();
+    this.#emit("node-select", this.#nodeDetail(ix));
+  }
+
+  #doubleClickAt(px: number, py: number): void {
+    const ix = this.#nodeAt(px, py);
+    void this.#flyToNode(ix ?? ROOT, true);
+  }
+
+  #hoverAt(px: number | null, py: number | null): void {
+    const ix = px === null || py === null ? null : this.#nodeAt(px, py);
+    if (ix === this.#hovered) return;
+    this.#hovered = ix;
+    this.#canvas.classList.toggle("over-node", ix !== null);
+    this.#schedule();
+    this.#emit("node-hover", this.#nodeDetail(ix));
+  }
+
   // ---- Drawing -------------------------------------------------------------
 
   /** Asks for one redraw on the next animation frame. Several requests give one frame. */
@@ -362,9 +700,13 @@ export class PanoraMapElement extends BaseElement {
   }
 
   #draw(): void {
+    // A running flight needs another frame after this one. When nothing moves, no frame is
+    // requested and the element uses no processor time.
+    if (this.#advanceFlight()) this.#schedule();
+
     const ctx = this.#context;
     if (!ctx || !this.#hasSize()) return;
-    if (!this.#scene) {
+    if (!this.#scene || this.#status !== "ready") {
       ctx.setTransform(this.#dpr, 0, 0, this.#dpr, 0, 0);
       ctx.fillStyle = this.#theme.background;
       ctx.fillRect(0, 0, this.#viewport.width, this.#viewport.height);
@@ -380,8 +722,17 @@ export class PanoraMapElement extends BaseElement {
         viewport: this.#viewport,
         dpr: this.#dpr,
         theme: this.#theme,
+        detail: this.#detail,
+        selected: this.#selected,
+        hovered: this.#hovered,
       },
-      this.#textWidths,
+      this.#caches,
     );
+
+    if (this.#movedByReader && !this.#flight) {
+      this.#movedByReader = false;
+      const view = this.getViewState();
+      if (view) this.#emit<ViewChangeDetail>("view-change", { view });
+    }
   }
 }

@@ -119,6 +119,7 @@ export type ProblemCode =
   | "link-not-drawable"
   | "unknown-kind"
   | "kind-cycle"
+  | "bad-kind"
   | "bad-weight"
   | "bad-layout"
   | "unknown-layout"

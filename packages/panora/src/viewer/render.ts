@@ -5,13 +5,14 @@
  * that records the calls.
  */
 import type { Camera, Viewport } from "../core/camera";
+import { type DetailSettings, MIN_VISIBLE_ALPHA, walkDetail } from "../core/detail";
 import { clamp, HEADER_FRACTION } from "../core/geometry";
 import { kindOf } from "../core/kinds";
 import type { LayoutTable } from "../core/layout/compute";
-import { truncateToWidth } from "../core/text";
+import { truncateToWidth, wrapText } from "../core/text";
 import { labelOf, type MapIndex } from "../core/tree";
 import type { MarkShape, ResolvedKind } from "../core/types";
-import { MIN_LABEL_PX, walkVisible } from "../core/visit";
+import { MIN_LABEL_PX } from "../core/visit";
 import type { Theme } from "./theme";
 
 /**
@@ -30,16 +31,19 @@ export type Ctx2D = Pick<
   | "arc"
   | "moveTo"
   | "lineTo"
+  | "bezierCurveTo"
   | "fill"
   | "stroke"
   | "fillText"
   | "measureText"
+  | "setLineDash"
   | "fillStyle"
   | "strokeStyle"
   | "lineWidth"
   | "font"
   | "textAlign"
   | "textBaseline"
+  | "globalAlpha"
 >;
 
 /** Everything needed to draw one frame. */
@@ -52,30 +56,57 @@ export interface Frame {
   /** Device pixels per CSS pixel. */
   dpr: number;
   theme: Theme;
+  detail: DetailSettings;
+  /** Index of the selected node, or null. It gets an accent border. */
+  selected: number | null;
+  /** Index of the node under the pointer, or null. It gets a stronger border. */
+  hovered: number | null;
+}
+
+/** Caches that the caller keeps between frames. */
+export interface RenderCaches {
+  /** Text widths by "font\ntext". */
+  textWidths: Map<string, number>;
+  /** Wrapped summaries by "font\nwidth\ntext". */
+  wrapped: Map<string, string[]>;
+}
+
+export function createRenderCaches(): RenderCaches {
+  return { textWidths: new Map(), wrapped: new Map() };
 }
 
 const MAX_CORNER_RADIUS = 10;
+const SELECTED_LINE_WIDTH = 2;
 const CORNER_RADIUS_FRACTION = 0.06;
-/** A header band lower than this shows no title. */
-const MIN_HEADER_PX = 14;
+/** A closed card's title: a share of the card width, within these pixel limits. */
+const CLOSED_FONT_FRACTION = 0.085;
+const CLOSED_FONT_RANGE = [10, 20] as const;
+/** An open container's title: a share of the header band, within these pixel limits. */
 const HEADER_FONT_FRACTION = 0.55;
 const HEADER_FONT_RANGE = [10, 14] as const;
-const LEAF_FONT_FRACTION = 0.09;
-const LEAF_FONT_RANGE = [10, 16] as const;
+/** A card narrower than this shows no summary. */
+const MIN_SUMMARY_PX = 170;
+const SUMMARY_FONT_FRACTION = 0.045;
+const SUMMARY_FONT_RANGE = [10, 13] as const;
+const SUMMARY_MAX_LINES = 3;
+const SUMMARY_LINE_HEIGHT = 1.35;
+/** Wrap widths are rounded down to this step, so that zooming does not re-wrap every frame. */
+const WRAP_WIDTH_STEP = 8;
 /** The mark is this share of the font size, and this far from the text. */
 const MARK_SIZE_FRACTION = 0.72;
 const MARK_GAP_FRACTION = 0.5;
 /** Font sizes are rounded to this step, so that few different fonts are measured. */
 const FONT_STEP = 0.5;
-/** The measurement cache is emptied when it grows past this many entries. */
-const MAX_CACHED_WIDTHS = 20_000;
-
-function fontFor(sizePx: number, theme: Theme): string {
-  return `500 ${sizePx}px ${theme.font}`;
-}
+/** A cache is emptied when it grows past this many entries. */
+const MAX_CACHE_ENTRIES = 20_000;
 
 function roundToStep(value: number): number {
   return Math.round(value / FONT_STEP) * FONT_STEP;
+}
+
+/** Linear blend: `a` at t = 0, `b` at t = 1. */
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
 }
 
 /** Draws the small shape that shows a node's kind. (x, y) is the top-left corner of its box. */
@@ -107,26 +138,28 @@ function drawMark(ctx: Ctx2D, shape: MarkShape, x: number, y: number, size: numb
 /**
  * Draws the whole frame: background, then every visible card from the outside in.
  *
- * @param textWidths Cache of text measurements, kept by the caller between frames.
+ * A container is drawn as one card whose title moves: centred while the container is
+ * closed, in the header band when it is open, and in between while it opens. Its children
+ * are drawn on top with an alpha equal to the openness, so they fade in as the summary
+ * fades out.
+ *
  * @returns The number of nodes drawn.
  */
-export function drawFrame(
-  ctx: Ctx2D,
-  frame: Frame,
-  textWidths: Map<string, number>,
-): { drawn: number } {
-  const { index, layout, kinds, camera, viewport, dpr, theme } = frame;
+export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { drawn: number } {
+  const { index, layout, kinds, camera, viewport, dpr, theme, detail, selected, hovered } = frame;
   // From here on all coordinates are CSS pixels; the transform maps them to device pixels.
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalAlpha = 1;
   ctx.fillStyle = theme.background;
   ctx.fillRect(0, 0, viewport.width, viewport.height);
   ctx.lineWidth = 1;
   ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
-  if (textWidths.size > MAX_CACHED_WIDTHS) textWidths.clear();
+  if (caches.textWidths.size > MAX_CACHE_ENTRIES) caches.textWidths.clear();
+  if (caches.wrapped.size > MAX_CACHE_ENTRIES) caches.wrapped.clear();
 
   let currentFont = "";
-  const setFont = (font: string) => {
+  const setFont = (sizePx: number, weight: number) => {
+    const font = `${weight} ${sizePx}px ${theme.font}`;
     if (font !== currentFont) {
       ctx.font = font;
       currentFont = font;
@@ -135,60 +168,114 @@ export function drawFrame(
   /** Width of a string in the current font, measured once and then remembered. */
   const measure = (text: string): number => {
     const key = `${currentFont}\n${text}`;
-    let width = textWidths.get(key);
+    let width = caches.textWidths.get(key);
     if (width === undefined) {
       width = ctx.measureText(text).width;
-      textWidths.set(key, width);
+      caches.textWidths.set(key, width);
     }
     return width;
   };
 
   let drawn = 0;
-  walkVisible(index, layout, camera, viewport, (ix, left, top, width, height) => {
-    drawn++;
-    const node = index.nodes[ix]!;
-    const isContainer = index.children[ix]!.length > 0;
-    const kind = kindOf(kinds, node, isContainer);
+  walkDetail(
+    index,
+    layout,
+    camera,
+    viewport,
+    detail,
+    (ix, left, top, width, height, alpha, open) => {
+      drawn++;
+      const node = index.nodes[ix]!;
+      const isContainer = index.children[ix]!.length > 0;
+      const kind = kindOf(kinds, node, isContainer);
 
-    // The card itself.
-    ctx.beginPath();
-    ctx.roundRect(
-      left,
-      top,
-      width,
-      height,
-      Math.min(MAX_CORNER_RADIUS, width * CORNER_RADIUS_FRACTION),
-    );
-    ctx.fillStyle = kind.surface === "tint" ? theme.tints[kind.tone] : theme.cardFill;
-    ctx.fill();
-    ctx.strokeStyle = theme.cardBorder;
-    ctx.stroke();
+      // The card itself.
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.roundRect(
+        left,
+        top,
+        width,
+        height,
+        Math.min(MAX_CORNER_RADIUS, width * CORNER_RADIUS_FRACTION),
+      );
+      ctx.fillStyle = kind.surface === "tint" ? theme.tints[kind.tone] : theme.cardFill;
+      ctx.fill();
+      if (ix === selected) {
+        ctx.strokeStyle = theme.accent;
+        ctx.lineWidth = SELECTED_LINE_WIDTH;
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      } else {
+        ctx.strokeStyle = ix === hovered ? theme.cardBorderHover : theme.cardBorder;
+        ctx.stroke();
+      }
 
-    if (width < MIN_LABEL_PX) return undefined;
+      if (width < MIN_LABEL_PX) return;
+      const padding = Math.max(6, width * 0.04);
+      const headerHeight = height * HEADER_FRACTION;
 
-    // The label: in the header band for a container, in the middle for a leaf.
-    const headerHeight = height * HEADER_FRACTION;
-    if (isContainer && headerHeight < MIN_HEADER_PX) return undefined;
-    const fontSize = roundToStep(
-      isContainer
-        ? clamp(headerHeight * HEADER_FONT_FRACTION, ...HEADER_FONT_RANGE)
-        : clamp(width * LEAF_FONT_FRACTION, ...LEAF_FONT_RANGE),
-    );
-    setFont(fontFor(fontSize, theme));
-    const padding = Math.max(6, width * 0.04);
-    const markSize = fontSize * MARK_SIZE_FRACTION;
-    const markGap = fontSize * MARK_GAP_FRACTION;
-    const label = truncateToWidth(labelOf(node), width - 2 * padding - markSize - markGap, measure);
-    if (label === "") return undefined;
+      // The summary, shown under the title while the card is closed.
+      const summaryAlpha = alpha * (1 - open);
+      let summaryLines: string[] = [];
+      let summaryFont = 0;
+      if (node.summary && width >= MIN_SUMMARY_PX && summaryAlpha >= MIN_VISIBLE_ALPHA) {
+        summaryFont = roundToStep(clamp(width * SUMMARY_FONT_FRACTION, ...SUMMARY_FONT_RANGE));
+        setFont(summaryFont, 400);
+        const wrapWidth = Math.floor((width - 3 * padding) / WRAP_WIDTH_STEP) * WRAP_WIDTH_STEP;
+        const key = `${currentFont}\n${wrapWidth}\n${node.summary}`;
+        let lines = caches.wrapped.get(key);
+        if (!lines) {
+          lines = wrapText(node.summary, wrapWidth, SUMMARY_MAX_LINES, measure);
+          caches.wrapped.set(key, lines);
+        }
+        summaryLines = lines;
+      }
+      const summaryHeight = summaryLines.length * summaryFont * SUMMARY_LINE_HEIGHT;
 
-    const groupWidth = markSize + markGap + measure(label);
-    const startX = isContainer ? left + padding : left + (width - groupWidth) / 2;
-    const middleY = isContainer ? top + headerHeight / 2 + padding * 0.25 : top + height / 2;
-    ctx.fillStyle = theme.tones[kind.tone];
-    drawMark(ctx, kind.mark, startX, middleY - markSize / 2, markSize);
-    ctx.fillStyle = theme.text;
-    ctx.fillText(label, startX + markSize + markGap, middleY);
-    return undefined;
-  });
+      // The title: one piece of text that moves from the centre to the header as the card opens.
+      const closedFont = clamp(width * CLOSED_FONT_FRACTION, ...CLOSED_FONT_RANGE);
+      const headerFont = clamp(headerHeight * HEADER_FONT_FRACTION, ...HEADER_FONT_RANGE);
+      const fontSize = roundToStep(lerp(closedFont, headerFont, open));
+      setFont(fontSize, 500);
+      const markSize = fontSize * MARK_SIZE_FRACTION;
+      const markGap = fontSize * MARK_GAP_FRACTION;
+      const label = truncateToWidth(
+        labelOf(node),
+        width - 2 * padding - markSize - markGap,
+        measure,
+      );
+      if (label === "") return;
+      const groupWidth = markSize + markGap + measure(label);
+      const closedX = left + (width - groupWidth) / 2;
+      const closedY =
+        top + height / 2 - (summaryHeight > 0 ? (summaryHeight + fontSize * 0.4) / 2 : 0);
+      const headerX = left + padding;
+      const headerY = top + headerHeight / 2 + padding * 0.25;
+      const titleX = lerp(closedX, headerX, open);
+      const titleY = lerp(closedY, headerY, open);
+
+      ctx.globalAlpha = alpha;
+      ctx.textAlign = "left";
+      ctx.fillStyle = theme.tones[kind.tone];
+      drawMark(ctx, kind.mark, titleX, titleY - markSize / 2, markSize);
+      ctx.fillStyle = theme.text;
+      ctx.fillText(label, titleX + markSize + markGap, titleY);
+
+      if (summaryLines.length > 0) {
+        setFont(summaryFont, 400);
+        ctx.globalAlpha = summaryAlpha;
+        ctx.textAlign = "center";
+        ctx.fillStyle = theme.textMuted;
+        const lineHeight = summaryFont * SUMMARY_LINE_HEIGHT;
+        let y = closedY + fontSize * 0.7 + lineHeight / 2;
+        for (const line of summaryLines) {
+          ctx.fillText(line, left + width / 2, y);
+          y += lineHeight;
+        }
+      }
+    },
+  );
+  ctx.globalAlpha = 1;
   return { drawn };
 }

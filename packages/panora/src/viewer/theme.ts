@@ -9,6 +9,10 @@ export interface Theme {
   background: string;
   cardFill: string;
   cardBorder: string;
+  /** Border of the card under the pointer. */
+  cardBorderHover: string;
+  /** Border of the selected card. */
+  accent: string;
   text: string;
   textMuted: string;
   /** A CSS font-family list. */
@@ -34,6 +38,8 @@ export const LIGHT_THEME: Theme = Object.freeze({
   background: "#F6F4EF",
   cardFill: "#FFFFFF",
   cardBorder: "#D8D4CA",
+  cardBorderHover: "#A8A59B",
+  accent: "#2F6FD0",
   text: "#2C2C2A",
   textMuted: "#5F5E5A",
   font: FONT,
@@ -52,6 +58,8 @@ export const DARK_THEME: Theme = Object.freeze({
   background: "#1F1E1C",
   cardFill: "#2B2A27",
   cardBorder: "#45433E",
+  cardBorderHover: "#7A776E",
+  accent: "#6FA8F5",
   text: "#ECEAE3",
   textMuted: "#A8A69D",
   font: FONT,

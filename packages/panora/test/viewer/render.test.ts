@@ -4,7 +4,8 @@ import { resolveKinds } from "../../src/core/kinds";
 import { computeLayout } from "../../src/core/layout/compute";
 import { buildIndex, ROOT } from "../../src/core/tree";
 import type { CompiledMap } from "../../src/core/types";
-import { drawFrame, type Frame } from "../../src/viewer/render";
+import { DEFAULT_DETAIL } from "../../src/core/detail";
+import { createRenderCaches, drawFrame, type Frame } from "../../src/viewer/render";
 import { DARK_THEME, LIGHT_THEME } from "../../src/viewer/theme";
 import { shopMap } from "../fixtures";
 import { type FakeContext, fakeContext } from "./fake-context";
@@ -24,6 +25,9 @@ function frameFor(map: CompiledMap, zoom = 1, theme = LIGHT_THEME): Frame {
     viewport: VP,
     dpr: 2,
     theme,
+    detail: DEFAULT_DETAIL,
+    selected: null,
+    hovered: null,
   };
 }
 
@@ -34,7 +38,7 @@ const fills = (ctx: FakeContext) =>
 
 test("the frame starts with the device-pixel transform and the background", () => {
   const ctx = fakeContext();
-  drawFrame(ctx, frameFor(shopMap()), new Map());
+  drawFrame(ctx, frameFor(shopMap()), createRenderCaches());
   expect(ctx.calls[0]).toEqual({ op: "setTransform", args: [2, 0, 0, 2, 0, 0] });
   expect(fills(ctx)[0]).toBe(LIGHT_THEME.background);
   expect(ctx.calls.some((c) => c.op === "fillRect" && c.args.join() === "0,0,1000,600")).toBe(true);
@@ -42,24 +46,23 @@ test("the frame starts with the device-pixel transform and the background", () =
 
 test("every visible node is drawn once", () => {
   const ctx = fakeContext();
-  expect(drawFrame(ctx, frameFor(shopMap()), new Map()).drawn).toBe(5);
+  expect(drawFrame(ctx, frameFor(shopMap()), createRenderCaches()).drawn).toBe(4); // "d" is inside the closed container "b"
 });
 
 test("large cards show their labels and small cards show none", () => {
   const near = fakeContext();
-  drawFrame(near, frameFor(shopMap()), new Map());
-  expect(texts(near)).toEqual(["a", "b", "d", "c", "e"]);
+  drawFrame(near, frameFor(shopMap()), createRenderCaches());
+  expect(texts(near)).toEqual(["a", "b", "c", "e"]);
   const far = fakeContext();
-  drawFrame(far, frameFor(shopMap(), 0.45), new Map());
-  expect(texts(far)).toContain("a");
-  expect(texts(far)).not.toContain("d");
+  drawFrame(far, frameFor(shopMap(), 0.45), createRenderCaches());
+  expect(texts(far)).toEqual(["a", "e"]); // "a" is closed now, so its children are hidden
 });
 
 test("a label from map data is drawn as text and long labels are truncated", () => {
   const map = shopMap();
   map.nodes[4]!.label = `<img src=x onerror=alert(1)> ${"long ".repeat(200)}`;
   const ctx = fakeContext();
-  drawFrame(ctx, frameFor(map), new Map());
+  drawFrame(ctx, frameFor(map), createRenderCaches());
   const label = texts(ctx).find((t) => String(t).startsWith("<img")) as string;
   expect(label.endsWith("…")).toBe(true);
   expect(label.length).toBeLessThan(200);
@@ -70,7 +73,7 @@ test("an area uses the tint fill and a service uses the card fill", () => {
   map.nodes[0]!.kind = "area";
   map.nodes[4]!.kind = "service";
   const ctx = fakeContext();
-  drawFrame(ctx, frameFor(map), new Map());
+  drawFrame(ctx, frameFor(map), createRenderCaches());
   expect(fills(ctx)).toContain(LIGHT_THEME.tints.gray);
   expect(fills(ctx)).toContain(LIGHT_THEME.cardFill);
   expect(fills(ctx)).toContain(LIGHT_THEME.tones.teal);
@@ -78,26 +81,26 @@ test("an area uses the tint fill and a service uses the card fill", () => {
 
 test("the dark theme changes the colours", () => {
   const ctx = fakeContext();
-  drawFrame(ctx, frameFor(shopMap(), 1, DARK_THEME), new Map());
+  drawFrame(ctx, frameFor(shopMap(), 1, DARK_THEME), createRenderCaches());
   expect(fills(ctx)[0]).toBe(DARK_THEME.background);
   expect(fills(ctx)).not.toContain(LIGHT_THEME.cardFill);
 });
 
 test("every mark shape can be drawn", () => {
   const map = shopMap();
-  const kinds = ["service", "database", "class", "function", "table"];
+  const kinds = ["service", "database", "function", "class", "table"];
   map.nodes.forEach((node, i) => {
     node.kind = kinds[i];
   });
   const ctx = fakeContext();
-  expect(() => drawFrame(ctx, frameFor(map), new Map())).not.toThrow();
+  expect(() => drawFrame(ctx, frameFor(map), createRenderCaches())).not.toThrow();
   expect(ctx.calls.some((c) => c.op === "arc")).toBe(true);
   expect(ctx.calls.some((c) => c.op === "lineTo")).toBe(true);
 });
 
 test("text measurements are cached between frames", () => {
   const ctx = fakeContext();
-  const cache = new Map<string, number>();
+  const cache = createRenderCaches();
   drawFrame(ctx, frameFor(shopMap()), cache);
   const first = ctx.calls.filter((c) => c.op === "measureText").length;
   expect(first).toBeGreaterThan(0);

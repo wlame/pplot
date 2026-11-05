@@ -1,5 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import "../../src/define";
+import { fitNode, nodePlacement } from "../../src/core/camera";
+import { computeLayout } from "../../src/core/layout/compute";
+import { buildIndex, ROOT } from "../../src/core/tree";
 import type { CompiledMap, Problem } from "../../src/core/types";
 import type { PanoraMapElement } from "../../src/viewer/element";
 import { n, shopMap } from "../fixtures";
@@ -233,4 +236,320 @@ test("zoomBy and fit resolve, and input does nothing after removal", async () =>
   const event = new WheelEvent("wheel", { deltaY: -100, cancelable: true });
   canvas.dispatchEvent(event);
   expect(event.defaultPrevented).toBe(false);
+});
+
+// ---- Flights, selection and view state -------------------------------------
+
+/** A sized, ready element whose camera moves are instant. */
+async function ready(map: CompiledMap = shopMap()) {
+  const el = make();
+  el.setAttribute("no-animation", "");
+  el.data = map;
+  triggerResize(el, 1000, 600);
+  await nextFrame();
+  return el;
+}
+
+/** Collects the events of one type that reach the document body. */
+function listen(type: string): CustomEvent[] {
+  const seen: CustomEvent[] = [];
+  document.body.addEventListener(type, (event) => seen.push(event as CustomEvent));
+  return seen;
+}
+
+const canvasOf = (el: PanoraMapElement) => el.shadowRoot!.querySelector("canvas")!;
+
+/** Screen centre of a node in a 1000 by 600 element that shows the whole shop map. */
+function centreOf(id: string): [number, number] {
+  const index = buildIndex(shopMap());
+  const { layout } = computeLayout(index);
+  const p = nodePlacement(
+    fitNode(index, layout, ROOT, { width: 1000, height: 600 }),
+    index,
+    layout,
+    index.ixById.get(id)!,
+  );
+  return [p.left + p.width / 2, p.top + p.height / 2];
+}
+
+function click(el: PanoraMapElement, x: number, y: number) {
+  const init = { pointerId: 1, clientX: x, clientY: y, button: 0 };
+  canvasOf(el).dispatchEvent(new PointerEvent("pointerdown", init));
+  canvasOf(el).dispatchEvent(new PointerEvent("pointerup", init));
+}
+
+test("the view state describes the whole map after loading", async () => {
+  const el = await ready();
+  const view = el.getViewState()!;
+  expect(view.node).toBeNull();
+  expect(view.x).toBeCloseTo(0.5, 9);
+  expect(view.y).toBeCloseTo(0.5, 9);
+  expect(view.selected).toBeNull();
+  expect(make().getViewState()).toBeNull();
+});
+
+test("flyTo moves the view onto the node and fires no view-change", async () => {
+  const el = await ready();
+  const changes = listen("view-change");
+  await el.flyTo("a/b");
+  await nextFrame();
+  const view = el.getViewState()!;
+  expect(view.node).toBe("a");
+  expect(changes).toHaveLength(0);
+  await el.flyTo("no/such/node");
+  expect(el.getViewState()).toEqual(view);
+});
+
+test("an animated flight ends on the same view as an instant one", async () => {
+  const instant = await ready();
+  await instant.flyTo("a/b/d");
+  const el = await ready();
+  el.removeAttribute("no-animation");
+  await el.flyTo("a/b/d");
+  await nextFrame();
+  const [a, b] = [el.getViewState()!, instant.getViewState()!];
+  expect(a.node).toBe(b.node);
+  expect(a.x).toBeCloseTo(b.x, 9);
+  expect(a.w).toBeCloseTo(b.w, 9);
+});
+
+test("input interrupts a flight and settles its promise", async () => {
+  const el = await ready();
+  el.removeAttribute("no-animation");
+  let settled = false;
+  const flight = el.flyTo("a/b/d").then(() => {
+    settled = true;
+  });
+  canvasOf(el).dispatchEvent(new WheelEvent("wheel", { deltaY: 10, cancelable: true }));
+  await flight;
+  expect(settled).toBe(true);
+});
+
+test("a saved view is restored, also before the map and the size exist", async () => {
+  const source = await ready();
+  await source.flyTo("a/b");
+  source.select("a/c");
+  const saved = JSON.parse(JSON.stringify(source.getViewState()));
+
+  const el = make();
+  el.setViewState(saved); // no data and no size yet
+  el.data = shopMap();
+  triggerResize(el, 1000, 600);
+  await nextFrame();
+  const restored = el.getViewState()!;
+  expect(restored.node).toBe(saved.node);
+  expect(restored.x).toBeCloseTo(saved.x, 9);
+  expect(restored.y).toBeCloseTo(saved.y, 9);
+  expect(restored.w).toBeCloseTo(saved.w, 9);
+  expect(el.selected).toBe("a/c");
+});
+
+test("a saved view is independent of the element size", async () => {
+  const source = await ready();
+  await source.flyTo("a/b");
+  const saved = source.getViewState()!;
+  const el = make();
+  el.data = shopMap();
+  triggerResize(el, 500, 300);
+  el.setViewState(saved);
+  expect(el.getViewState()!.w).toBeCloseTo(saved.w, 9);
+});
+
+test.each([
+  ["an unknown node", { node: "gone", x: 0.5, y: 0.5, w: 1 }],
+  ["a number that is not finite", { node: null, x: Number.NaN, y: 0.5, w: 1 }],
+  ["a width of zero", { node: null, x: 0.5, y: 0.5, w: 0 }],
+])("a view with %s falls back to the whole map", async (_name, state) => {
+  const el = await ready();
+  const overview = el.getViewState();
+  await el.flyTo("a/b");
+  el.setViewState(state);
+  expect(el.getViewState()).toEqual(overview);
+});
+
+test("up goes to the container around the current place, and to the whole map at the top", async () => {
+  const el = await ready();
+  const overview = el.getViewState();
+  await el.flyTo("a/b");
+  expect(el.getViewState()!.node).toBe("a");
+  await el.up();
+  await el.up();
+  await el.up();
+  expect(el.getViewState()).toEqual(overview);
+});
+
+test("a click selects the node under the pointer and fires node-select once", async () => {
+  const el = await ready();
+  const selections = listen("node-select");
+  click(el, ...centreOf("e"));
+  expect(el.selected).toBe("e");
+  expect(selections).toHaveLength(1);
+  expect(selections[0]!.detail.id).toBe("e");
+  expect(selections[0]!.detail.node.id).toBe("e");
+  click(el, ...centreOf("e"));
+  expect(selections).toHaveLength(1); // the same node again is not a change
+  click(el, 3, 3); // empty space clears the selection
+  expect(el.selected).toBeNull();
+  expect(selections[1]!.detail).toEqual({ id: null, node: null });
+});
+
+test("a click on a closed container selects the container, not its hidden content", async () => {
+  const el = await ready();
+  click(el, ...centreOf("a/b"));
+  expect(el.selected).toBe("a");
+});
+
+test("select from the page changes the selection without an event", async () => {
+  const el = await ready();
+  const selections = listen("node-select");
+  el.select("a/c");
+  expect(el.selected).toBe("a/c");
+  el.select("unknown");
+  expect(el.selected).toBeNull();
+  expect(selections).toHaveLength(0);
+});
+
+test("a drag does not select", async () => {
+  const el = await ready();
+  const [x, y] = centreOf("e");
+  const canvas = canvasOf(el);
+  canvas.dispatchEvent(
+    new PointerEvent("pointerdown", { pointerId: 1, clientX: x, clientY: y, button: 0 }),
+  );
+  canvas.dispatchEvent(
+    new PointerEvent("pointermove", { pointerId: 1, clientX: x + 40, clientY: y }),
+  );
+  canvas.dispatchEvent(
+    new PointerEvent("pointerup", { pointerId: 1, clientX: x + 40, clientY: y }),
+  );
+  expect(el.selected).toBeNull();
+});
+
+test("moving the pointer over a node fires node-hover, and leaving clears it", async () => {
+  const el = await ready();
+  const hovers = listen("node-hover");
+  const [x, y] = centreOf("e");
+  canvasOf(el).dispatchEvent(
+    new PointerEvent("pointermove", { pointerId: 1, clientX: x, clientY: y }),
+  );
+  canvasOf(el).dispatchEvent(
+    new PointerEvent("pointermove", { pointerId: 1, clientX: x + 1, clientY: y }),
+  );
+  canvasOf(el).dispatchEvent(new PointerEvent("pointerleave", { pointerId: 1 }));
+  expect(hovers.map((h) => h.detail.id)).toEqual(["e", null]);
+});
+
+test("a double-click flies into the node and fires view-change", async () => {
+  const reference = await ready();
+  await reference.flyTo("e");
+  const expected = reference.getViewState()!;
+
+  const el = await ready();
+  const changes = listen("view-change");
+  const [x, y] = centreOf("e");
+  canvasOf(el).dispatchEvent(
+    new MouseEvent("dblclick", { clientX: x, clientY: y, cancelable: true }),
+  );
+  await nextFrame();
+  const view = el.getViewState()!;
+  expect(view.w).toBeLessThan(1); // zoomed in: the view is narrower than the whole map
+  expect(view.x).toBeCloseTo(expected.x, 9);
+  expect(view.w).toBeCloseTo(expected.w, 9);
+  expect(changes).toHaveLength(1);
+  expect(changes[0]!.detail.view.x).toBeCloseTo(expected.x, 9);
+});
+
+test("wheel and drag fire view-change once per frame", async () => {
+  const el = await ready();
+  const changes = listen("view-change");
+  for (let i = 0; i < 3; i++) {
+    canvasOf(el).dispatchEvent(
+      new WheelEvent("wheel", { deltaY: -50, clientX: 500, clientY: 300, cancelable: true }),
+    );
+  }
+  await nextFrame();
+  expect(changes).toHaveLength(1);
+});
+
+test("the controls are shown only for a ready map and can be hidden", async () => {
+  const empty = make();
+  const controlsOf = (el: PanoraMapElement) =>
+    el.shadowRoot!.querySelector<HTMLElement>("[part=controls]")!;
+  expect(controlsOf(empty).hidden).toBe(true);
+  const el = await ready();
+  expect(controlsOf(el).hidden).toBe(false);
+  const names = [...controlsOf(el).querySelectorAll("button")].map((b) =>
+    b.getAttribute("aria-label"),
+  );
+  expect(names).toEqual(["Zoom in", "Zoom out", "Go up one level", "Show the whole map"]);
+});
+
+test("the control buttons move the view and fire view-change", async () => {
+  const el = await ready();
+  const changes = listen("view-change");
+  const overview = el.getViewState()!;
+  const buttons = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>("[part=controls] button")];
+  buttons[0]!.click(); // zoom in
+  await nextFrame();
+  expect(el.getViewState()!.w).toBeLessThan(overview.w);
+  buttons[3]!.click(); // whole map
+  await nextFrame();
+  expect(el.getViewState()!.w).toBeCloseTo(overview.w, 9);
+  expect(changes.length).toBe(2);
+});
+
+// ---- Lifecycle details -------------------------------------------------------
+
+test("a src changed while the element is detached is loaded on return", async () => {
+  const requested: string[] = [];
+  globalThis.fetch = ((url: string) => {
+    requested.push(url);
+    return Promise.resolve(Response.json({ version: 1, nodes: [n(url.replace(".json", ""))] }));
+  }) as unknown as typeof fetch;
+  const el = make();
+  el.src = "one.json";
+  await settle();
+  el.remove();
+  el.src = "two.json";
+  document.body.appendChild(el);
+  await settle();
+  expect(requested).toEqual(["one.json", "two.json"]);
+  expect(el.data!.nodes[0]!.id).toBe("two");
+});
+
+test("a load interrupted by removal starts again on return, and a finished one does not", async () => {
+  const pending: Array<(r: Response) => void> = [];
+  globalThis.fetch = (() =>
+    new Promise<Response>((resolve) => pending.push(resolve))) as unknown as typeof fetch;
+  const el = make();
+  el.src = "slow.json";
+  el.remove();
+  document.body.appendChild(el);
+  expect(pending).toHaveLength(2);
+  pending[1]!(Response.json({ version: 1, nodes: [n("x")] }));
+  await settle();
+  el.remove();
+  document.body.appendChild(el);
+  expect(pending).toHaveLength(2);
+  expect(el.status).toBe("ready");
+});
+
+test("the old map is dropped while a new src loads", async () => {
+  globalThis.fetch = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+  const el = await ready();
+  el.src = "next.json";
+  expect(el.status).toBe("loading");
+  expect(el.data).toBeNull();
+});
+
+test("hiding and showing the element keeps the view", async () => {
+  const el = await ready();
+  await el.flyTo("a/b");
+  const before = el.getViewState()!;
+  triggerResize(el, 0, 0);
+  triggerResize(el, 1000, 600);
+  const after = el.getViewState()!;
+  expect(after.node).toBe(before.node);
+  expect(after.x).toBeCloseTo(before.x, 9);
+  expect(after.w).toBeCloseTo(before.w, 9);
 });

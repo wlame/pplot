@@ -42,11 +42,16 @@ export interface Placement {
 /** No anchor is ever wider than this on screen. It bounds the numbers given to the canvas. */
 export const MAX_ANCHOR_WIDTH_PX = 1_000_000;
 /** A node without children that fills the view may be at most this many views wide. */
-export const MAX_LEAF_VIEW_FACTOR = 4;
+export const MAX_LEAF_VIEW_FACTOR = 1.25;
+/** A node without children that lies partly outside the view may be at most this many views wide. */
+export const MAX_STRADDLE_VIEW_FACTOR = 3;
 /** The whole map never gets smaller than this share of the view (in its larger direction). */
 export const MIN_ROOT_VIEW_FRACTION = 0.4;
 /** The map always overlaps at least this share of the view, so it cannot be lost. */
 export const KEEP_IN_VIEW_FRACTION = 0.2;
+
+/** Free space around a fitted node, as a share of the view's smaller side. */
+const DEFAULT_FIT_PADDING = 0.08;
 
 /** A factor this close to 1 counts as "no zoom". */
 const FACTOR_EPSILON = 1e-9;
@@ -188,11 +193,13 @@ export function fitNode(
   layout: LayoutTable,
   ix: number,
   viewport: Viewport,
-  padding = 0.08,
+  padding = DEFAULT_FIT_PADDING,
 ): Camera {
   if (isEmpty(viewport)) return initialCamera();
   const ratio = ratioOf(layout, ix);
-  const margin = padding * Math.min(viewport.width, viewport.height);
+  const usablePadding =
+    Number.isFinite(padding) && padding >= 0 && padding < 0.5 ? padding : DEFAULT_FIT_PADDING;
+  const margin = usablePadding * Math.min(viewport.width, viewport.height);
   const availableWidth = Math.max(1, viewport.width - 2 * margin);
   const availableHeight = Math.max(1, viewport.height - 2 * margin);
   const width = Math.min(availableWidth, availableHeight * ratio);
@@ -216,11 +223,47 @@ function zoomAbout(camera: Camera, px: number, py: number, factor: number): Came
   };
 }
 
-/** The widest an anchor may be on screen. A node without children is limited more strictly. */
-function widthLimit(index: MapIndex, anchor: number, viewport: Viewport): number {
-  const isLeaf = anchor !== ROOT && childrenOf(index, anchor).length === 0;
-  if (!isLeaf) return MAX_ANCHOR_WIDTH_PX;
-  return MAX_LEAF_VIEW_FACTOR * Math.max(viewport.width, viewport.height * CARD_RATIO);
+/**
+ * How much further the view may zoom in, given the camera `next` that a zoom by `applied`
+ * would produce. Returns the largest allowed factor; infinity means "no limit here".
+ *
+ * Zooming in must lead somewhere. While a container is in view there is something to go
+ * into, so there is no limit. When only nodes without children are in view, or only the
+ * empty space between children, the zoom stops once those nodes are a few views wide.
+ */
+function zoomInLimit(
+  next: Camera,
+  applied: number,
+  index: MapIndex,
+  layout: LayoutTable,
+  viewport: Viewport,
+): number {
+  const reference = Math.max(viewport.width, viewport.height * CARD_RATIO);
+  const kids = childrenOf(index, next.anchor);
+  if (next.anchor !== ROOT && kids.length === 0) {
+    // The anchor itself has no children: it may fill the view and little more.
+    return (MAX_LEAF_VIEW_FACTOR * reference) / (next.width / applied);
+  }
+  const placement = anchorPlacement(next, layout);
+  let largestLeafInView = 0;
+  let smallestChild = Number.POSITIVE_INFINITY;
+  for (const child of kids) {
+    const p = childPlacement(placement, layout, child);
+    smallestChild = Math.min(smallestChild, p.width);
+    const inView =
+      p.left < viewport.width &&
+      p.top < viewport.height &&
+      p.left + p.width > 0 &&
+      p.top + p.height > 0;
+    if (!inView) continue;
+    if (childrenOf(index, child).length > 0) return Number.POSITIVE_INFINITY;
+    largestLeafInView = Math.max(largestLeafInView, p.width);
+  }
+  // With nothing in view (the gap between children), the smallest child sets the limit.
+  const widthAfter = largestLeafInView > 0 ? largestLeafInView : smallestChild;
+  const limit = MAX_STRADDLE_VIEW_FACTOR * reference;
+  if (!Number.isFinite(widthAfter) || widthAfter <= limit) return Number.POSITIVE_INFINITY;
+  return limit / (widthAfter / applied);
 }
 
 /** Moves the picture back when the map has left the view by more than the allowed share. */
@@ -271,15 +314,14 @@ export function applyZoom(
 
   let next = normalizeAnchor(zoomAbout(camera, px, py, allowed), index, layout, viewport);
   if (allowed > 1) {
-    // Zooming in: stop when the node that would become the anchor reaches its width limit.
-    const limit = widthLimit(index, next.anchor, viewport);
-    if (next.width > limit) {
-      const currentWidth = nodePlacement(camera, index, layout, next.anchor).width;
-      allowed = Math.min(allowed, limit / currentWidth);
-      if (allowed <= 1 + FACTOR_EPSILON) return camera;
+    // Two limits when zooming in: the technical one (numbers given to the canvas stay
+    // small) and the one that stops the zoom when there is nothing left to go into.
+    const technical = MAX_ANCHOR_WIDTH_PX / (next.width / allowed);
+    const limit = Math.min(technical, zoomInLimit(next, allowed, index, layout, viewport));
+    if (limit < allowed) {
+      if (limit <= 1 + FACTOR_EPSILON) return camera;
+      allowed = limit;
       next = normalizeAnchor(zoomAbout(camera, px, py, allowed), index, layout, viewport);
-      if (next.width > widthLimit(index, next.anchor, viewport) * (1 + FACTOR_EPSILON))
-        return camera;
     }
   }
   return normalizeAnchor(clampPan(next, index, layout, viewport), index, layout, viewport);
