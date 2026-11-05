@@ -1,0 +1,149 @@
+# FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
+# All names in this file are taken from that repository.
+panora: 1
+nodes:
+  - id: "consumer-service"
+    kind: service
+    label: "consumer-service"
+    summary: "Manages consumers and validates that a consumer can place an order."
+    url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-consumer-service"
+    tags: ["spring-boot", "saga-participant", "port-8081"]
+    children:
+      - id: "domain"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.consumerservice.domain"
+        summary: "Consumer aggregate, application service and command handlers."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/domain"
+        children:
+          - id: "ConsumerService"
+            kind: class
+            summary: "Application service that creates consumers and validates orders for a consumer."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/domain/ConsumerService.java"
+          - id: "Consumer"
+            kind: aggregate
+            summary: "JPA aggregate for a consumer, stored in the consumers table."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/domain/Consumer.java"
+          - id: "ConsumerRepository"
+            kind: repository
+            summary: "Spring Data repository for Consumer."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/domain/ConsumerRepository.java"
+          - id: "ConsumerServiceCommandHandlers"
+            kind: handler
+            summary: "Handles ValidateOrderByConsumer commands from the consumerService channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/domain/ConsumerServiceCommandHandlers.java"
+          - id: "ConsumerCreated"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/domain/ConsumerCreated.java"
+          - id: "ConsumerVerificationFailedException"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/domain/ConsumerVerificationFailedException.java"
+          - id: "ConsumerServiceConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/domain/ConsumerServiceConfiguration.java"
+      - id: "web"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.consumerservice.web"
+        summary: "REST API of the consumer service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/web"
+        children:
+          - id: "ConsumerController"
+            kind: controller
+            summary: "REST controller for /consumers."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/web/ConsumerController.java"
+          - id: "CreateConsumerRequest"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/web/CreateConsumerRequest.java"
+          - id: "CreateConsumerResponse"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/web/CreateConsumerResponse.java"
+          - id: "GetConsumerResponse"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/web/GetConsumerResponse.java"
+          - id: "ConsumerWebConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/web/ConsumerWebConfiguration.java"
+      - id: "main"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.consumerservice.main"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/main"
+        children:
+          - id: "ConsumerServiceMain"
+            kind: class
+            summary: "Spring Boot entry point of the consumer service."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/main/ConsumerServiceMain.java"
+      - id: "api"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.consumerservice.api"
+        summary: "Commands that the consumer service accepts."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/api"
+        children:
+          - id: "ValidateOrderByConsumer"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service/src/main/java/net/chrisrichardson/ftgo/consumerservice/api/ValidateOrderByConsumer.java"
+          - id: "ConsumerServiceChannels"
+            kind: class
+            summary: "Constant for the consumerService command channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-consumer-service-api/src/main/java/net/chrisrichardson/ftgo/consumerservice/api/ConsumerServiceChannels.java"
+links:
+  - {
+      from: "consumer-service/web/ConsumerController",
+      to: "consumer-service/domain/ConsumerService",
+      kind: calls,
+      label: "create, findById",
+    }
+  - {
+      from: "consumer-service/web/ConsumerController",
+      to: "consumer-service/web/CreateConsumerRequest",
+      kind: uses,
+    }
+  - {
+      from: "consumer-service/web/ConsumerController",
+      to: "consumer-service/web/GetConsumerResponse",
+      kind: uses,
+    }
+  - {
+      from: "consumer-service/domain/ConsumerService",
+      to: "consumer-service/domain/ConsumerRepository",
+      kind: calls,
+      label: "save, findById",
+    }
+  - {
+      from: "consumer-service/domain/ConsumerService",
+      to: "consumer-service/domain/Consumer",
+      kind: calls,
+      label: "create, validateOrderByConsumer",
+    }
+  - {
+      from: "consumer-service/domain/ConsumerService",
+      to: "/ftgo/kafka/net.chrisrichardson.ftgo.consumerservice.domain.Consumer",
+      kind: publishes,
+      label: "ConsumerCreated",
+    }
+  - {
+      from: "consumer-service/domain/Consumer",
+      to: "consumer-service/domain/ConsumerCreated",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "consumer-service/domain/ConsumerRepository",
+      to: "/ftgo/mysql/ftgo_consumer_service/consumers",
+      kind: writes,
+    }
+  - {
+      from: "consumer-service/domain/ConsumerServiceCommandHandlers",
+      to: "/ftgo/kafka/consumerService",
+      kind: consumes,
+      label: "ValidateOrderByConsumer",
+    }
+  - {
+      from: "consumer-service/domain/ConsumerServiceCommandHandlers",
+      to: "consumer-service/domain/ConsumerService",
+      kind: calls,
+      label: "validateOrderForConsumer",
+    }
+  - {
+      from: "consumer-service/domain/ConsumerServiceCommandHandlers",
+      to: "consumer-service/api/ValidateOrderByConsumer",
+      kind: uses,
+    }

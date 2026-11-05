@@ -1,0 +1,272 @@
+# FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
+# All names in this file are taken from that repository.
+panora: 1
+nodes:
+  - id: "accounting-service"
+    kind: service
+    label: "accounting-service"
+    summary: "Authorizes consumer payments with an event-sourced Account aggregate."
+    url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-accounting-service"
+    tags: ["spring-boot", "event-sourcing", "saga-participant", "port-8085"]
+    children:
+      - id: "domain"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.accountingservice.domain"
+        summary: "Event-sourced Account aggregate with its commands and events."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain"
+        children:
+          - id: "Account"
+            kind: aggregate
+            summary: "Event-sourced aggregate that processes account commands and applies account events."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/Account.java"
+          - id: "AccountingService"
+            kind: class
+            summary: "Application service that creates an account through the Eventuate AggregateRepository."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/AccountingService.java"
+          - id: "AccountCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/AccountCommand.java"
+          - id: "CreateAccountCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/CreateAccountCommand.java"
+          - id: "AuthorizeCommandInternal"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/AuthorizeCommandInternal.java"
+          - id: "ReverseAuthorizationCommandInternal"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/ReverseAuthorizationCommandInternal.java"
+          - id: "ReviseAuthorizationCommandInternal"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/ReviseAuthorizationCommandInternal.java"
+          - id: "AccountCreatedEvent"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/AccountCreatedEvent.java"
+          - id: "AccountAuthorizedEvent"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/AccountAuthorizedEvent.java"
+          - id: "AccountAuthorizationFailed"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/AccountAuthorizationFailed.java"
+          - id: "AccountDisabledException"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/AccountDisabledException.java"
+          - id: "AccountServiceConfiguration"
+            kind: class
+            summary: "Spring configuration that creates the Account AggregateRepository and AccountingService."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/domain/AccountServiceConfiguration.java"
+      - id: "messaging"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.accountingservice.messaging"
+        summary: "Command and event handlers of the accounting service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/messaging"
+        children:
+          - id: "AccountingServiceCommandHandler"
+            kind: handler
+            summary: "Handles the authorization commands sent to the accountingService channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/messaging/AccountingServiceCommandHandler.java"
+          - id: "AccountingEventConsumer"
+            kind: handler
+            summary: "Consumes ConsumerCreated events and creates an account for each consumer."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/messaging/AccountingEventConsumer.java"
+          - id: "AccountingMessagingConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/messaging/AccountingMessagingConfiguration.java"
+          - id: "AccountServiceChannelConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/messaging/AccountServiceChannelConfiguration.java"
+      - id: "web"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.accountingservice.web"
+        summary: "REST API of the accounting service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/web"
+        children:
+          - id: "AccountsController"
+            kind: controller
+            summary: "REST controller for /accounts/{accountId}."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/web/AccountsController.java"
+          - id: "GetAccountResponse"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/web/GetAccountResponse.java"
+          - id: "AccountingWebConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/web/AccountingWebConfiguration.java"
+      - id: "main"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.accountingservice.main"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/main"
+        children:
+          - id: "AccountingServiceMain"
+            kind: class
+            summary: "Spring Boot entry point of the accounting service."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountingservice/main/AccountingServiceMain.java"
+      - id: "api"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.accountservice.api"
+        summary: "Published API module ftgo-accounting-service-api."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-accounting-service-api/src/main/java/net/chrisrichardson/ftgo/accountservice/api"
+        children:
+          - id: "AccountingServiceChannels"
+            kind: class
+            summary: "Constant for the accountingService command channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service-api/src/main/java/net/chrisrichardson/ftgo/accountservice/api/AccountingServiceChannels.java"
+          - id: "ReverseAuthorizationCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service-api/src/main/java/net/chrisrichardson/ftgo/accountservice/api/ReverseAuthorizationCommand.java"
+          - id: "ReviseAuthorization"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service-api/src/main/java/net/chrisrichardson/ftgo/accountservice/api/ReviseAuthorization.java"
+          - id: "AccountDisabledReply"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service-api/src/main/java/net/chrisrichardson/ftgo/accountservice/api/AccountDisabledReply.java"
+          - id: "AuthorizeCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-accounting-service/src/main/java/net/chrisrichardson/ftgo/accountservice/api/AuthorizeCommand.java"
+links:
+  - {
+      from: "accounting-service/messaging/AccountingEventConsumer",
+      to: "/ftgo/kafka/net.chrisrichardson.ftgo.consumerservice.domain.Consumer",
+      kind: consumes,
+      label: "ConsumerCreated",
+    }
+  - {
+      from: "accounting-service/messaging/AccountingEventConsumer",
+      to: "accounting-service/domain/AccountingService",
+      kind: calls,
+      label: "create",
+    }
+  - {
+      from: "accounting-service/messaging/AccountingServiceCommandHandler",
+      to: "/ftgo/kafka/accountingService",
+      kind: consumes,
+      label: "AuthorizeCommand, ReverseAuthorizationCommand, ReviseAuthorization",
+    }
+  - {
+      from: "accounting-service/messaging/AccountingServiceCommandHandler",
+      to: "accounting-service/domain/Account",
+      kind: calls,
+      label: "accountRepository.update",
+    }
+  - {
+      from: "accounting-service/messaging/AccountingServiceCommandHandler",
+      to: "accounting-service/domain/AuthorizeCommandInternal",
+      kind: uses,
+    }
+  - {
+      from: "accounting-service/messaging/AccountingServiceCommandHandler",
+      to: "accounting-service/domain/ReverseAuthorizationCommandInternal",
+      kind: uses,
+    }
+  - {
+      from: "accounting-service/messaging/AccountingServiceCommandHandler",
+      to: "accounting-service/domain/ReviseAuthorizationCommandInternal",
+      kind: uses,
+    }
+  - {
+      from: "accounting-service/messaging/AccountingServiceCommandHandler",
+      to: "accounting-service/api/AccountDisabledReply",
+      kind: uses,
+      label: "failure reply",
+    }
+  - {
+      from: "accounting-service/messaging/AccountingServiceCommandHandler",
+      to: "accounting-service/api/AuthorizeCommand",
+      kind: uses,
+    }
+  - {
+      from: "accounting-service/messaging/AccountingServiceCommandHandler",
+      to: "accounting-service/api/ReverseAuthorizationCommand",
+      kind: uses,
+    }
+  - {
+      from: "accounting-service/messaging/AccountingServiceCommandHandler",
+      to: "accounting-service/api/ReviseAuthorization",
+      kind: uses,
+    }
+  - {
+      from: "accounting-service/messaging/AccountingServiceCommandHandler",
+      to: "/ftgo/mysql/ftgo_accounting_service",
+      kind: writes,
+      label: "account events",
+      description: "Updates the Account aggregate through the Eventuate AggregateRepository, which stores events in this schema.",
+    }
+  - {
+      from: "accounting-service/domain/AccountingService",
+      to: "accounting-service/domain/Account",
+      kind: calls,
+      label: "accountRepository.save",
+    }
+  - {
+      from: "accounting-service/domain/AccountingService",
+      to: "accounting-service/domain/CreateAccountCommand",
+      kind: uses,
+    }
+  - {
+      from: "accounting-service/domain/AccountingService",
+      to: "/ftgo/mysql/ftgo_accounting_service",
+      kind: writes,
+      label: "account events",
+    }
+  - {
+      from: "accounting-service/domain/Account",
+      to: "accounting-service/domain/AccountCreatedEvent",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "accounting-service/domain/Account",
+      to: "accounting-service/domain/AccountAuthorizedEvent",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "accounting-service/domain/Account",
+      to: "accounting-service/domain/AccountCommand",
+      kind: uses,
+    }
+  - {
+      from: "accounting-service/domain/AccountServiceConfiguration",
+      to: "accounting-service/domain/AccountingService",
+      kind: uses,
+      label: "creates bean",
+    }
+  - {
+      from: "accounting-service/messaging/AccountingMessagingConfiguration",
+      to: "accounting-service/messaging/AccountingEventConsumer",
+      kind: uses,
+      label: "creates bean",
+    }
+  - {
+      from: "accounting-service/messaging/AccountingMessagingConfiguration",
+      to: "accounting-service/messaging/AccountingServiceCommandHandler",
+      kind: uses,
+      label: "creates bean",
+    }
+  - {
+      from: "accounting-service/messaging/AccountingMessagingConfiguration",
+      to: "accounting-service/messaging/AccountServiceChannelConfiguration",
+      kind: uses,
+      label: "creates bean",
+    }
+  - {
+      from: "accounting-service/messaging/AccountingMessagingConfiguration",
+      to: "accounting-service/domain/AccountServiceConfiguration",
+      kind: uses,
+      label: "@Import",
+    }
+  - {
+      from: "accounting-service/web/AccountsController",
+      to: "accounting-service/web/GetAccountResponse",
+      kind: uses,
+    }
+  - {
+      from: "accounting-service/main/AccountingServiceMain",
+      to: "accounting-service/messaging/AccountingMessagingConfiguration",
+      kind: uses,
+      label: "@Import",
+    }
+  - {
+      from: "accounting-service/main/AccountingServiceMain",
+      to: "accounting-service/web/AccountingWebConfiguration",
+      kind: uses,
+      label: "@Import",
+    }

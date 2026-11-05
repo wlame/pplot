@@ -23,7 +23,7 @@ export interface LinkFrame {
 /** At most this many arrows are drawn in one frame; the rest is counted and reported. */
 export const MAX_ARROWS = 600;
 /** Strength of an ordinary arrow, and of an arrow that is not related to the focus. */
-const QUIET_ALPHA = 0.55;
+const QUIET_ALPHA = 0.45;
 const DIMMED_ALPHA = 0.12;
 /** How far the curve bows away from the straight line, as a share of its length. */
 const BOW_FRACTION = 0.08;
@@ -122,6 +122,10 @@ export function drawLinks(
   };
 
   let drawn = 0;
+  // Captions are drawn after all arrows, so that no arrow crosses a caption.
+  const captions: Array<
+    [text: string, x: number, y: number, width: number, alpha: number, related: boolean]
+  > = [];
   for (const [key, group] of entries) {
     const a = group.from;
     const b = group.to;
@@ -188,19 +192,29 @@ export function drawLinks(
     }
     drawn++;
 
-    // The caption: the label of a single link, or the number of merged links.
+    // The caption. Without a focus only merge counts are shown, to keep the overview calm.
+    // The text label of a single link appears when the link belongs to the focus.
     if (length < MIN_CAPTION_LENGTH_PX || startCut || endCut) continue;
     if (emphasis && !related) continue;
     const single = frame.source[frame.links.original[group.firstLink]!];
-    const caption = group.count > 1 ? `${group.count}` : (single?.label ?? "");
+    const caption = group.count > 1 ? `${group.count}` : related ? (single?.label ?? "") : "";
     if (caption === "") continue;
     const textWidth = Math.min(measure(caption), length * 0.6);
-    const mx = 0.25 * x0 + 0.5 * cx + 0.25 * x1;
-    const my = 0.25 * y0 + 0.5 * cy + 0.25 * y1;
+    captions.push([
+      caption,
+      0.25 * x0 + 0.5 * cx + 0.25 * x1,
+      0.25 * y0 + 0.5 * cy + 0.25 * y1,
+      textWidth,
+      group.strength,
+      related,
+    ]);
+  }
+
+  ctx.lineWidth = 1;
+  for (const [caption, mx, my, textWidth, alpha, related] of captions) {
     const pillWidth = textWidth + 12;
     const pillHeight = CAPTION_FONT_PX + 7;
-    ctx.globalAlpha = group.strength * (emphasis ? 1 : 0.95);
-    ctx.lineWidth = 1;
+    ctx.globalAlpha = alpha;
     ctx.beginPath();
     ctx.roundRect(mx - pillWidth / 2, my - pillHeight / 2, pillWidth, pillHeight, pillHeight / 2);
     ctx.fillStyle = theme.cardFill;

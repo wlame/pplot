@@ -1,0 +1,623 @@
+# FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
+# All names in this file are taken from that repository.
+panora: 1
+nodes:
+  - id: "order-service"
+    kind: service
+    label: "order-service"
+    summary: "Manages orders and orchestrates the create, cancel and revise order sagas."
+    url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service"
+    tags: ["spring-boot", "saga-orchestrator", "port-8082"]
+    children:
+      - id: "domain"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.domain"
+        summary: "Order aggregate, application service, repositories and domain events."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain"
+        children:
+          - id: "OrderService"
+            kind: class
+            summary: "Application service that creates, cancels and revises orders and starts the matching saga."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/OrderService.java"
+          - id: "Order"
+            kind: aggregate
+            summary: "JPA aggregate for an order with its state machine, stored in the orders table."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/Order.java"
+          - id: "OrderRepository"
+            kind: repository
+            summary: "Spring Data CrudRepository for Order."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/OrderRepository.java"
+          - id: "Restaurant"
+            kind: aggregate
+            summary: "Order service replica of a restaurant and its menu items."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/Restaurant.java"
+          - id: "RestaurantRepository"
+            kind: repository
+            summary: "Spring Data repository for the restaurant replica."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/RestaurantRepository.java"
+          - id: "OrderDomainEventPublisher"
+            kind: class
+            summary: "Publishes OrderDomainEvent messages for the Order aggregate."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/OrderDomainEventPublisher.java"
+          - id: "OrderLineItems"
+            kind: class
+            summary: "Embeddable collection of the line items of an order."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/OrderLineItems.java"
+          - id: "OrderRevision"
+            kind: class
+            summary: "Requested change of delivery information and line item quantities."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/OrderRevision.java"
+          - id: "DeliveryInformation"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/DeliveryInformation.java"
+          - id: "MenuItem"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/MenuItem.java"
+          - id: "OrderRevisionProposed"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/OrderRevisionProposed.java"
+          - id: "OrderRevised"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/OrderRevised.java"
+          - id: "OrderServiceConfiguration"
+            kind: class
+            summary: "Spring configuration that creates OrderService, the three sagas and the saga participant proxies."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/domain/OrderServiceConfiguration.java"
+      - id: "web"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.web"
+        summary: "REST API of the order service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/web"
+        children:
+          - id: "OrderController"
+            kind: controller
+            summary: "REST controller for /orders."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/web/OrderController.java"
+          - id: "RestaurantController"
+            kind: controller
+            summary: "REST controller that returns a restaurant replica from /restaurants/{restaurantId}."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/web/RestaurantController.java"
+          - id: "GetOrderResponse"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/web/GetOrderResponse.java"
+          - id: "OrderWebConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/web/OrderWebConfiguration.java"
+      - id: "messaging"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.messaging"
+        summary: "Domain event subscription of the order service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/messaging"
+        children:
+          - id: "OrderEventConsumer"
+            kind: handler
+            summary: "Consumes restaurant events and keeps the restaurant replica current."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/messaging/OrderEventConsumer.java"
+          - id: "RestaurantEventMapper"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/messaging/RestaurantEventMapper.java"
+          - id: "OrderServiceMessagingConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/messaging/OrderServiceMessagingConfiguration.java"
+      - id: "service"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.service"
+        summary: "Saga command handlers of the order service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/service"
+        children:
+          - id: "OrderCommandHandlers"
+            kind: handler
+            summary: "Handles the saga commands sent to the orderService channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/service/OrderCommandHandlers.java"
+          - id: "OrderCommandHandlersConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/service/OrderCommandHandlersConfiguration.java"
+      - id: "sagas.createorder"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.sagas.createorder"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagas/createorder"
+        children:
+          - id: "CreateOrderSaga"
+            kind: saga
+            summary: "Saga that validates the consumer, creates the ticket, authorizes payment and approves the order."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagas/createorder/CreateOrderSaga.java"
+          - id: "CreateOrderSagaState"
+            kind: class
+            summary: "Saga data for CreateOrderSaga that builds the command messages."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagas/createorder/CreateOrderSagaState.java"
+      - id: "sagas.cancelorder"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.sagas.cancelorder"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagas/cancelorder"
+        children:
+          - id: "CancelOrderSaga"
+            kind: saga
+            summary: "Saga that cancels the order, cancels the ticket and reverses the authorization."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagas/cancelorder/CancelOrderSaga.java"
+          - id: "CancelOrderSagaData"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagas/cancelorder/CancelOrderSagaData.java"
+      - id: "sagas.reviseorder"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.sagas.reviseorder"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagas/reviseorder"
+        children:
+          - id: "ReviseOrderSaga"
+            kind: saga
+            summary: "Saga that revises the order, revises the ticket and revises the authorization."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagas/reviseorder/ReviseOrderSaga.java"
+          - id: "ReviseOrderSagaData"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagas/reviseorder/ReviseOrderSagaData.java"
+      - id: "sagaparticipants"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.sagaparticipants"
+        summary: "Saga participant proxies and the commands that the sagas send to the order service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants"
+        children:
+          - id: "OrderServiceProxy"
+            kind: class
+            summary: "Command endpoints for RejectOrderCommand and ApproveOrderCommand on the orderService channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/OrderServiceProxy.java"
+          - id: "ConsumerServiceProxy"
+            kind: class
+            summary: "Command endpoint for ValidateOrderByConsumer on the consumerService channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/ConsumerServiceProxy.java"
+          - id: "KitchenServiceProxy"
+            kind: class
+            summary: "Command endpoints for CreateTicket, ConfirmCreateTicket and CancelCreateTicket on the kitchenService channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/KitchenServiceProxy.java"
+          - id: "AccountingServiceProxy"
+            kind: class
+            summary: "Command endpoint for AuthorizeCommand on the accountingService channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/AccountingServiceProxy.java"
+          - id: "ApproveOrderCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/ApproveOrderCommand.java"
+          - id: "RejectOrderCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/RejectOrderCommand.java"
+          - id: "BeginCancelCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/BeginCancelCommand.java"
+          - id: "UndoBeginCancelCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/UndoBeginCancelCommand.java"
+          - id: "ConfirmCancelOrderCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/ConfirmCancelOrderCommand.java"
+          - id: "BeginReviseOrderCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/BeginReviseOrderCommand.java"
+          - id: "BeginReviseOrderReply"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/BeginReviseOrderReply.java"
+          - id: "UndoBeginReviseOrderCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/UndoBeginReviseOrderCommand.java"
+          - id: "ConfirmReviseOrderCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/sagaparticipants/ConfirmReviseOrderCommand.java"
+      - id: "grpc"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.grpc"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/grpc"
+        children:
+          - id: "OrderServiceServer"
+            kind: class
+            summary: "gRPC server on port 50051 that exposes createOrder, cancelOrder and reviseOrder."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/grpc/OrderServiceServer.java"
+          - id: "GrpcConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/grpc/GrpcConfiguration.java"
+      - id: "main"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.main"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/main"
+        children:
+          - id: "OrderServiceMain"
+            kind: class
+            summary: "Spring Boot entry point of the order service."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service/src/main/java/net/chrisrichardson/ftgo/orderservice/main/OrderServiceMain.java"
+      - id: "api"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.api"
+        summary: "Published API module ftgo-order-service-api."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api"
+        children:
+          - id: "OrderServiceChannels"
+            kind: class
+            summary: "Constants for the orderService command channel and the Order event channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/OrderServiceChannels.java"
+      - id: "api.events"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.api.events"
+        summary: "Order domain events shared with other services."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/events"
+        children:
+          - id: "OrderDomainEvent"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/events/OrderDomainEvent.java"
+          - id: "OrderCreatedEvent"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/events/OrderCreatedEvent.java"
+          - id: "OrderAuthorized"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/events/OrderAuthorized.java"
+          - id: "OrderCancelled"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/events/OrderCancelled.java"
+          - id: "OrderRejected"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/events/OrderRejected.java"
+          - id: "OrderDetails"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/events/OrderDetails.java"
+          - id: "OrderLineItem"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/events/OrderLineItem.java"
+          - id: "OrderState"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/events/OrderState.java"
+      - id: "api.web"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.orderservice.api.web"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/web"
+        children:
+          - id: "CreateOrderRequest"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/web/CreateOrderRequest.java"
+          - id: "CreateOrderResponse"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/web/CreateOrderResponse.java"
+          - id: "ReviseOrderRequest"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-service-api/src/main/java/net/chrisrichardson/ftgo/orderservice/api/web/ReviseOrderRequest.java"
+links:
+  - {
+      from: "order-service/web/OrderController",
+      to: "order-service/domain/OrderService",
+      kind: calls,
+      label: "createOrder, cancel, reviseOrder",
+    }
+  - {
+      from: "order-service/web/OrderController",
+      to: "order-service/domain/OrderRepository",
+      kind: reads,
+      label: "findById",
+    }
+  - {
+      from: "order-service/web/OrderController",
+      to: "order-service/web/GetOrderResponse",
+      kind: uses,
+    }
+  - {
+      from: "order-service/web/OrderController",
+      to: "order-service/api.web/CreateOrderRequest",
+      kind: uses,
+    }
+  - {
+      from: "order-service/web/OrderController",
+      to: "order-service/api.web/ReviseOrderRequest",
+      kind: uses,
+    }
+  - {
+      from: "order-service/web/RestaurantController",
+      to: "order-service/domain/RestaurantRepository",
+      kind: reads,
+      label: "findById",
+    }
+  - {
+      from: "order-service/domain/OrderService",
+      to: "order-service/domain/OrderRepository",
+      kind: calls,
+      label: "save, findById",
+    }
+  - {
+      from: "order-service/domain/OrderService",
+      to: "order-service/domain/RestaurantRepository",
+      kind: calls,
+      label: "save, findById",
+    }
+  - {
+      from: "order-service/domain/OrderService",
+      to: "order-service/domain/Order",
+      kind: calls,
+      label: "createOrder, cancel, noteApproved, noteRejected, revise",
+    }
+  - {
+      from: "order-service/domain/OrderService",
+      to: "order-service/domain/Restaurant",
+      kind: calls,
+      label: "findMenuItem, reviseMenu",
+    }
+  - {
+      from: "order-service/domain/OrderService",
+      to: "order-service/domain/OrderDomainEventPublisher",
+      kind: calls,
+      label: "publish",
+    }
+  - {
+      from: "order-service/domain/OrderService",
+      to: "order-service/sagas.createorder/CreateOrderSaga",
+      kind: calls,
+      label: "sagaInstanceFactory.create",
+    }
+  - {
+      from: "order-service/domain/OrderService",
+      to: "order-service/sagas.cancelorder/CancelOrderSaga",
+      kind: calls,
+      label: "sagaInstanceFactory.create",
+    }
+  - {
+      from: "order-service/domain/OrderService",
+      to: "order-service/sagas.reviseorder/ReviseOrderSaga",
+      kind: calls,
+      label: "sagaInstanceFactory.create",
+    }
+  - {
+      from: "order-service/domain/OrderService",
+      to: "order-service/sagas.createorder/CreateOrderSagaState",
+      kind: uses,
+    }
+  - {
+      from: "order-service/domain/Order",
+      to: "order-service/api.events/OrderCreatedEvent",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "order-service/domain/Order",
+      to: "order-service/api.events/OrderAuthorized",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "order-service/domain/Order",
+      to: "order-service/api.events/OrderCancelled",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "order-service/domain/Order",
+      to: "order-service/api.events/OrderRejected",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "order-service/domain/Order",
+      to: "order-service/domain/OrderRevisionProposed",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "order-service/domain/Order",
+      to: "order-service/domain/OrderRevised",
+      kind: uses,
+      label: "emits",
+    }
+  - { from: "order-service/domain/Order", to: "order-service/domain/OrderLineItems", kind: uses }
+  - {
+      from: "order-service/domain/OrderRepository",
+      to: "/ftgo/mysql/ftgo_order_service/orders",
+      kind: writes,
+    }
+  - {
+      from: "order-service/domain/OrderRepository",
+      to: "/ftgo/mysql/ftgo_order_service/order_line_items",
+      kind: writes,
+    }
+  - {
+      from: "order-service/domain/RestaurantRepository",
+      to: "/ftgo/mysql/ftgo_order_service/order_service_restaurants",
+      kind: writes,
+    }
+  - {
+      from: "order-service/domain/RestaurantRepository",
+      to: "/ftgo/mysql/ftgo_order_service/order_service_restaurant_menu_items",
+      kind: writes,
+    }
+  - {
+      from: "order-service/domain/OrderDomainEventPublisher",
+      to: "/ftgo/kafka/net.chrisrichardson.ftgo.orderservice.domain.Order",
+      kind: publishes,
+      label: "OrderDomainEvent",
+    }
+  - {
+      from: "order-service/domain/OrderServiceConfiguration",
+      to: "order-service/domain/OrderService",
+      kind: uses,
+      label: "creates bean",
+    }
+  - {
+      from: "order-service/messaging/OrderEventConsumer",
+      to: "/ftgo/kafka/net.chrisrichardson.ftgo.restaurantservice.domain.Restaurant",
+      kind: consumes,
+      label: "RestaurantCreated, RestaurantMenuRevised",
+    }
+  - {
+      from: "order-service/messaging/OrderEventConsumer",
+      to: "order-service/domain/OrderService",
+      kind: calls,
+      label: "createMenu, reviseMenu",
+    }
+  - {
+      from: "order-service/messaging/OrderEventConsumer",
+      to: "order-service/messaging/RestaurantEventMapper",
+      kind: uses,
+      label: "toMenuItems",
+    }
+  - {
+      from: "order-service/messaging/OrderServiceMessagingConfiguration",
+      to: "order-service/messaging/OrderEventConsumer",
+      kind: uses,
+      label: "creates bean",
+    }
+  - {
+      from: "order-service/service/OrderCommandHandlers",
+      to: "/ftgo/kafka/orderService",
+      kind: consumes,
+      label: "ApproveOrderCommand, RejectOrderCommand, BeginCancelCommand, UndoBeginCancelCommand, ConfirmCancelOrderCommand, BeginReviseOrderCommand, UndoBeginReviseOrderCommand, ConfirmReviseOrderCommand",
+    }
+  - {
+      from: "order-service/service/OrderCommandHandlers",
+      to: "order-service/domain/OrderService",
+      kind: calls,
+      label: "approveOrder, rejectOrder, beginCancel, undoCancel, confirmCancelled, beginReviseOrder, undoPendingRevision, confirmRevision",
+    }
+  - {
+      from: "order-service/service/OrderCommandHandlers",
+      to: "order-service/sagaparticipants/BeginReviseOrderReply",
+      kind: uses,
+      label: "reply",
+    }
+  - {
+      from: "order-service/sagas.createorder/CreateOrderSaga",
+      to: "order-service/sagaparticipants/OrderServiceProxy",
+      kind: uses,
+      label: "reject, approve",
+    }
+  - {
+      from: "order-service/sagas.createorder/CreateOrderSaga",
+      to: "order-service/sagaparticipants/ConsumerServiceProxy",
+      kind: uses,
+      label: "validateOrder",
+    }
+  - {
+      from: "order-service/sagas.createorder/CreateOrderSaga",
+      to: "order-service/sagaparticipants/KitchenServiceProxy",
+      kind: uses,
+      label: "create, confirmCreate, cancel",
+    }
+  - {
+      from: "order-service/sagas.createorder/CreateOrderSaga",
+      to: "order-service/sagaparticipants/AccountingServiceProxy",
+      kind: uses,
+      label: "authorize",
+    }
+  - {
+      from: "order-service/sagas.createorder/CreateOrderSaga",
+      to: "order-service/sagas.createorder/CreateOrderSagaState",
+      kind: uses,
+      label: "saga data",
+    }
+  - {
+      from: "order-service/sagaparticipants/OrderServiceProxy",
+      to: "/ftgo/kafka/orderService",
+      kind: sends,
+      label: "RejectOrderCommand, ApproveOrderCommand",
+    }
+  - {
+      from: "order-service/sagaparticipants/ConsumerServiceProxy",
+      to: "/ftgo/kafka/consumerService",
+      kind: sends,
+      label: "ValidateOrderByConsumer",
+    }
+  - {
+      from: "order-service/sagaparticipants/KitchenServiceProxy",
+      to: "/ftgo/kafka/kitchenService",
+      kind: sends,
+      label: "CreateTicket, ConfirmCreateTicket, CancelCreateTicket",
+    }
+  - {
+      from: "order-service/sagaparticipants/AccountingServiceProxy",
+      to: "/ftgo/kafka/accountingService",
+      kind: sends,
+      label: "AuthorizeCommand",
+    }
+  - {
+      from: "order-service/sagas.cancelorder/CancelOrderSaga",
+      to: "/ftgo/kafka/orderService",
+      kind: sends,
+      label: "BeginCancelCommand, UndoBeginCancelCommand, ConfirmCancelOrderCommand",
+    }
+  - {
+      from: "order-service/sagas.cancelorder/CancelOrderSaga",
+      to: "/ftgo/kafka/kitchenService",
+      kind: sends,
+      label: "BeginCancelTicketCommand, UndoBeginCancelTicketCommand, ConfirmCancelTicketCommand",
+    }
+  - {
+      from: "order-service/sagas.cancelorder/CancelOrderSaga",
+      to: "/ftgo/kafka/accountingService",
+      kind: sends,
+      label: "ReverseAuthorizationCommand",
+    }
+  - {
+      from: "order-service/sagas.cancelorder/CancelOrderSaga",
+      to: "order-service/sagas.cancelorder/CancelOrderSagaData",
+      kind: uses,
+      label: "saga data",
+    }
+  - {
+      from: "order-service/sagas.reviseorder/ReviseOrderSaga",
+      to: "/ftgo/kafka/orderService",
+      kind: sends,
+      label: "BeginReviseOrderCommand, UndoBeginReviseOrderCommand, ConfirmReviseOrderCommand",
+    }
+  - {
+      from: "order-service/sagas.reviseorder/ReviseOrderSaga",
+      to: "/ftgo/kafka/kitchenService",
+      kind: sends,
+      label: "BeginReviseTicketCommand, UndoBeginReviseTicketCommand, ConfirmReviseTicketCommand",
+    }
+  - {
+      from: "order-service/sagas.reviseorder/ReviseOrderSaga",
+      to: "/ftgo/kafka/accountingService",
+      kind: sends,
+      label: "ReviseAuthorization",
+    }
+  - {
+      from: "order-service/sagas.reviseorder/ReviseOrderSaga",
+      to: "order-service/sagas.reviseorder/ReviseOrderSagaData",
+      kind: uses,
+      label: "saga data",
+    }
+  - {
+      from: "order-service/sagas.reviseorder/ReviseOrderSaga",
+      to: "order-service/sagaparticipants/BeginReviseOrderReply",
+      kind: uses,
+      label: "onReply",
+    }
+  - {
+      from: "order-service/grpc/OrderServiceServer",
+      to: "order-service/domain/OrderService",
+      kind: calls,
+      label: "createOrder",
+    }
+  - {
+      from: "order-service/grpc/GrpcConfiguration",
+      to: "order-service/grpc/OrderServiceServer",
+      kind: uses,
+      label: "creates bean",
+    }
+  - {
+      from: "order-service/main/OrderServiceMain",
+      to: "order-service/web/OrderWebConfiguration",
+      kind: uses,
+      label: "@Import",
+    }
+  - {
+      from: "order-service/main/OrderServiceMain",
+      to: "order-service/service/OrderCommandHandlersConfiguration",
+      kind: uses,
+      label: "@Import",
+    }
+  - {
+      from: "order-service/main/OrderServiceMain",
+      to: "order-service/messaging/OrderServiceMessagingConfiguration",
+      kind: uses,
+      label: "@Import",
+    }
+  - {
+      from: "order-service/main/OrderServiceMain",
+      to: "order-service/grpc/GrpcConfiguration",
+      kind: uses,
+      label: "@Import",
+    }
+  - {
+      from: "order-service/service/OrderCommandHandlersConfiguration",
+      to: "order-service/service/OrderCommandHandlers",
+      kind: uses,
+      label: "creates bean",
+    }

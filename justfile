@@ -89,7 +89,12 @@ samples:
 
 # Serve the demo page at http://localhost:5173 and rebuild on change
 dev:
-    docker run --rm --init -p {{port}}:{{port}} -v "$PWD:/app" -w /app {{bun_image}} bun --watch scripts/dev-server.ts
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # A fixed container name lets a stale server from an earlier run be removed first.
+    # The port is published on this machine only, not on the local network.
+    docker rm --force panora-dev >/dev/null 2>&1 || true
+    exec docker run --rm --init --name=panora-dev -p 127.0.0.1:{{port}}:{{port}} -v "$PWD:/app" -w /app {{bun_image}} bun --watch scripts/dev-server.ts
 
 # Remove build and coverage output
 clean:

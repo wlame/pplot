@@ -64,6 +64,12 @@ export interface Frame {
   hovered: number | null;
   /** What stays bright while a node is in focus, or null. Everything else is dimmed. */
   emphasis: Emphasis | null;
+  /**
+   * Which part of the picture to draw. Arrows should lie over the frames of open containers
+   * but under the cards, so the element draws "frames", then the arrows, then "cards".
+   * "all" (the default) draws everything in one go.
+   */
+  pass?: "all" | "frames" | "cards";
 }
 
 /** Caches that the caller keeps between frames. */
@@ -84,6 +90,8 @@ const TITLE_MOVE_END = 0.5;
 const SUMMARY_FADE_END = 0.35;
 /** Strength of a card that is not related to the node in focus. */
 const DIMMED_NODE_ALPHA = 0.35;
+/** From this openness on, a container counts as a frame and is drawn below the arrows. */
+const FRAME_OPENNESS = 0.5;
 const MAX_CORNER_RADIUS = 10;
 const SELECTED_LINE_WIDTH = 2;
 const CORNER_RADIUS_FRACTION = 0.06;
@@ -174,11 +182,14 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
     hovered,
     emphasis,
   } = frame;
+  const pass = frame.pass ?? "all";
   // From here on all coordinates are CSS pixels; the transform maps them to device pixels.
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.globalAlpha = 1;
-  ctx.fillStyle = theme.background;
-  ctx.fillRect(0, 0, viewport.width, viewport.height);
+  if (pass !== "cards") {
+    ctx.fillStyle = theme.background;
+    ctx.fillRect(0, 0, viewport.width, viewport.height);
+  }
   ctx.lineWidth = 1;
   ctx.textBaseline = "middle";
   if (caches.textWidths.size > MAX_CACHE_ENTRIES) caches.textWidths.clear();
@@ -213,7 +224,6 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
     viewport,
     detail,
     (ix, left, top, width, height, alpha, open) => {
-      drawn++;
       // Dimming: with a focus, only the related nodes and what is inside them keep full strength.
       let dim = 1;
       if (emphasis) {
@@ -224,6 +234,10 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
         if (!bright) dim = DIMMED_NODE_ALPHA;
       }
       const shown = alpha * dim;
+      // A mostly open container is a frame; everything else is a card.
+      const isFrame = open >= FRAME_OPENNESS;
+      if (pass !== "all" && (pass === "frames") !== isFrame) return;
+      drawn++;
       const node = index.nodes[ix]!;
       const isContainer = index.children[ix]!.length > 0;
       const kind = kindOf(kinds, node, isContainer);

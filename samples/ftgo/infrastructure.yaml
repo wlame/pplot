@@ -1,0 +1,120 @@
+# FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
+# All names in this file are taken from that repository.
+panora: 1
+nodes:
+  - id: "kafka"
+    kind: queue
+    label: "Apache Kafka"
+    summary: "Message broker that carries saga commands and aggregate domain events."
+    url: "https://github.com/microservices-patterns/ftgo-application/blob/master/docker-compose.yml"
+    children:
+      - id: "orderService"
+        kind: channel
+        summary: "Command channel of the order service (OrderServiceChannels.COMMAND_CHANNEL)."
+      - id: "kitchenService"
+        kind: channel
+        summary: "Command channel of the kitchen service (KitchenServiceChannels.COMMAND_CHANNEL)."
+      - id: "consumerService"
+        kind: channel
+        summary: "Command channel of the consumer service (ConsumerServiceChannels.consumerServiceChannel)."
+      - id: "accountingService"
+        kind: channel
+        summary: "Command channel of the accounting service (AccountingServiceChannels.accountingServiceChannel)."
+      - id: "net.chrisrichardson.ftgo.orderservice.domain.Order"
+        kind: topic
+        summary: "Event channel of the Order aggregate (OrderServiceChannels.ORDER_EVENT_CHANNEL)."
+      - id: "net.chrisrichardson.ftgo.kitchenservice.domain.Ticket"
+        kind: topic
+        summary: "Event channel of the Ticket aggregate (KitchenServiceChannels.TICKET_EVENT_CHANNEL)."
+      - id: "net.chrisrichardson.ftgo.restaurantservice.domain.Restaurant"
+        kind: topic
+        summary: "Event channel of the Restaurant aggregate (RestaurantServiceChannels.RESTAURANT_EVENT_CHANNEL)."
+      - id: "net.chrisrichardson.ftgo.consumerservice.domain.Consumer"
+        kind: topic
+        summary: "Event channel of the Consumer aggregate, which carries ConsumerCreated."
+  - id: "mysql"
+    kind: database
+    label: "MySQL"
+    summary: "MySQL server with one schema per service, created by mysql/compile-schema-per-service.sh."
+    url: "https://github.com/microservices-patterns/ftgo-application/blob/master/mysql/compile-schema-per-service.sh"
+    children:
+      - id: "ftgo_order_service"
+        kind: schema
+        summary: "Schema of the order service."
+        children:
+          - id: "orders"
+            kind: table
+            summary: "Table of the Order entity."
+          - id: "order_line_items"
+            kind: table
+            summary: "Collection table of OrderLineItems."
+          - id: "order_service_restaurants"
+            kind: table
+            summary: "Table of the order service Restaurant replica."
+          - id: "order_service_restaurant_menu_items"
+            kind: table
+            summary: "Collection table of the replica menu items."
+      - id: "ftgo_kitchen_service"
+        kind: schema
+        summary: "Schema of the kitchen service."
+        children:
+          - id: "tickets"
+            kind: table
+            summary: "Table of the Ticket entity."
+          - id: "ticket_line_items"
+            kind: table
+            summary: "Collection table of ticket line items."
+          - id: "kitchen_service_restaurants"
+            kind: table
+            summary: "Table of the kitchen service Restaurant replica."
+          - id: "kitchen_service_restaurant_menu_items"
+            kind: table
+            summary: "Collection table of the replica menu items."
+      - id: "ftgo_consumer_service"
+        kind: schema
+        summary: "Schema of the consumer service."
+        children:
+          - id: "consumers"
+            kind: table
+            summary: "Table of the Consumer entity."
+      - id: "ftgo_restaurant_service"
+        kind: schema
+        summary: "Schema of the restaurant service."
+        children:
+          - id: "restaurants"
+            kind: table
+            summary: "Table of the Restaurant entity."
+      - id: "ftgo_accounting_service"
+        kind: schema
+        summary: "Schema of the accounting service, which holds the Eventuate event store for Account."
+      - id: "ftgo_delivery_service"
+        kind: schema
+        summary: "Schema of the delivery service for the Delivery, Courier and Restaurant entities."
+  - id: "dynamodb"
+    kind: database
+    label: "DynamoDB"
+    summary: "DynamoDB (dynamodblocal in docker-compose) that stores the order history view."
+    url: "https://github.com/microservices-patterns/ftgo-application/blob/master/dynamodblocal-init/ftgo-order-history.json"
+    children:
+      - id: "ftgo-order-history"
+        kind: table
+        summary: "Order history table with orderId as the hash key."
+      - id: "ftgo-order-history-by-consumer-id-and-creation-time"
+        kind: index
+        summary: "Global secondary index with consumerId as the hash key and creationDate as the range key."
+  - id: "cdc-service"
+    kind: service
+    label: "Eventuate CDC service"
+    summary: "Reads the MySQL binlog of each service schema and publishes outbox messages and events to Kafka."
+    url: "https://github.com/microservices-patterns/ftgo-application/blob/master/docker-compose.yml"
+    tags: ["eventuate-tram", "eventuate-local"]
+  - id: "zookeeper"
+    kind: external
+    label: "Apache ZooKeeper"
+    summary: "Coordination service for Kafka and for the CDC service leadership lock."
+    url: "https://github.com/microservices-patterns/ftgo-application/blob/master/docker-compose.yml"
+links:
+  - { from: "cdc-service", to: "mysql", kind: reads, label: "mysql-binlog" }
+  - { from: "cdc-service", to: "kafka", kind: publishes, label: "messages and events" }
+  - { from: "cdc-service", to: "zookeeper", kind: uses, label: "leadership lock" }
+  - { from: "kafka", to: "zookeeper", kind: uses, label: "KAFKA_ZOOKEEPER_CONNECT" }

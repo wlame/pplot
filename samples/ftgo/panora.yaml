@@ -1,0 +1,42 @@
+# FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
+# All names in this file are taken from that repository.
+panora: 1
+title: FTGO application
+description: "Map of the FTGO food-ordering example application from the book Microservices Patterns, described from the repository github.com/microservices-patterns/ftgo-application (Copyright Eventuate, Inc., Apache License 2.0)."
+include:
+  - file: services/order-service.yaml
+    under: ftgo
+  - file: services/kitchen-service.yaml
+    under: ftgo
+  - file: services/accounting-service.yaml
+    under: ftgo
+  - file: services/consumer-service.yaml
+    under: ftgo
+  - file: services/restaurant-service.yaml
+    under: ftgo
+  - file: services/delivery-service.yaml
+    under: ftgo
+  - file: services/order-history-service.yaml
+    under: ftgo
+  - file: services/api-gateway.yaml
+    under: ftgo
+  - file: infrastructure.yaml
+    under: ftgo
+kinds:
+  aggregate: { extends: class, mark: diamond, tone: amber }
+  saga: { extends: class, mark: triangle, tone: purple }
+  controller: { extends: class, mark: square, tone: blue }
+  repository: { extends: class, mark: circle, tone: teal }
+  handler: { extends: class, mark: bar, tone: coral }
+  channel: { extends: topic, mark: bar, tone: purple }
+  schema: { extends: database, surface: tint }
+  index: { extends: table, tone: gray }
+nodes:
+  - id: ftgo
+    kind: area
+    label: FTGO application
+    summary: "Food-ordering application built from Spring Boot services that communicate through Kafka with sagas and domain events."
+    url: "https://github.com/microservices-patterns/ftgo-application"
+    layout: { columns: 4 }
+    children: []
+links: []

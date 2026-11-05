@@ -1,0 +1,167 @@
+# FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
+# All names in this file are taken from that repository.
+panora: 1
+nodes:
+  - id: "order-history-service"
+    kind: service
+    label: "order-history-service"
+    summary: "Maintains a CQRS view of order history in DynamoDB from order events."
+    url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-history-service"
+    tags: ["spring-boot", "cqrs", "port-8086"]
+    children:
+      - id: "orderhistory"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.cqrs.orderhistory"
+        summary: "Root package with the view data access interface."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory"
+        children:
+          - id: "OrderHistoryDao"
+            kind: class
+            summary: "Interface of the data access object for the order history view."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/OrderHistoryDao.java"
+          - id: "OrderHistory"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/OrderHistory.java"
+          - id: "OrderHistoryFilter"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/OrderHistoryFilter.java"
+      - id: "dynamodb"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.cqrs.orderhistory.dynamodb"
+        summary: "DynamoDB data access for the order history view."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/dynamodb"
+        children:
+          - id: "OrderHistoryDaoDynamoDb"
+            kind: repository
+            summary: "DynamoDB implementation of OrderHistoryDao with idempotent updates."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/dynamodb/OrderHistoryDaoDynamoDb.java"
+          - id: "Order"
+            kind: class
+            summary: "View model of one order in the order history."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/dynamodb/Order.java"
+          - id: "SourceEvent"
+            kind: class
+            summary: "Identifies the event that caused an update, for duplicate detection."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/dynamodb/SourceEvent.java"
+          - id: "OrderHistoryDynamoDBConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/dynamodb/OrderHistoryDynamoDBConfiguration.java"
+          - id: "DynamoDBHealthIndicator"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/dynamodb/DynamoDBHealthIndicator.java"
+      - id: "messaging"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.cqrs.orderhistory.messaging"
+        summary: "Domain event handlers of the order history service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/messaging"
+        children:
+          - id: "OrderHistoryEventHandlers"
+            kind: handler
+            summary: "Consumes order events and updates the order history view."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/messaging/OrderHistoryEventHandlers.java"
+          - id: "OrderHistoryServiceMessagingConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/messaging/OrderHistoryServiceMessagingConfiguration.java"
+      - id: "web"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.cqrs.orderhistory.web"
+        summary: "REST API of the order history service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/web"
+        children:
+          - id: "OrderHistoryController"
+            kind: controller
+            summary: "REST controller that queries the order history view under /orders."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/web/OrderHistoryController.java"
+          - id: "GetOrderResponse"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/web/GetOrderResponse.java"
+          - id: "GetOrdersResponse"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/web/GetOrdersResponse.java"
+          - id: "OrderHistoryWebConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/web/OrderHistoryWebConfiguration.java"
+      - id: "main"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.cqrs.orderhistory.main"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/main"
+        children:
+          - id: "OrderHistoryServiceMain"
+            kind: class
+            summary: "Spring Boot entry point of the order history service."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-order-history-service/src/main/java/net/chrisrichardson/ftgo/cqrs/orderhistory/main/OrderHistoryServiceMain.java"
+links:
+  - {
+      from: "order-history-service/messaging/OrderHistoryEventHandlers",
+      to: "/ftgo/kafka/net.chrisrichardson.ftgo.orderservice.domain.Order",
+      kind: consumes,
+      label: "OrderCreatedEvent, OrderAuthorized, OrderCancelled, OrderRejected",
+    }
+  - {
+      from: "order-history-service/messaging/OrderHistoryEventHandlers",
+      to: "order-history-service/orderhistory/OrderHistoryDao",
+      kind: calls,
+      label: "addOrder, updateOrderState",
+    }
+  - {
+      from: "order-history-service/messaging/OrderHistoryEventHandlers",
+      to: "order-history-service/dynamodb/Order",
+      kind: uses,
+      label: "makeOrder",
+    }
+  - {
+      from: "order-history-service/messaging/OrderHistoryEventHandlers",
+      to: "order-history-service/dynamodb/SourceEvent",
+      kind: uses,
+      label: "makeSourceEvent",
+    }
+  - {
+      from: "order-history-service/messaging/OrderHistoryServiceMessagingConfiguration",
+      to: "order-history-service/messaging/OrderHistoryEventHandlers",
+      kind: uses,
+      label: "creates bean",
+    }
+  - {
+      from: "order-history-service/web/OrderHistoryController",
+      to: "order-history-service/orderhistory/OrderHistoryDao",
+      kind: calls,
+      label: "findOrderHistory, findOrder",
+    }
+  - {
+      from: "order-history-service/web/OrderHistoryController",
+      to: "order-history-service/web/GetOrdersResponse",
+      kind: uses,
+    }
+  - {
+      from: "order-history-service/web/OrderHistoryController",
+      to: "order-history-service/web/GetOrderResponse",
+      kind: uses,
+    }
+  - {
+      from: "order-history-service/web/OrderHistoryController",
+      to: "order-history-service/orderhistory/OrderHistoryFilter",
+      kind: uses,
+    }
+  - {
+      from: "order-history-service/dynamodb/OrderHistoryDaoDynamoDb",
+      to: "order-history-service/orderhistory/OrderHistoryDao",
+      kind: uses,
+      label: "implements",
+    }
+  - {
+      from: "order-history-service/dynamodb/OrderHistoryDaoDynamoDb",
+      to: "/ftgo/dynamodb/ftgo-order-history",
+      kind: writes,
+      label: "addOrder, updateOrderState, notePickedUp",
+    }
+  - {
+      from: "order-history-service/dynamodb/OrderHistoryDaoDynamoDb",
+      to: "/ftgo/dynamodb/ftgo-order-history-by-consumer-id-and-creation-time",
+      kind: reads,
+      label: "findOrderHistory",
+    }
+  - {
+      from: "order-history-service/dynamodb/OrderHistoryDaoDynamoDb",
+      to: "order-history-service/orderhistory/OrderHistory",
+      kind: uses,
+    }

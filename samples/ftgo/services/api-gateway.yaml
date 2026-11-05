@@ -1,0 +1,187 @@
+# FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
+# All names in this file are taken from that repository.
+panora: 1
+nodes:
+  - id: "api-gateway"
+    kind: service
+    label: "api-gateway"
+    summary: "Spring Cloud Gateway that routes REST requests to the services and composes order details."
+    url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-api-gateway"
+    tags: ["spring-cloud-gateway", "port-8087"]
+    children:
+      - id: "apiagateway"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.apiagateway"
+        summary: "Root package of the API gateway."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway"
+        children:
+          - id: "ApiGatewayApplication"
+            kind: class
+            summary: "Spring Boot entry point of the API gateway."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/ApiGatewayApplication.java"
+      - id: "consumers"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.apiagateway.consumers"
+        summary: "Routes for consumer requests."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/consumers"
+        children:
+          - id: "ConsumerConfiguration"
+            kind: class
+            summary: "Route configuration that proxies /consumers to the consumer service."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/consumers/ConsumerConfiguration.java"
+          - id: "ConsumerDestinations"
+            kind: class
+            summary: "Configuration properties with the consumer service URL."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/consumers/ConsumerDestinations.java"
+      - id: "orders"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.apiagateway.orders"
+        summary: "Routes and the composition handler for order requests."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/orders"
+        children:
+          - id: "OrderConfiguration"
+            kind: class
+            summary: "Route configuration that proxies /orders to the order service and the order history service."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/orders/OrderConfiguration.java"
+          - id: "OrderHandlers"
+            kind: handler
+            summary: "Handles GET /orders/{orderId} with API composition over four service proxies."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/orders/OrderHandlers.java"
+          - id: "OrderDestinations"
+            kind: class
+            summary: "Configuration properties with the order service and order history service URLs."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/orders/OrderDestinations.java"
+          - id: "OrderDetails"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/orders/OrderDetails.java"
+      - id: "proxies"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.apiagateway.proxies"
+        summary: "Remote service proxies that the composition handler uses."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/proxies"
+        children:
+          - id: "OrderServiceProxy"
+            kind: class
+            summary: "WebClient proxy that gets an order from the order service."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/proxies/OrderServiceProxy.java"
+          - id: "KitchenService"
+            kind: class
+            summary: "Proxy for ticket information, which currently returns UnsupportedOperationException."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/proxies/KitchenService.java"
+          - id: "DeliveryService"
+            kind: class
+            summary: "Proxy for delivery information, which currently returns UnsupportedOperationException."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/proxies/DeliveryService.java"
+          - id: "AccountingService"
+            kind: class
+            summary: "Proxy for bill information, which currently returns UnsupportedOperationException."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/proxies/AccountingService.java"
+          - id: "OrderInfo"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/proxies/OrderInfo.java"
+          - id: "TicketInfo"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/proxies/TicketInfo.java"
+          - id: "DeliveryInfo"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/proxies/DeliveryInfo.java"
+          - id: "BillInfo"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-api-gateway/src/main/java/net/chrisrichardson/ftgo/apiagateway/proxies/BillInfo.java"
+links:
+  - {
+      from: "api-gateway/consumers/ConsumerConfiguration",
+      to: "/ftgo/consumer-service/web/ConsumerController",
+      kind: calls,
+      label: "POST /consumers",
+      description: "The gateway also routes PUT /consumers to the consumer service URL.",
+    }
+  - {
+      from: "api-gateway/consumers/ConsumerConfiguration",
+      to: "api-gateway/consumers/ConsumerDestinations",
+      kind: uses,
+      label: "getConsumerServiceUrl",
+    }
+  - {
+      from: "api-gateway/orders/OrderConfiguration",
+      to: "/ftgo/order-service/web/OrderController",
+      kind: calls,
+      label: "POST /orders, POST /orders/**",
+      description: "Covers POST /orders, POST /orders/{orderId}/cancel and POST /orders/{orderId}/revise; PUT requests have the same routes.",
+    }
+  - {
+      from: "api-gateway/orders/OrderConfiguration",
+      to: "/ftgo/order-history-service/web/OrderHistoryController",
+      kind: calls,
+      label: "GET /orders",
+    }
+  - {
+      from: "api-gateway/orders/OrderConfiguration",
+      to: "api-gateway/orders/OrderHandlers",
+      kind: calls,
+      label: "GET /orders/{orderId}",
+    }
+  - {
+      from: "api-gateway/orders/OrderConfiguration",
+      to: "api-gateway/orders/OrderDestinations",
+      kind: uses,
+      label: "getOrderServiceUrl, getOrderHistoryServiceUrl",
+    }
+  - {
+      from: "api-gateway/orders/OrderHandlers",
+      to: "api-gateway/proxies/OrderServiceProxy",
+      kind: calls,
+      label: "findOrderById",
+    }
+  - {
+      from: "api-gateway/orders/OrderHandlers",
+      to: "api-gateway/proxies/KitchenService",
+      kind: calls,
+      label: "findTicketById",
+    }
+  - {
+      from: "api-gateway/orders/OrderHandlers",
+      to: "api-gateway/proxies/DeliveryService",
+      kind: calls,
+      label: "findDeliveryByOrderId",
+    }
+  - {
+      from: "api-gateway/orders/OrderHandlers",
+      to: "api-gateway/proxies/AccountingService",
+      kind: calls,
+      label: "findBillByOrderId",
+    }
+  - {
+      from: "api-gateway/orders/OrderHandlers",
+      to: "api-gateway/orders/OrderDetails",
+      kind: uses,
+      label: "makeOrderDetails",
+    }
+  - {
+      from: "api-gateway/proxies/OrderServiceProxy",
+      to: "/ftgo/order-service/web/OrderController",
+      kind: calls,
+      label: "GET /orders/{orderId}",
+    }
+  - {
+      from: "api-gateway/proxies/OrderServiceProxy",
+      to: "api-gateway/orders/OrderDestinations",
+      kind: uses,
+      label: "getOrderServiceUrl",
+    }
+  - {
+      from: "api-gateway/proxies/OrderServiceProxy",
+      to: "api-gateway/proxies/OrderInfo",
+      kind: uses,
+    }
+  - { from: "api-gateway/proxies/KitchenService", to: "api-gateway/proxies/TicketInfo", kind: uses }
+  - {
+      from: "api-gateway/proxies/DeliveryService",
+      to: "api-gateway/proxies/DeliveryInfo",
+      kind: uses,
+    }
+  - {
+      from: "api-gateway/proxies/AccountingService",
+      to: "api-gateway/proxies/BillInfo",
+      kind: uses,
+    }

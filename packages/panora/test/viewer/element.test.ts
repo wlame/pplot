@@ -4,7 +4,7 @@ import { fitNode, nodePlacement } from "../../src/core/camera";
 import { computeLayout } from "../../src/core/layout/compute";
 import { buildIndex, ROOT } from "../../src/core/tree";
 import type { CompiledMap, Problem } from "../../src/core/types";
-import type { PanoraMapElement } from "../../src/viewer/element";
+import { type PanoraMapElement, safeHref } from "../../src/viewer/element";
 import { n, shopMap } from "../fixtures";
 import { contextOf, observersFor, triggerResize } from "../setup-dom";
 
@@ -552,4 +552,95 @@ test("hiding and showing the element keeps the view", async () => {
   expect(after.node).toBe(before.node);
   expect(after.x).toBeCloseTo(before.x, 9);
   expect(after.w).toBeCloseTo(before.w, 9);
+});
+
+// ---- Detail panel ---------------------------------------------------------------
+
+const panelOf = (el: PanoraMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=panel]")!;
+
+test("the panel shows the selected node and its links, and hides without a selection", async () => {
+  const map = shopMap();
+  map.nodes[3] = n("a/c", {
+    label: "Checkout",
+    kind: "service",
+    summary: "Takes payments.",
+    doc: "Line one\nLine two",
+    url: "https://example.com/docs",
+  });
+  map.links = [
+    { from: "a/b/d", to: "a/c", kind: "calls", label: "POST /pay" },
+    { from: "a/c", to: "e" },
+  ];
+  const el = await ready(map);
+  expect(panelOf(el).hidden).toBe(true);
+  el.select("a/c");
+  const panel = panelOf(el);
+  expect(panel.hidden).toBe(false);
+  expect(panel.querySelector("h2")!.textContent).toBe("Checkout");
+  expect(panel.querySelector(".kind")!.textContent).toBe("service · a/c");
+  expect(panel.querySelector("p")!.textContent).toBe("Takes payments.");
+  expect(panel.querySelector("pre")!.textContent).toBe("Line one\nLine two");
+  expect(panel.querySelector("a")!.getAttribute("href")).toBe("https://example.com/docs");
+  expect(panel.querySelector("a")!.rel).toBe("noopener noreferrer");
+  expect([...panel.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+    "Goes to (1)",
+    "Comes from (1)",
+  ]);
+  expect([...panel.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+    "e",
+    "d (calls: POST /pay)",
+  ]);
+  el.select(null);
+  expect(panelOf(el).hidden).toBe(true);
+});
+
+test("a container's panel lists the links of what is inside it, but not its internal links", async () => {
+  const el = await ready();
+  el.select("a");
+  // a/b/d -> a/c is inside "a"; a/c -> e leaves it.
+  expect([...panelOf(el).querySelectorAll("li")].map((li) => li.textContent)).toEqual(["e"]);
+});
+
+test("choosing a link in the panel selects that node and fires node-select", async () => {
+  const el = await ready();
+  const selections = listen("node-select");
+  el.select("a/c");
+  panelOf(el).querySelector<HTMLButtonElement>("li button")!.click();
+  expect(el.selected).toBe("e");
+  expect(selections.map((s) => s.detail.id)).toEqual(["e"]);
+  expect(panelOf(el).querySelector("h2")!.textContent).toBe("e");
+});
+
+test("text from the map never becomes markup in the panel, and unsafe links are dropped", async () => {
+  const map = shopMap();
+  map.nodes[4] = n("e", {
+    label: "<img src=x onerror=alert(1)>",
+    summary: "<b>bold</b>",
+    doc: "<script>1</script>",
+    url: "javascript:alert(1)",
+  });
+  const el = await ready(map);
+  el.select("e");
+  const panel = panelOf(el);
+  expect(panel.querySelector("img, b, script")).toBeNull();
+  expect(panel.querySelector("h2")!.textContent).toBe("<img src=x onerror=alert(1)>");
+  expect(panel.querySelector("a")).toBeNull();
+});
+
+test.each([
+  ["https://example.com/a", true],
+  ["http://example.com", true],
+  ["docs/page.html", true],
+  ["//example.com/x", true],
+  ["javascript:alert(1)", false],
+  ["JaVaScRiPt:alert(1)", false],
+  ["java\nscript:alert(1)", false],
+  [" javascript:alert(1)", false],
+  ["file:///etc/passwd", false],
+  ["data:text/html,<script>1</script>", false],
+  ["  ", false],
+  [42, false],
+])("safeHref(%p) is accepted: %p", (url, accepted) => {
+  expect(safeHref(url) !== null).toBe(accepted);
 });

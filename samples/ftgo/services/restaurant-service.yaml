@@ -1,0 +1,143 @@
+# FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
+# All names in this file are taken from that repository.
+panora: 1
+nodes:
+  - id: "restaurant-service"
+    kind: service
+    label: "restaurant-service"
+    summary: "Manages restaurants and their menus and publishes restaurant events."
+    url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-restaurant-service"
+    tags: ["spring-boot", "port-8084"]
+    children:
+      - id: "restaurantservice"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.restaurantservice"
+        summary: "Root package of the restaurant service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice"
+        children:
+          - id: "RestaurantServiceMain"
+            kind: class
+            summary: "Spring Boot entry point of the restaurant service."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/RestaurantServiceMain.java"
+          - id: "RestaurantServiceChannels"
+            kind: class
+            summary: "Constant for the Restaurant event channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service-api/src/main/java/net/chrisrichardson/ftgo/restaurantservice/RestaurantServiceChannels.java"
+      - id: "domain"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.restaurantservice.domain"
+        summary: "Restaurant aggregate and application service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/domain"
+        children:
+          - id: "RestaurantService"
+            kind: class
+            summary: "Application service that creates and finds restaurants."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/domain/RestaurantService.java"
+          - id: "Restaurant"
+            kind: aggregate
+            summary: "JPA aggregate for a restaurant, stored in the restaurants table."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/domain/Restaurant.java"
+          - id: "RestaurantRepository"
+            kind: repository
+            summary: "Spring Data repository for Restaurant."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/domain/RestaurantRepository.java"
+          - id: "RestaurantDomainEventPublisher"
+            kind: class
+            summary: "Publishes RestaurantDomainEvent messages for the Restaurant aggregate."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/domain/RestaurantDomainEventPublisher.java"
+          - id: "RestaurantMenu"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/domain/RestaurantMenu.java"
+          - id: "MenuItem"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/domain/MenuItem.java"
+          - id: "CreateRestaurantRequest"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/domain/CreateRestaurantRequest.java"
+          - id: "RestaurantServiceDomainConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/domain/RestaurantServiceDomainConfiguration.java"
+      - id: "events"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.restaurantservice.events"
+        summary: "Restaurant domain events."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/events"
+        children:
+          - id: "RestaurantDomainEvent"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/events/RestaurantDomainEvent.java"
+          - id: "RestaurantCreated"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/events/RestaurantCreated.java"
+          - id: "RestaurantMenuRevised"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/events/RestaurantMenuRevised.java"
+      - id: "web"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.restaurantservice.web"
+        summary: "REST API of the restaurant service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/web"
+        children:
+          - id: "RestaurantController"
+            kind: controller
+            summary: "REST controller for /restaurants."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/web/RestaurantController.java"
+          - id: "CreateRestaurantResponse"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/web/CreateRestaurantResponse.java"
+          - id: "GetRestaurantResponse"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-restaurant-service/src/main/java/net/chrisrichardson/ftgo/restaurantservice/web/GetRestaurantResponse.java"
+links:
+  - {
+      from: "restaurant-service/web/RestaurantController",
+      to: "restaurant-service/domain/RestaurantService",
+      kind: calls,
+      label: "create, findById",
+    }
+  - {
+      from: "restaurant-service/web/RestaurantController",
+      to: "restaurant-service/domain/CreateRestaurantRequest",
+      kind: uses,
+      label: "request body",
+    }
+  - {
+      from: "restaurant-service/web/RestaurantController",
+      to: "restaurant-service/web/GetRestaurantResponse",
+      kind: uses,
+    }
+  - {
+      from: "restaurant-service/domain/RestaurantService",
+      to: "restaurant-service/domain/RestaurantRepository",
+      kind: calls,
+      label: "save, findById",
+    }
+  - {
+      from: "restaurant-service/domain/RestaurantService",
+      to: "restaurant-service/domain/Restaurant",
+      kind: uses,
+      label: "new Restaurant",
+    }
+  - {
+      from: "restaurant-service/domain/RestaurantService",
+      to: "restaurant-service/domain/RestaurantDomainEventPublisher",
+      kind: calls,
+      label: "publish",
+    }
+  - {
+      from: "restaurant-service/domain/RestaurantService",
+      to: "restaurant-service/events/RestaurantCreated",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "restaurant-service/domain/RestaurantRepository",
+      to: "/ftgo/mysql/ftgo_restaurant_service/restaurants",
+      kind: writes,
+    }
+  - {
+      from: "restaurant-service/domain/RestaurantDomainEventPublisher",
+      to: "/ftgo/kafka/net.chrisrichardson.ftgo.restaurantservice.domain.Restaurant",
+      kind: publishes,
+      label: "RestaurantCreated",
+    }

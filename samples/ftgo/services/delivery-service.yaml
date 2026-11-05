@@ -1,0 +1,238 @@
+# FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
+# All names in this file are taken from that repository.
+panora: 1
+nodes:
+  - id: "delivery-service"
+    kind: service
+    label: "delivery-service"
+    summary: "Schedules deliveries and assigns couriers from order, ticket and restaurant events."
+    url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-delivery-service"
+    tags: ["spring-boot", "port-8089"]
+    children:
+      - id: "domain"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.deliveryservice.domain"
+        summary: "Delivery, courier and restaurant entities with the application service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain"
+        children:
+          - id: "DeliveryService"
+            kind: class
+            summary: "Application service that creates, schedules and cancels deliveries and updates courier availability."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/DeliveryService.java"
+          - id: "Delivery"
+            kind: aggregate
+            summary: "JPA entity for the delivery of one order."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/Delivery.java"
+          - id: "Courier"
+            kind: aggregate
+            summary: "JPA entity for a courier with a plan of pickup and dropoff actions."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/Courier.java"
+          - id: "Restaurant"
+            kind: aggregate
+            summary: "Delivery service replica of a restaurant name and address."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/Restaurant.java"
+          - id: "Plan"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/Plan.java"
+          - id: "Action"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/Action.java"
+          - id: "DeliveryRepository"
+            kind: repository
+            summary: "Spring Data repository for Delivery."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/DeliveryRepository.java"
+          - id: "CourierRepository"
+            kind: repository
+            summary: "Spring Data repository for Courier with a query for available couriers."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/CourierRepository.java"
+          - id: "CustomCourierRepository"
+            kind: repository
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/CustomCourierRepository.java"
+          - id: "CustomCourierRepositoryImpl"
+            kind: repository
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/CustomCourierRepositoryImpl.java"
+          - id: "RestaurantRepository"
+            kind: repository
+            summary: "Spring Data repository for the restaurant replica."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/RestaurantRepository.java"
+          - id: "DeliveryServiceDomainConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/domain/DeliveryServiceDomainConfiguration.java"
+      - id: "messaging"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.deliveryservice.messaging"
+        summary: "Domain event handlers of the delivery service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/messaging"
+        children:
+          - id: "DeliveryMessageHandlers"
+            kind: handler
+            summary: "Consumes ticket, order and restaurant events and calls DeliveryService."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/messaging/DeliveryMessageHandlers.java"
+          - id: "RestaurantEventMapper"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/messaging/RestaurantEventMapper.java"
+          - id: "DeliveryServiceMessagingConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/messaging/DeliveryServiceMessagingConfiguration.java"
+      - id: "web"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.deliveryservice.web"
+        summary: "REST API of the delivery service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/web"
+        children:
+          - id: "DeliveryServiceController"
+            kind: controller
+            summary: "REST controller for courier availability and delivery status."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/web/DeliveryServiceController.java"
+          - id: "DeliveryServiceWebConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/web/DeliveryServiceWebConfiguration.java"
+      - id: "main"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.deliveryservice.main"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/main"
+        children:
+          - id: "DeliveryServiceMain"
+            kind: class
+            summary: "Spring Boot entry point of the delivery service."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service/src/main/java/net/chrisrichardson/ftgo/deliveryservice/main/DeliveryServiceMain.java"
+      - id: "api.web"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.deliveryservice.api.web"
+        summary: "Published API module ftgo-delivery-service-api."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-delivery-service-api/src/main/java/net/chrisrichardson/ftgo/deliveryservice/api/web"
+        children:
+          - id: "DeliveryStatus"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service-api/src/main/java/net/chrisrichardson/ftgo/deliveryservice/api/web/DeliveryStatus.java"
+          - id: "DeliveryInfo"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service-api/src/main/java/net/chrisrichardson/ftgo/deliveryservice/api/web/DeliveryInfo.java"
+          - id: "DeliveryState"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service-api/src/main/java/net/chrisrichardson/ftgo/deliveryservice/api/web/DeliveryState.java"
+          - id: "ActionInfo"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service-api/src/main/java/net/chrisrichardson/ftgo/deliveryservice/api/web/ActionInfo.java"
+          - id: "DeliveryActionType"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service-api/src/main/java/net/chrisrichardson/ftgo/deliveryservice/api/web/DeliveryActionType.java"
+          - id: "CourierAvailability"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-delivery-service-api/src/main/java/net/chrisrichardson/ftgo/deliveryservice/api/web/CourierAvailability.java"
+links:
+  - {
+      from: "delivery-service/messaging/DeliveryMessageHandlers",
+      to: "/ftgo/kafka/net.chrisrichardson.ftgo.kitchenservice.domain.Ticket",
+      kind: consumes,
+      label: "TicketAcceptedEvent, TicketCancelled",
+    }
+  - {
+      from: "delivery-service/messaging/DeliveryMessageHandlers",
+      to: "/ftgo/kafka/net.chrisrichardson.ftgo.orderservice.domain.Order",
+      kind: consumes,
+      label: "OrderCreatedEvent",
+    }
+  - {
+      from: "delivery-service/messaging/DeliveryMessageHandlers",
+      to: "/ftgo/kafka/net.chrisrichardson.ftgo.restaurantservice.domain.Restaurant",
+      kind: consumes,
+      label: "RestaurantCreated",
+    }
+  - {
+      from: "delivery-service/messaging/DeliveryMessageHandlers",
+      to: "delivery-service/domain/DeliveryService",
+      kind: calls,
+      label: "createRestaurant, createDelivery, scheduleDelivery, cancelDelivery",
+    }
+  - {
+      from: "delivery-service/messaging/DeliveryMessageHandlers",
+      to: "delivery-service/messaging/RestaurantEventMapper",
+      kind: uses,
+      label: "toAddress",
+    }
+  - {
+      from: "delivery-service/web/DeliveryServiceController",
+      to: "delivery-service/domain/DeliveryService",
+      kind: calls,
+      label: "updateAvailability, getDeliveryInfo",
+    }
+  - {
+      from: "delivery-service/web/DeliveryServiceController",
+      to: "delivery-service/api.web/CourierAvailability",
+      kind: uses,
+      label: "request body",
+    }
+  - {
+      from: "delivery-service/web/DeliveryServiceController",
+      to: "delivery-service/api.web/DeliveryStatus",
+      kind: uses,
+      label: "response body",
+    }
+  - {
+      from: "delivery-service/domain/DeliveryService",
+      to: "delivery-service/domain/DeliveryRepository",
+      kind: calls,
+      label: "save, findById",
+    }
+  - {
+      from: "delivery-service/domain/DeliveryService",
+      to: "delivery-service/domain/CourierRepository",
+      kind: calls,
+      label: "findAllAvailable, findOrCreateCourier, findById",
+    }
+  - {
+      from: "delivery-service/domain/DeliveryService",
+      to: "delivery-service/domain/RestaurantRepository",
+      kind: calls,
+      label: "save, findById",
+    }
+  - {
+      from: "delivery-service/domain/DeliveryService",
+      to: "delivery-service/domain/Delivery",
+      kind: calls,
+      label: "create, schedule, cancel",
+    }
+  - {
+      from: "delivery-service/domain/DeliveryService",
+      to: "delivery-service/domain/Courier",
+      kind: calls,
+      label: "addAction, cancelDelivery, noteAvailable, noteUnavailable",
+    }
+  - {
+      from: "delivery-service/domain/DeliveryService",
+      to: "delivery-service/domain/Restaurant",
+      kind: calls,
+      label: "create",
+    }
+  - {
+      from: "delivery-service/domain/DeliveryService",
+      to: "delivery-service/domain/Action",
+      kind: calls,
+      label: "makePickup, makeDropoff",
+    }
+  - {
+      from: "delivery-service/domain/Courier",
+      to: "delivery-service/domain/Plan",
+      kind: uses,
+      label: "embedded",
+    }
+  - { from: "delivery-service/domain/Plan", to: "delivery-service/domain/Action", kind: uses }
+  - {
+      from: "delivery-service/domain/DeliveryRepository",
+      to: "/ftgo/mysql/ftgo_delivery_service",
+      kind: writes,
+      label: "Delivery",
+    }
+  - {
+      from: "delivery-service/domain/CourierRepository",
+      to: "/ftgo/mysql/ftgo_delivery_service",
+      kind: writes,
+      label: "Courier",
+    }
+  - {
+      from: "delivery-service/domain/RestaurantRepository",
+      to: "/ftgo/mysql/ftgo_delivery_service",
+      kind: writes,
+      label: "Restaurant",
+    }

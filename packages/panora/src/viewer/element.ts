@@ -15,18 +15,19 @@ import {
 } from "../core/camera";
 import { DEFAULT_DETAIL, type DetailSettings, hitTest, locationOf } from "../core/detail";
 import { easeInOut, type Flight, flightBetween } from "../core/flight";
-import { resolveKinds } from "../core/kinds";
+import { kindOf, resolveKinds } from "../core/kinds";
 import { type LayoutTable, resolveLayout } from "../core/layout/compute";
 import {
   buildLinks,
   emphasisFor,
   FramePlacements,
   groupLinks,
+  isAncestorOrSelf,
   type LinkGroup,
   type LinkTable,
   siblingLinks,
 } from "../core/links";
-import { buildIndex, type MapIndex, ROOT } from "../core/tree";
+import { buildIndex, labelOf, type MapIndex, ROOT } from "../core/tree";
 import type { CompiledMap, MapNode, NodeId, Problem, ResolvedKind } from "../core/types";
 import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
@@ -103,6 +104,25 @@ const STATUS_TEXT: Readonly<Record<Exclude<MapStatus, "ready">, string>> = {
 /** Free space around a node that a flight ends on, as a share of the view's smaller side. */
 const FLY_PADDING_CONTAINER = 0.06;
 const FLY_PADDING_LEAF = 0.2;
+/** At most this many links are listed per direction in the detail panel. */
+const MAX_PANEL_LINKS = 40;
+
+/**
+ * Returns a URL that is safe to put on a link, or null. Only web addresses are accepted:
+ * map data is untrusted, and a "javascript:" address would run code when clicked.
+ */
+export function safeHref(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const text = url.trim();
+  // Browsers ignore tabs and line breaks inside an address, so "java\nscript:" would run code.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is rejected here
+  if (text === "" || /[\u0000-\u001f\u007f]/.test(text)) return null;
+  const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(text);
+  // An address with a scheme must be a web address. One without a scheme is relative to the page.
+  if (scheme) return /^https?$/i.test(scheme[1]!) ? text : null;
+  return text;
+}
+
 /** Zoom factor of one press of an on-screen zoom button. */
 const BUTTON_ZOOM_FACTOR = 1.6;
 
@@ -120,6 +140,28 @@ canvas.over-node { cursor: pointer; }
   position: absolute; inset-block-end: 12px; inset-inline-end: 12px; display: flex; flex-direction: column;
   border: 1px solid #D8D4CA; border-radius: 8px; overflow: hidden; background: #FFFFFF;
 }
+[part="panel"] {
+  position: absolute; inset-block-start: 12px; inset-inline-end: 12px; inline-size: min(320px, calc(100% - 24px));
+  max-block-size: calc(100% - 180px); overflow: auto; box-sizing: border-box; padding: 12px 14px;
+  border: 1px solid #D8D4CA; border-radius: 10px; background: #FFFFFF; color: #2C2C2A;
+  font: 13px/1.45 system-ui, sans-serif;
+}
+[part="panel"][hidden] { display: none; }
+:host([panel="none"]) [part="panel"] { display: none; }
+[part="panel"] h2 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+[part="panel"] .kind { color: #5F5E5A; font-size: 12px; margin-block-end: 6px; }
+[part="panel"] p { margin: 6px 0; overflow-wrap: anywhere; }
+[part="panel"] pre { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: #5F5E5A; }
+[part="panel"] a { color: #2F6FD0; overflow-wrap: anywhere; }
+[part="panel"] h3 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: #5F5E5A; }
+[part="panel"] ul { margin: 0; padding: 0; list-style: none; }
+[part="panel"] li button {
+  all: unset; display: block; inline-size: 100%; box-sizing: border-box; padding: 3px 6px; border-radius: 6px;
+  cursor: pointer; overflow-wrap: anywhere;
+}
+[part="panel"] li button:hover { background: #F1EFE8; }
+[part="panel"] li button:focus-visible { outline: 2px solid #378ADD; }
+[part="panel"] .note { color: #5F5E5A; font-size: 12px; }
 [part="controls"] button {
   all: unset; box-sizing: border-box; inline-size: 32px; block-size: 32px; display: grid; place-items: center;
   font: 16px/1 system-ui, sans-serif; color: #2C2C2A; cursor: pointer;
@@ -131,6 +173,10 @@ canvas.over-node { cursor: pointer; }
 @media (prefers-color-scheme: dark) {
   [part="status"] { color: #A8A69D; }
   [part="controls"] { background: #2B2A27; border-color: #45433E; }
+  [part="panel"] { background: #2B2A27; border-color: #45433E; color: #ECEAE3; }
+  [part="panel"] .kind, [part="panel"] pre, [part="panel"] h3, [part="panel"] .note { color: #A8A69D; }
+  [part="panel"] a { color: #6FA8F5; }
+  [part="panel"] li button:hover { background: #3A3935; }
   [part="controls"] button { color: #ECEAE3; }
   [part="controls"] button + button { border-color: #45433E; }
   [part="controls"] button:hover { background: #3A3935; }
@@ -156,7 +202,7 @@ const BaseElement: typeof HTMLElement =
  *   map.addEventListener("node-select", (event) => console.log(event.detail.id));
  *
  * Attributes: `src` (URL of a map), `no-animation` (camera moves are instant),
- * `controls="none"` (hides the on-screen buttons).
+ * `controls="none"` (hides the on-screen buttons), `panel="none"` (hides the detail panel).
  *
  * Events (all bubble and cross shadow boundaries): `data-error`, `node-select`,
  * `node-hover`, `view-change`. They report what the reader did; calling a method or setting
@@ -170,6 +216,7 @@ export class PanoraMapElement extends BaseElement {
   #canvas: HTMLCanvasElement;
   #statusElement: HTMLElement;
   #controls: HTMLElement;
+  #panel: HTMLElement;
   #context: Ctx2D | null = null;
 
   #status: MapStatus = "empty";
@@ -214,7 +261,11 @@ export class PanoraMapElement extends BaseElement {
     this.#statusElement.setAttribute("part", "status");
     this.#statusElement.setAttribute("role", "status");
     this.#controls = this.#buildControls();
-    root.append(style, this.#canvas, this.#statusElement, this.#controls);
+    this.#panel = document.createElement("aside");
+    this.#panel.setAttribute("part", "panel");
+    this.#panel.setAttribute("aria-label", "Details of the selected item");
+    this.#panel.hidden = true;
+    root.append(style, this.#canvas, this.#statusElement, this.#controls, this.#panel);
     this.#showStatus();
   }
 
@@ -282,8 +333,7 @@ export class PanoraMapElement extends BaseElement {
   /** Selects a node (or nothing, with null). Does not move the view and fires no event. */
   select(id: NodeId | null): void {
     const ix = id === null ? null : (this.#scene?.index.ixById.get(id) ?? null);
-    this.#selected = ix;
-    this.#schedule();
+    this.#setSelected(ix);
   }
 
   /** The current view as plain data, or null while there is no map or no size. */
@@ -378,7 +428,7 @@ export class PanoraMapElement extends BaseElement {
   #applyData(value: unknown): void {
     this.#caches = createRenderCaches();
     this.#endFlight();
-    this.#selected = null;
+    this.#setSelected(null);
     this.#hovered = null;
     if (value === null || value === undefined) {
       this.#map = null;
@@ -570,7 +620,9 @@ export class PanoraMapElement extends BaseElement {
     // A pan by nothing applies the usual limits and re-chooses the anchor.
     this.#camera = applyPan(camera, index, layout, this.#viewport, 0, 0);
     if (state.selected !== undefined) {
-      this.#selected = state.selected === null ? null : (index.ixById.get(state.selected) ?? null);
+      this.#setSelected(
+        state.selected === null ? null : (index.ixById.get(state.selected) ?? null),
+      );
     }
     this.#schedule();
   }
@@ -680,6 +732,96 @@ export class PanoraMapElement extends BaseElement {
     return true;
   }
 
+  // ---- Selection and the detail panel ----------------------------------------
+
+  #setSelected(ix: number | null): void {
+    this.#selected = ix;
+    this.#renderPanel();
+    this.#schedule();
+  }
+
+  /** Adds an element with text to a parent. All text goes through textContent, never innerHTML. */
+  #add(parent: HTMLElement, tag: string, text: string, className?: string): HTMLElement {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    if (className) element.className = className;
+    parent.append(element);
+    return element;
+  }
+
+  /** Fills the detail panel for the selected node, or hides it when nothing is selected. */
+  #renderPanel(): void {
+    const panel = this.#panel;
+    panel.replaceChildren();
+    const scene = this.#scene;
+    const ix = this.#selected;
+    if (!scene || ix === null) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    const { index } = scene;
+    const node = index.nodes[ix]!;
+    const isContainer = index.children[ix]!.length > 0;
+    this.#add(panel, "h2", labelOf(node));
+    this.#add(panel, "div", `${kindOf(scene.kinds, node, isContainer).name} · ${node.id}`, "kind");
+    if (node.summary) this.#add(panel, "p", node.summary);
+    if (node.doc) this.#add(panel, "pre", node.doc);
+    const href = safeHref(node.url);
+    if (href) {
+      const link = this.#add(panel, "a", node.url ?? "") as HTMLAnchorElement;
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    }
+
+    // The links of this node and of everything inside it, by direction.
+    const source = this.#map?.links ?? [];
+    const outgoing: Array<[other: number, text: string]> = [];
+    const incoming: Array<[other: number, text: string]> = [];
+    for (let i = 0; i < scene.links.count; i++) {
+      const from = scene.links.from[i]!;
+      const to = scene.links.to[i]!;
+      const fromInside = isAncestorOrSelf(index, ix, from);
+      const toInside = isAncestorOrSelf(index, ix, to);
+      if (fromInside === toInside) continue; // unrelated, or entirely inside the selected node
+      const link = source[scene.links.original[i]!];
+      const what = [link?.kind, link?.label].filter(Boolean).join(": ");
+      const other = fromInside ? to : from;
+      const text = `${labelOf(index.nodes[other]!)}${what ? ` (${what})` : ""}`;
+      (fromInside ? outgoing : incoming).push([other, text]);
+    }
+    this.#addLinkList(panel, "Goes to", outgoing);
+    this.#addLinkList(panel, "Comes from", incoming);
+  }
+
+  #addLinkList(
+    panel: HTMLElement,
+    title: string,
+    entries: Array<[other: number, text: string]>,
+  ): void {
+    if (entries.length === 0) return;
+    this.#add(panel, "h3", `${title} (${entries.length})`);
+    const list = document.createElement("ul");
+    for (const [other, text] of entries.slice(0, MAX_PANEL_LINKS)) {
+      const item = document.createElement("li");
+      const button = this.#add(item, "button", text) as HTMLButtonElement;
+      button.type = "button";
+      button.title = this.#idOf(other) ?? "";
+      // Choosing a link is a reader action: it selects that node, flies to it and fires events.
+      button.addEventListener("click", () => {
+        this.#setSelected(other);
+        this.#emit("node-select", this.#nodeDetail(other));
+        void this.#flyToNode(other, true);
+      });
+      list.append(item);
+    }
+    panel.append(list);
+    if (entries.length > MAX_PANEL_LINKS) {
+      this.#add(panel, "div", `and ${entries.length - MAX_PANEL_LINKS} more`, "note");
+    }
+  }
+
   // ---- Pointing ----------------------------------------------------------------
 
   #nodeAt(px: number, py: number): number | null {
@@ -696,8 +838,7 @@ export class PanoraMapElement extends BaseElement {
   #clickAt(px: number, py: number): void {
     const ix = this.#nodeAt(px, py);
     if (ix === this.#selected) return;
-    this.#selected = ix;
-    this.#schedule();
+    this.#setSelected(ix);
     this.#emit("node-select", this.#nodeDetail(ix));
   }
 
@@ -745,23 +886,22 @@ export class PanoraMapElement extends BaseElement {
     groupLinks(scene.index, scene.links, scene.placements, scene.groups);
     const focus = this.#hovered ?? this.#selected;
     const emphasis = focus === null ? null : emphasisFor(scene.index, scene.groups, focus);
-    drawFrame(
-      ctx,
-      {
-        index: this.#scene.index,
-        layout: this.#scene.layout,
-        kinds: this.#scene.kinds,
-        camera: this.#camera,
-        viewport: this.#viewport,
-        dpr: this.#dpr,
-        theme: this.#theme,
-        detail: this.#detail,
-        selected: this.#selected,
-        hovered: this.#hovered,
-        emphasis,
-      },
-      this.#caches,
-    );
+    const frame = {
+      index: this.#scene.index,
+      layout: this.#scene.layout,
+      kinds: this.#scene.kinds,
+      camera: this.#camera,
+      viewport: this.#viewport,
+      dpr: this.#dpr,
+      theme: this.#theme,
+      detail: this.#detail,
+      selected: this.#selected,
+      hovered: this.#hovered,
+      emphasis,
+    };
+    // Three layers: the frames of open containers, then the arrows, then the cards. An arrow
+    // that passes a card on its way is hidden behind it and does not cover its text.
+    drawFrame(ctx, { ...frame, pass: "frames" }, this.#caches);
     drawLinks(
       ctx,
       {
@@ -775,6 +915,7 @@ export class PanoraMapElement extends BaseElement {
       },
       this.#caches,
     );
+    drawFrame(ctx, { ...frame, pass: "cards" }, this.#caches);
 
     if (this.#movedByReader && !this.#flight) {
       this.#movedByReader = false;

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "bun:test";
 import { folderHost, main } from "../src/cli";
+import { compileMap } from "../src/compile";
 
 const dir = mkdtempSync(join(tmpdir(), "panora-cli-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -73,4 +74,15 @@ test("the folder host refuses to read outside its folder", () => {
   expect(host.read("panora.yaml")).toContain("Tiny");
   expect(host.read("../../etc/passwd")).toBeNull();
   expect(host.read("missing.yaml")).toBeNull();
+});
+
+test("every sample map in samples/ compiles without errors or warnings", () => {
+  const { readdirSync, existsSync } = require("node:fs") as typeof import("node:fs");
+  const names = readdirSync("samples").filter((name) => existsSync(`samples/${name}/panora.yaml`));
+  expect(names.length).toBeGreaterThan(0);
+  for (const name of names) {
+    const result = compileMap("panora.yaml", folderHost(`samples/${name}`));
+    expect(result.problems).toEqual([]);
+    expect(result.map!.nodes.length).toBeGreaterThan(0);
+  }
 });

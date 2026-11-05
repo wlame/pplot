@@ -1,0 +1,355 @@
+# FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
+# All names in this file are taken from that repository.
+panora: 1
+nodes:
+  - id: "kitchen-service"
+    kind: service
+    label: "kitchen-service"
+    summary: "Manages the tickets that a restaurant kitchen prepares for orders."
+    url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-kitchen-service"
+    tags: ["spring-boot", "saga-participant", "port-8083"]
+    children:
+      - id: "domain"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.kitchenservice.domain"
+        summary: "Ticket aggregate, application service and repositories."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain"
+        children:
+          - id: "KitchenService"
+            kind: class
+            summary: "Application service that creates, accepts, cancels and revises tickets and stores restaurant menus."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/KitchenService.java"
+          - id: "Ticket"
+            kind: aggregate
+            summary: "JPA aggregate for a kitchen ticket with its state machine, stored in the tickets table."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/Ticket.java"
+          - id: "TicketRepository"
+            kind: repository
+            summary: "Spring Data repository for Ticket."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/TicketRepository.java"
+          - id: "Restaurant"
+            kind: aggregate
+            summary: "Kitchen service replica of a restaurant and its menu items."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/Restaurant.java"
+          - id: "RestaurantRepository"
+            kind: repository
+            summary: "Spring Data repository for the restaurant replica."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/RestaurantRepository.java"
+          - id: "TicketDomainEventPublisher"
+            kind: class
+            summary: "Publishes TicketDomainEvent messages for the Ticket aggregate."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/TicketDomainEventPublisher.java"
+          - id: "RestaurantMenu"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/RestaurantMenu.java"
+          - id: "MenuItem"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/MenuItem.java"
+          - id: "TicketState"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/TicketState.java"
+          - id: "TicketCreatedEvent"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/TicketCreatedEvent.java"
+          - id: "TicketPreparationStartedEvent"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/TicketPreparationStartedEvent.java"
+          - id: "TicketPreparationCompletedEvent"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/TicketPreparationCompletedEvent.java"
+          - id: "TicketPickedUpEvent"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/TicketPickedUpEvent.java"
+          - id: "TicketRevised"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/TicketRevised.java"
+          - id: "KitchenDomainConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/domain/KitchenDomainConfiguration.java"
+      - id: "web"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.kitchenservice.web"
+        summary: "REST API of the kitchen service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/web"
+        children:
+          - id: "KitchenController"
+            kind: controller
+            summary: "REST controller that accepts a ticket."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/web/KitchenController.java"
+          - id: "RestaurantController"
+            kind: controller
+            summary: "REST controller that returns a restaurant replica from /restaurants/{restaurantId}."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/web/RestaurantController.java"
+          - id: "GetRestaurantResponse"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/web/GetRestaurantResponse.java"
+          - id: "KitchenServiceWebConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/web/KitchenServiceWebConfiguration.java"
+      - id: "messagehandlers"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.kitchenservice.messagehandlers"
+        summary: "Command and event handlers of the kitchen service."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/messagehandlers"
+        children:
+          - id: "KitchenServiceCommandHandler"
+            kind: handler
+            summary: "Handles the saga commands sent to the kitchenService channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/messagehandlers/KitchenServiceCommandHandler.java"
+          - id: "KitchenServiceEventConsumer"
+            kind: handler
+            summary: "Consumes restaurant events and keeps the restaurant menu replica current."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/messagehandlers/KitchenServiceEventConsumer.java"
+          - id: "RestaurantEventMapper"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/messagehandlers/RestaurantEventMapper.java"
+          - id: "KitchenServiceMessageHandlersConfiguration"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/messagehandlers/KitchenServiceMessageHandlersConfiguration.java"
+      - id: "main"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.kitchenservice.main"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/main"
+        children:
+          - id: "KitchenServiceMain"
+            kind: class
+            summary: "Spring Boot entry point of the kitchen service."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service/src/main/java/net/chrisrichardson/ftgo/kitchenservice/main/KitchenServiceMain.java"
+      - id: "api"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.kitchenservice.api"
+        summary: "Published API module ftgo-kitchen-service-api with the commands that the kitchen service accepts."
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api"
+        children:
+          - id: "KitchenServiceChannels"
+            kind: class
+            summary: "Constants for the kitchenService command channel and the Ticket event channel."
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/KitchenServiceChannels.java"
+          - id: "CreateTicket"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/CreateTicket.java"
+          - id: "CreateTicketReply"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/CreateTicketReply.java"
+          - id: "ConfirmCreateTicket"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/ConfirmCreateTicket.java"
+          - id: "CancelCreateTicket"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/CancelCreateTicket.java"
+          - id: "BeginCancelTicketCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/BeginCancelTicketCommand.java"
+          - id: "ConfirmCancelTicketCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/ConfirmCancelTicketCommand.java"
+          - id: "UndoBeginCancelTicketCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/UndoBeginCancelTicketCommand.java"
+          - id: "BeginReviseTicketCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/BeginReviseTicketCommand.java"
+          - id: "ConfirmReviseTicketCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/ConfirmReviseTicketCommand.java"
+          - id: "UndoBeginReviseTicketCommand"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/UndoBeginReviseTicketCommand.java"
+          - id: "TicketDetails"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/TicketDetails.java"
+          - id: "TicketLineItem"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/TicketLineItem.java"
+      - id: "api.events"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.kitchenservice.api.events"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/events"
+        children:
+          - id: "TicketDomainEvent"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/events/TicketDomainEvent.java"
+          - id: "TicketAcceptedEvent"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/events/TicketAcceptedEvent.java"
+          - id: "TicketCancelled"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/events/TicketCancelled.java"
+      - id: "api.web"
+        kind: module
+        doc: "Java package net.chrisrichardson.ftgo.kitchenservice.api.web"
+        url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/web"
+        children:
+          - id: "TicketAcceptance"
+            kind: class
+            url: "https://github.com/microservices-patterns/ftgo-application/blob/master/ftgo-kitchen-service-api/src/main/java/net/chrisrichardson/ftgo/kitchenservice/api/web/TicketAcceptance.java"
+links:
+  - {
+      from: "kitchen-service/web/KitchenController",
+      to: "kitchen-service/domain/KitchenService",
+      kind: calls,
+      label: "accept",
+    }
+  - {
+      from: "kitchen-service/web/KitchenController",
+      to: "kitchen-service/api.web/TicketAcceptance",
+      kind: uses,
+      label: "request body",
+    }
+  - {
+      from: "kitchen-service/web/RestaurantController",
+      to: "kitchen-service/domain/RestaurantRepository",
+      kind: reads,
+      label: "findById",
+    }
+  - {
+      from: "kitchen-service/web/RestaurantController",
+      to: "kitchen-service/web/GetRestaurantResponse",
+      kind: uses,
+    }
+  - {
+      from: "kitchen-service/domain/KitchenService",
+      to: "kitchen-service/domain/TicketRepository",
+      kind: calls,
+      label: "save, findById",
+    }
+  - {
+      from: "kitchen-service/domain/KitchenService",
+      to: "kitchen-service/domain/RestaurantRepository",
+      kind: calls,
+      label: "save, findById",
+    }
+  - {
+      from: "kitchen-service/domain/KitchenService",
+      to: "kitchen-service/domain/Ticket",
+      kind: calls,
+      label: "create, accept, confirmCreate, cancelCreate, cancel, confirmCancel",
+    }
+  - {
+      from: "kitchen-service/domain/KitchenService",
+      to: "kitchen-service/domain/Restaurant",
+      kind: calls,
+      label: "reviseMenu",
+    }
+  - {
+      from: "kitchen-service/domain/KitchenService",
+      to: "kitchen-service/domain/TicketDomainEventPublisher",
+      kind: calls,
+      label: "publish",
+    }
+  - {
+      from: "kitchen-service/domain/Ticket",
+      to: "kitchen-service/domain/TicketCreatedEvent",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "kitchen-service/domain/Ticket",
+      to: "kitchen-service/api.events/TicketAcceptedEvent",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "kitchen-service/domain/Ticket",
+      to: "kitchen-service/api.events/TicketCancelled",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "kitchen-service/domain/Ticket",
+      to: "kitchen-service/domain/TicketPreparationStartedEvent",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "kitchen-service/domain/Ticket",
+      to: "kitchen-service/domain/TicketPreparationCompletedEvent",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "kitchen-service/domain/Ticket",
+      to: "kitchen-service/domain/TicketPickedUpEvent",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "kitchen-service/domain/Ticket",
+      to: "kitchen-service/domain/TicketRevised",
+      kind: uses,
+      label: "emits",
+    }
+  - {
+      from: "kitchen-service/domain/TicketRepository",
+      to: "/ftgo/mysql/ftgo_kitchen_service/tickets",
+      kind: writes,
+    }
+  - {
+      from: "kitchen-service/domain/TicketRepository",
+      to: "/ftgo/mysql/ftgo_kitchen_service/ticket_line_items",
+      kind: writes,
+    }
+  - {
+      from: "kitchen-service/domain/RestaurantRepository",
+      to: "/ftgo/mysql/ftgo_kitchen_service/kitchen_service_restaurants",
+      kind: writes,
+    }
+  - {
+      from: "kitchen-service/domain/RestaurantRepository",
+      to: "/ftgo/mysql/ftgo_kitchen_service/kitchen_service_restaurant_menu_items",
+      kind: writes,
+    }
+  - {
+      from: "kitchen-service/domain/TicketDomainEventPublisher",
+      to: "/ftgo/kafka/net.chrisrichardson.ftgo.kitchenservice.domain.Ticket",
+      kind: publishes,
+      label: "TicketDomainEvent",
+    }
+  - {
+      from: "kitchen-service/messagehandlers/KitchenServiceCommandHandler",
+      to: "/ftgo/kafka/kitchenService",
+      kind: consumes,
+      label: "CreateTicket, ConfirmCreateTicket, CancelCreateTicket, BeginCancelTicketCommand, ConfirmCancelTicketCommand, UndoBeginCancelTicketCommand, BeginReviseTicketCommand, UndoBeginReviseTicketCommand, ConfirmReviseTicketCommand",
+    }
+  - {
+      from: "kitchen-service/messagehandlers/KitchenServiceCommandHandler",
+      to: "kitchen-service/domain/KitchenService",
+      kind: calls,
+      label: "createTicket, confirmCreateTicket, cancelCreateTicket, cancelTicket, confirmCancelTicket, undoCancel, beginReviseOrder, undoBeginReviseOrder, confirmReviseTicket",
+    }
+  - {
+      from: "kitchen-service/messagehandlers/KitchenServiceCommandHandler",
+      to: "kitchen-service/api/CreateTicketReply",
+      kind: uses,
+      label: "reply",
+    }
+  - {
+      from: "kitchen-service/messagehandlers/KitchenServiceEventConsumer",
+      to: "/ftgo/kafka/net.chrisrichardson.ftgo.restaurantservice.domain.Restaurant",
+      kind: consumes,
+      label: "RestaurantCreated, RestaurantMenuRevised",
+    }
+  - {
+      from: "kitchen-service/messagehandlers/KitchenServiceEventConsumer",
+      to: "kitchen-service/domain/KitchenService",
+      kind: calls,
+      label: "createMenu, reviseMenu",
+    }
+  - {
+      from: "kitchen-service/messagehandlers/KitchenServiceEventConsumer",
+      to: "kitchen-service/messagehandlers/RestaurantEventMapper",
+      kind: uses,
+      label: "toMenuItems",
+    }
+  - {
+      from: "kitchen-service/main/KitchenServiceMain",
+      to: "kitchen-service/web/KitchenServiceWebConfiguration",
+      kind: uses,
+      label: "@Import",
+    }
+  - {
+      from: "kitchen-service/main/KitchenServiceMain",
+      to: "kitchen-service/messagehandlers/KitchenServiceMessageHandlersConfiguration",
+      kind: uses,
+      label: "@Import",
+    }
