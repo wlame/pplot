@@ -15,6 +15,8 @@ export interface Theme {
   accent: string;
   text: string;
   textMuted: string;
+  /** Colour of an ordinary arrow. */
+  link: string;
   /** A CSS font-family list. */
   font: string;
   /** Colour of a kind mark, per tone. */
@@ -42,6 +44,7 @@ export const LIGHT_THEME: Theme = Object.freeze({
   accent: "#2F6FD0",
   text: "#2C2C2A",
   textMuted: "#5F5E5A",
+  link: "#77736A",
   font: FONT,
   tones: TONES,
   tints: {
@@ -62,6 +65,7 @@ export const DARK_THEME: Theme = Object.freeze({
   accent: "#6FA8F5",
   text: "#ECEAE3",
   textMuted: "#A8A69D",
+  link: "#9A978E",
   font: FONT,
   tones: TONES,
   tints: {

@@ -6,9 +6,13 @@
  * package that declares itself free of side effects, and the strategy would be missing.
  */
 import { gridLayout } from "./grid";
+import { layeredLayout } from "./layered";
 import type { LayoutStrategy } from "./strategy";
 
-const strategies = new Map<string, LayoutStrategy>([["grid", gridLayout]]);
+const strategies = new Map<string, LayoutStrategy>([
+  ["grid", gridLayout],
+  ["layered", layeredLayout],
+]);
 
 /** Makes a strategy available under a name. A later registration replaces an earlier one. */
 export function registerLayout(name: string, strategy: LayoutStrategy): void {

@@ -9,6 +9,7 @@ import { type DetailSettings, MIN_VISIBLE_ALPHA, walkDetail } from "../core/deta
 import { clamp, HEADER_FRACTION } from "../core/geometry";
 import { kindOf } from "../core/kinds";
 import type { LayoutTable } from "../core/layout/compute";
+import type { Emphasis } from "../core/links";
 import { truncateToWidth, wrapText } from "../core/text";
 import { labelOf, type MapIndex } from "../core/tree";
 import type { MarkShape, ResolvedKind } from "../core/types";
@@ -61,6 +62,8 @@ export interface Frame {
   selected: number | null;
   /** Index of the node under the pointer, or null. It gets a stronger border. */
   hovered: number | null;
+  /** What stays bright while a node is in focus, or null. Everything else is dimmed. */
+  emphasis: Emphasis | null;
 }
 
 /** Caches that the caller keeps between frames. */
@@ -79,6 +82,8 @@ export function createRenderCaches(): RenderCaches {
 const TITLE_MOVE_END = 0.5;
 /** The summary has disappeared when the container is this open. */
 const SUMMARY_FADE_END = 0.35;
+/** Strength of a card that is not related to the node in focus. */
+const DIMMED_NODE_ALPHA = 0.35;
 const MAX_CORNER_RADIUS = 10;
 const SELECTED_LINE_WIDTH = 2;
 const CORNER_RADIUS_FRACTION = 0.06;
@@ -156,7 +161,19 @@ function drawMark(ctx: Ctx2D, shape: MarkShape, x: number, y: number, size: numb
  * @returns The number of nodes drawn.
  */
 export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { drawn: number } {
-  const { index, layout, kinds, camera, viewport, dpr, theme, detail, selected, hovered } = frame;
+  const {
+    index,
+    layout,
+    kinds,
+    camera,
+    viewport,
+    dpr,
+    theme,
+    detail,
+    selected,
+    hovered,
+    emphasis,
+  } = frame;
   // From here on all coordinates are CSS pixels; the transform maps them to device pixels.
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.globalAlpha = 1;
@@ -187,6 +204,8 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
   };
 
   let drawn = 0;
+  // Depth of the bright node whose whole content is bright too, while the walk is inside it.
+  let brightBelowDepth = Number.POSITIVE_INFINITY;
   walkDetail(
     index,
     layout,
@@ -195,12 +214,22 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
     detail,
     (ix, left, top, width, height, alpha, open) => {
       drawn++;
+      // Dimming: with a focus, only the related nodes and what is inside them keep full strength.
+      let dim = 1;
+      if (emphasis) {
+        const depth = index.depth[ix]!;
+        if (depth <= brightBelowDepth) brightBelowDepth = Number.POSITIVE_INFINITY;
+        if (emphasis.whole.has(ix)) brightBelowDepth = Math.min(brightBelowDepth, depth);
+        const bright = depth >= brightBelowDepth || emphasis.path.has(ix);
+        if (!bright) dim = DIMMED_NODE_ALPHA;
+      }
+      const shown = alpha * dim;
       const node = index.nodes[ix]!;
       const isContainer = index.children[ix]!.length > 0;
       const kind = kindOf(kinds, node, isContainer);
 
       // The card itself.
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = shown;
       ctx.beginPath();
       ctx.roundRect(
         left,
@@ -231,7 +260,7 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
 
       const titleMove = stage(open, 0, TITLE_MOVE_END);
 
-      const summaryAlpha = alpha * (1 - stage(open, 0, SUMMARY_FADE_END));
+      const summaryAlpha = shown * (1 - stage(open, 0, SUMMARY_FADE_END));
       let summaryLines: string[] = [];
       let summaryFont = 0;
       if (node.summary && width >= MIN_SUMMARY_PX && summaryAlpha >= MIN_VISIBLE_ALPHA) {
@@ -270,7 +299,7 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       const titleX = lerp(closedX, headerX, titleMove);
       const titleY = lerp(closedY, headerY, titleMove);
 
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = shown;
       ctx.textAlign = "left";
       ctx.fillStyle = theme.tones[kind.tone];
       drawMark(ctx, kind.mark, titleX, titleY - markSize / 2, markSize);

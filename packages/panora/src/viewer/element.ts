@@ -17,11 +17,21 @@ import { DEFAULT_DETAIL, type DetailSettings, hitTest, locationOf } from "../cor
 import { easeInOut, type Flight, flightBetween } from "../core/flight";
 import { resolveKinds } from "../core/kinds";
 import { type LayoutTable, resolveLayout } from "../core/layout/compute";
+import {
+  buildLinks,
+  emphasisFor,
+  FramePlacements,
+  groupLinks,
+  type LinkGroup,
+  type LinkTable,
+  siblingLinks,
+} from "../core/links";
 import { buildIndex, type MapIndex, ROOT } from "../core/tree";
 import type { CompiledMap, MapNode, NodeId, Problem, ResolvedKind } from "../core/types";
 import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
+import { drawLinks } from "./render-links";
 import { observeSurface } from "./surface";
 import { DARK_THEME, LIGHT_THEME, type Theme } from "./theme";
 
@@ -66,6 +76,11 @@ interface Scene {
   index: MapIndex;
   layout: LayoutTable;
   kinds: Map<string, ResolvedKind>;
+  links: LinkTable;
+  /** Screen rectangles for link ends, recomputed every frame. */
+  placements: FramePlacements;
+  /** The arrows of the current frame. The map object is reused between frames. */
+  groups: Map<number, LinkGroup>;
 }
 
 /** A camera move in progress. */
@@ -379,13 +394,25 @@ export class PanoraMapElement extends BaseElement {
     }
     const index = buildIndex(result.map);
     const { kinds } = resolveKinds(result.map.kinds);
-    const { layout, problems: layoutProblems } = resolveLayout(index, result.map);
+    const links = buildLinks(index, result.map);
+    const { layout, problems: layoutProblems } = resolveLayout(
+      index,
+      result.map,
+      siblingLinks(index, links),
+    );
     const warnings = [...result.problems, ...layoutProblems];
     if (warnings.length > 0) {
       console.warn(`panora-map: ${warnings.length} warning(s) in the map data.`, warnings);
     }
     this.#map = result.map;
-    this.#scene = { index, layout, kinds };
+    this.#scene = {
+      index,
+      layout,
+      kinds,
+      links,
+      placements: new FramePlacements(index, layout),
+      groups: new Map(),
+    };
     this.#setStatus("ready");
     if (this.#pendingView) this.#applyPendingView();
     else this.#fit();
@@ -712,6 +739,12 @@ export class PanoraMapElement extends BaseElement {
       ctx.fillRect(0, 0, this.#viewport.width, this.#viewport.height);
       return;
     }
+    // Arrows are grouped first, because the focus highlight on the cards depends on them.
+    const scene = this.#scene;
+    scene.placements.begin(this.#camera, this.#viewport, this.#detail);
+    groupLinks(scene.index, scene.links, scene.placements, scene.groups);
+    const focus = this.#hovered ?? this.#selected;
+    const emphasis = focus === null ? null : emphasisFor(scene.index, scene.groups, focus);
     drawFrame(
       ctx,
       {
@@ -725,6 +758,20 @@ export class PanoraMapElement extends BaseElement {
         detail: this.#detail,
         selected: this.#selected,
         hovered: this.#hovered,
+        emphasis,
+      },
+      this.#caches,
+    );
+    drawLinks(
+      ctx,
+      {
+        source: this.#map?.links ?? [],
+        links: scene.links,
+        groups: scene.groups,
+        placements: scene.placements,
+        viewport: this.#viewport,
+        theme: this.#theme,
+        emphasis,
       },
       this.#caches,
     );

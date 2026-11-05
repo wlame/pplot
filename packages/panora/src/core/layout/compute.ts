@@ -6,7 +6,7 @@ import { CARD_RATIO, CONTENT_BOX, CONTENT_RATIO, MAX_CHILD_WIDTH_FRACTION } from
 import { childrenOf, type MapIndex, ROOT } from "../tree";
 import type { CompiledMap, LayoutJson, Problem, Rect4 } from "../types";
 import { getLayout } from "./registry";
-import type { LayoutChild } from "./strategy";
+import type { LayoutChild, SiblingLink } from "./strategy";
 
 /**
  * A computed layout. `rects` holds four numbers per node, at position `nodeIndex * 4`:
@@ -18,7 +18,10 @@ export interface LayoutTable {
   rects: Float64Array;
 }
 
+/** Used for a container whose children are not linked to each other. */
 const DEFAULT_STRATEGY = "grid";
+/** Used for a container whose children are linked, unless a hint says otherwise. */
+const LINKED_STRATEGY = "layered";
 
 /** A usable weight: the given one when it is a finite number above 0, otherwise 1. */
 function cleanWeight(weight: unknown): number {
@@ -29,7 +32,10 @@ function cleanWeight(weight: unknown): number {
  * Lays out every container of the map, including the invisible root.
  * The result depends only on the map, so the same map always gives the same layout.
  */
-export function computeLayout(index: MapIndex): { layout: LayoutTable; problems: Problem[] } {
+export function computeLayout(
+  index: MapIndex,
+  links?: Map<number, Array<[number, number, number]>>,
+): { layout: LayoutTable; problems: Problem[] } {
   const rects = new Float64Array(index.nodes.length * 4);
   const problems: Problem[] = [];
   let rootRatio = CARD_RATIO;
@@ -40,7 +46,16 @@ export function computeLayout(index: MapIndex): { layout: LayoutTable; problems:
 
     const node = container === ROOT ? undefined : index.nodes[container]!;
     const hints = node?.layout ?? {};
-    let strategy = getLayout(hints.strategy ?? DEFAULT_STRATEGY);
+    // Links between this container's children, with child positions instead of node indexes.
+    const between = links?.get(container) ?? [];
+    const positionOf = new Map(kids.map((ix, position) => [ix, position] as const));
+    const siblingLinks: SiblingLink[] = between.map(([from, to, weight]) => ({
+      from: positionOf.get(from)!,
+      to: positionOf.get(to)!,
+      weight,
+    }));
+    const automatic = siblingLinks.length > 0 ? LINKED_STRATEGY : DEFAULT_STRATEGY;
+    let strategy = getLayout(hints.strategy ?? automatic);
     if (!strategy) {
       problems.push({
         severity: "warning",
@@ -58,7 +73,7 @@ export function computeLayout(index: MapIndex): { layout: LayoutTable; problems:
     const raw = strategy({
       targetRatio: container === ROOT ? CARD_RATIO : CONTENT_RATIO,
       children,
-      links: [],
+      links: siblingLinks,
       hints,
     });
 
@@ -168,11 +183,12 @@ export function layoutFromJson(index: MapIndex, json: LayoutJson): LayoutTable |
 export function resolveLayout(
   index: MapIndex,
   map: CompiledMap,
+  links?: Map<number, Array<[number, number, number]>>,
 ): { layout: LayoutTable; problems: Problem[] } {
-  if (map.layout === undefined) return computeLayout(index);
+  if (map.layout === undefined) return computeLayout(index, links);
   const stored = layoutFromJson(index, map.layout);
   if (stored) return { layout: stored, problems: [] };
-  const computed = computeLayout(index);
+  const computed = computeLayout(index, links);
   return {
     layout: computed.layout,
     problems: [

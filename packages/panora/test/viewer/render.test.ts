@@ -28,6 +28,7 @@ function frameFor(map: CompiledMap, zoom = 1, theme = LIGHT_THEME): Frame {
     detail: DEFAULT_DETAIL,
     selected: null,
     hovered: null,
+    emphasis: null,
   };
 }
 
