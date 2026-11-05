@@ -1,0 +1,23 @@
+{
+  "name": "panora",
+  "version": "0.0.0",
+  "description": "A zoomable map for understanding systems, as a web component.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": [
+    "./dist/define.js"
+  ],
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./define": {
+      "types": "./dist/define.d.ts",
+      "default": "./dist/define.js"
+    }
+  }
+}

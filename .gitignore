@@ -1,0 +1,30 @@
+# Agent + development-process artifacts — never committed
+.claude/
+.serena/
+superpowers/
+docs/superpowers/
+CLAUDE.local.md
+kickstart.md
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+out/
+coverage/
+
+# IDE, OS, logs, local config, temporaries
+.idea/
+*.swp
+.DS_Store
+*.log
+logs/
+*.local
+.env
+.env.local
+*.tmp
+tmp/
+
+# Executor scratch state
+.superpowers/
+.bun/

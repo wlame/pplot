@@ -1,0 +1,144 @@
+/**
+ * Data types of a compiled map: the plain JSON that the viewer loads.
+ *
+ * A compiled map is a flat list of nodes (a tree through `parentId`), a list of links between
+ * nodes, a table of kinds, and optionally a precomputed layout.
+ */
+
+/**
+ * Full id of a node: the local ids from the top of the tree, joined by "/".
+ * Example: "shop/order-service/domain/Order".
+ */
+export type NodeId = string;
+
+/** Hints that an author gives to the layout of one container. All are optional. */
+export interface LayoutHints {
+  /** Name of a registered layout strategy, for example "grid". */
+  strategy?: string;
+  /** Main flow direction, used by link-aware strategies. */
+  direction?: "right" | "down";
+  /** Fixed number of columns for the grid strategy. */
+  columns?: number;
+}
+
+/** One item on the map. A node with children is a container. */
+export interface MapNode {
+  id: NodeId;
+  /** Full id of the parent. Absent for a top-level node. */
+  parentId?: NodeId;
+  /** Text shown on the card. Defaults to the last segment of the id. */
+  label?: string;
+  /** Name of a kind from the kind table. Drives the mark and the surface. */
+  kind?: string;
+  /** Short text shown at medium detail. */
+  summary?: string;
+  /** Longer text shown in the detail panel. */
+  doc?: string;
+  url?: string;
+  tags?: string[];
+  /** Relative size among siblings. 1 when absent. */
+  weight?: number;
+  /** Free data, passed through to events untouched. */
+  meta?: Record<string, unknown>;
+  layout?: LayoutHints;
+}
+
+/** A directed relation between two nodes. */
+export interface MapLink {
+  from: NodeId;
+  to: NodeId;
+  /** For example "calls", "publishes", "reads". */
+  kind?: string;
+  /** Caption drawn on the arrow. */
+  label?: string;
+  description?: string;
+  /** Default 1. Weights are summed when links are merged. */
+  weight?: number;
+  meta?: Record<string, unknown>;
+}
+
+/** Shape of the small mark drawn next to a card's label. */
+export type MarkShape = "square" | "circle" | "diamond" | "triangle" | "bar";
+
+/** Named colour of a mark. The theme maps a tone to a real colour. */
+export type Tone = "teal" | "amber" | "purple" | "blue" | "coral" | "gray";
+
+/** "card" is a white card. "tint" is a pale coloured background, used for areas. */
+export type Surface = "card" | "tint";
+
+/** A kind as an author writes it: every field is optional and can be inherited. */
+export interface KindDef {
+  /** Name of the kind to inherit unset fields from. Defaults to "group". */
+  extends?: string;
+  mark?: MarkShape;
+  tone?: Tone;
+  surface?: Surface;
+}
+
+/** A kind with every field filled in. */
+export interface ResolvedKind {
+  name: string;
+  mark: MarkShape;
+  tone: Tone;
+  surface: Surface;
+}
+
+/**
+ * A rectangle as four numbers. This is a "labelled tuple": a fixed-length array whose
+ * positions have names for documentation only.
+ */
+export type Rect4 = [x: number, y: number, w: number, h: number];
+
+/** A stored layout. Every rectangle is a fraction (0 to 1) of the parent's rectangle. */
+export interface LayoutJson {
+  /** Width divided by height of the invisible root rectangle. */
+  rootRatio: number;
+  rects: Record<NodeId, Rect4>;
+}
+
+/** The whole document that the viewer loads. */
+export interface CompiledMap {
+  version: 1;
+  title?: string;
+  nodes: MapNode[];
+  links?: MapLink[];
+  kinds?: Record<string, KindDef>;
+  layout?: LayoutJson;
+}
+
+/** Machine-readable reason of a problem. Stable, so a host page can react to it. */
+export type ProblemCode =
+  | "bad-shape"
+  | "unsupported-version"
+  | "bad-id"
+  | "duplicate-id"
+  | "missing-parent"
+  | "parent-cycle"
+  | "id-path-mismatch"
+  | "unknown-link-end"
+  | "link-not-drawable"
+  | "unknown-kind"
+  | "kind-cycle"
+  | "bad-weight"
+  | "bad-layout"
+  | "unknown-layout"
+  | "load-failed";
+
+/** One finding about a map. An "error" makes the map unusable; a "warning" does not. */
+export interface Problem {
+  severity: "error" | "warning";
+  code: ProblemCode;
+  /** One sentence for a person, naming the id concerned. */
+  message: string;
+  nodeId?: NodeId;
+  /** Position of the link in the `links` list. */
+  linkIndex?: number;
+}
+
+/**
+ * Result of validation. This is a "discriminated union": check `ok` first, and TypeScript
+ * then knows whether `map` exists.
+ */
+export type ValidationResult =
+  | { ok: true; map: CompiledMap; problems: Problem[] }
+  | { ok: false; problems: Problem[] };
