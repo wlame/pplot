@@ -1,5 +1,5 @@
 /**
- * The layout strategy contract and the registry of strategies.
+ * The layout strategy contract.
  *
  * A strategy arranges the direct children of ONE container. It knows nothing about the rest
  * of the map. It works in its own abstract units; the caller scales the result to fit.
@@ -37,15 +37,3 @@ export interface LayoutRequest {
  * strategy's own units. Float64Array is a fixed-size array of 64-bit floats.
  */
 export type LayoutStrategy = (request: LayoutRequest) => Float64Array;
-
-const registry = new Map<string, LayoutStrategy>();
-
-/** Makes a strategy available under a name. A later registration replaces an earlier one. */
-export function registerLayout(name: string, strategy: LayoutStrategy): void {
-  registry.set(name, strategy);
-}
-
-/** Returns the strategy registered under a name, if any. */
-export function getLayout(name: string): LayoutStrategy | undefined {
-  return registry.get(name);
-}

@@ -3,7 +3,7 @@
  * It ignores links. It is the default for containers whose children are not linked.
  */
 import { clamp } from "../geometry";
-import { type LayoutRequest, type LayoutStrategy, registerLayout } from "./strategy";
+import type { LayoutRequest, LayoutStrategy } from "./strategy";
 
 /** A weight changes a card's side by its square root, within these limits. */
 const MIN_SCALE = 0.5;
@@ -83,5 +83,3 @@ export const gridLayout: LayoutStrategy = (request: LayoutRequest): Float64Array
   });
   return rects;
 };
-
-registerLayout("grid", gridLayout);

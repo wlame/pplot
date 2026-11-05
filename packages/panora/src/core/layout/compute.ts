@@ -5,8 +5,8 @@
 import { CARD_RATIO, CONTENT_BOX, CONTENT_RATIO, MAX_CHILD_WIDTH_FRACTION } from "../geometry";
 import { childrenOf, type MapIndex, ROOT } from "../tree";
 import type { CompiledMap, LayoutJson, Problem } from "../types";
-import "./grid"; // Registers the "grid" strategy.
-import { getLayout, type LayoutChild } from "./strategy";
+import { getLayout } from "./registry";
+import type { LayoutChild } from "./strategy";
 
 /**
  * A computed layout. `rects` holds four numbers per node, at position `nodeIndex * 4`:

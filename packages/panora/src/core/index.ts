@@ -4,6 +4,7 @@ export * from "./geometry";
 export * from "./kinds";
 export * from "./layout/compute";
 export { chooseColumnCount, gridLayout } from "./layout/grid";
+export * from "./layout/registry";
 export * from "./layout/strategy";
 export * from "./text";
 export * from "./tree";
