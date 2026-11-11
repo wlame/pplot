@@ -459,16 +459,33 @@ test("a double-click flies into the node and fires view-change", async () => {
   expect(changes[0]!.detail.view.x).toBeCloseTo(expected.x, 9);
 });
 
-test("wheel and drag fire view-change once per frame", async () => {
+/** Drags the pointer over the canvas in several steps within one frame. */
+function drag(el: PanoraMapElement, from: [number, number], steps: Array<[number, number]>) {
+  const canvas = canvasOf(el);
+  const at = (type: string, [x, y]: [number, number]) =>
+    canvas.dispatchEvent(
+      new PointerEvent(type, { pointerId: 1, clientX: x, clientY: y, button: 0 }),
+    );
+  at("pointerdown", from);
+  for (const step of steps) at("pointermove", step);
+  at("pointerup", steps[steps.length - 1] ?? from);
+}
+
+test("several moves within one frame fire view-change once", async () => {
   const el = await ready();
   const changes = listen("view-change");
-  for (let i = 0; i < 3; i++) {
-    canvasOf(el).dispatchEvent(
-      new WheelEvent("wheel", { deltaY: -50, clientX: 500, clientY: 300, cancelable: true }),
-    );
-  }
+  drag(
+    el,
+    [3, 3],
+    [
+      [20, 10],
+      [40, 20],
+      [60, 30],
+    ],
+  );
   await nextFrame();
   expect(changes).toHaveLength(1);
+  expect(changes[0]!.detail.view).toEqual(el.getViewState());
 });
 
 test("the controls are shown only for a ready map and can be hidden", async () => {
@@ -643,4 +660,113 @@ test.each([
   [42, false],
 ])("safeHref(%p) is accepted: %p", (url, accepted) => {
   expect(safeHref(url) !== null).toBe(accepted);
+});
+
+// ---- Hardening ---------------------------------------------------------------
+
+test.each([
+  ["a width far below the zoom limit", { node: null, x: 0, y: 0, w: 1e-320 }],
+  ["a width that makes the map astronomically large", { node: null, x: 0.5, y: 0.5, w: 1e-12 }],
+  ["a width that makes the map vanish", { node: null, x: 0.5, y: 0.5, w: 1e300 }],
+])("a view with %s falls back to the whole map", async (_name, state) => {
+  const el = await ready();
+  const overview = el.getViewState()!;
+  el.setViewState(state);
+  const view = el.getViewState()!;
+  expect([view.x, view.y, view.w].every(Number.isFinite)).toBe(true);
+  expect(view.w).toBeCloseTo(overview.w, 6);
+});
+
+test("a view whose centre is far outside the map is pulled back into view", async () => {
+  const el = await ready();
+  el.setViewState({ node: null, x: 1e300, y: -1e300, w: 1 });
+  const view = el.getViewState()!;
+  expect([view.x, view.y, view.w].every(Number.isFinite)).toBe(true);
+  expect(Math.abs(view.x)).toBeLessThan(2);
+  expect(Math.abs(view.y)).toBeLessThan(2);
+});
+
+test("up from a node without children goes to its container, not to the whole map", async () => {
+  const el = await ready();
+  const overview = el.getViewState()!;
+  await el.flyTo("a/b/d");
+  await el.zoomBy(3); // limited by the zoom limit; the node now fills the view and is the anchor
+  expect(el.getViewState()!.node).toBe("a/b/d");
+  await el.up();
+  const view = el.getViewState()!;
+  expect(view.node).toBe("a"); // looking at "a/b", which sits inside "a"
+  expect(view.w).toBeLessThan(overview.w / 2);
+});
+
+test("a flight on a detached element settles at once", async () => {
+  const el = await ready();
+  el.removeAttribute("no-animation");
+  el.remove();
+  let settled = false;
+  void el.flyTo("a/b").then(() => {
+    settled = true;
+  });
+  await settle();
+  expect(settled).toBe(true);
+});
+
+test("a flight settles when the map is replaced or fails to load", async () => {
+  globalThis.fetch = (() =>
+    Promise.resolve(new Response("no", { status: 404 }))) as unknown as typeof fetch;
+  const el = await ready();
+  el.removeAttribute("no-animation");
+  let settled = 0;
+  void el.flyTo("a/b").then(() => settled++);
+  el.src = "missing.json";
+  await settle();
+  expect(settled).toBe(1);
+  expect(el.status).toBe("error");
+});
+
+test("input interrupts a flight before it arrives", async () => {
+  const el = await ready();
+  el.removeAttribute("no-animation");
+  const overview = el.getViewState();
+  const flight = el.flyTo("a/b/d");
+  // A press ends the flight at once, before the first animated frame.
+  canvasOf(el).dispatchEvent(
+    new PointerEvent("pointerdown", { pointerId: 1, clientX: 5, clientY: 5, button: 0 }),
+  );
+  canvasOf(el).dispatchEvent(
+    new PointerEvent("pointerup", { pointerId: 1, clientX: 5, clientY: 5, button: 0 }),
+  );
+  await flight;
+  expect(el.getViewState()).toEqual(overview);
+});
+
+test("a host call during a reader's flight fires no view-change", async () => {
+  const el = await ready();
+  el.removeAttribute("no-animation");
+  const changes = listen("view-change");
+  const [x, y] = centreOf("e");
+  canvasOf(el).dispatchEvent(
+    new MouseEvent("dblclick", { clientX: x, clientY: y, cancelable: true }),
+  );
+  await el.fit(); // the page takes over before the flight arrives
+  await nextFrame();
+  expect(changes).toHaveLength(0);
+});
+
+test("a drag that the pan limit cancels completely fires no view-change", async () => {
+  const el = await ready();
+  drag(el, [3, 3], [[100_000, 3]]); // as far right as the limit allows
+  await nextFrame();
+  const changes = listen("view-change");
+  drag(el, [3, 3], [[50_000, 3]]); // already at the limit: nothing moves
+  await nextFrame();
+  expect(changes).toHaveLength(0);
+});
+
+test("loading another map clears the selection and the panel", async () => {
+  globalThis.fetch = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+  const el = await ready();
+  el.select("a/c");
+  el.src = "next.json";
+  expect(el.selected).toBeNull();
+  expect(el.shadowRoot!.querySelector<HTMLElement>("[part=panel]")!.hidden).toBe(true);
 });

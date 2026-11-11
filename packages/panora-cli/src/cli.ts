@@ -7,7 +7,7 @@
  * It needs the Bun runtime, which provides the YAML parser and the bundler.
  */
 import { mkdirSync, readFileSync } from "node:fs";
-import { dirname, resolve, sep } from "node:path";
+import { basename, dirname, resolve, sep } from "node:path";
 import { type CompilerHost, compileMap, formatProblems } from "./compile";
 import { buildHtmlPage } from "./html";
 
@@ -32,7 +32,9 @@ export function folderHost(folder: string): CompilerHost {
   return {
     read(path) {
       const full = resolve(root, path);
-      if (full !== root && !full.startsWith(root + sep)) return null;
+      // `root` ends with a separator only when it is the top folder itself.
+      const prefix = root.endsWith(sep) ? root : root + sep;
+      if (full !== root && !full.startsWith(prefix)) return null;
       try {
         return readFileSync(full, "utf8");
       } catch {
@@ -99,7 +101,7 @@ export async function main(
 
   const rootPath = resolve(rootFile);
   const host = folderHost(dirname(rootPath));
-  const rootName = rootPath.slice(dirname(rootPath).length + 1);
+  const rootName = basename(rootPath);
   const result = compileMap(rootName, host, { layout: !flags.has("no-layout") });
   if (result.problems.length > 0) printError(formatProblems(result.problems));
   if (!result.map) {

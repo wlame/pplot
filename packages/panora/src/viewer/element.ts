@@ -9,6 +9,9 @@ import {
   type Camera,
   fitNode,
   initialCamera,
+  MAX_ANCHOR_WIDTH_PX,
+  MIN_ROOT_VIEW_FRACTION,
+  nodePlacement,
   normalizeAnchor,
   ratioOf,
   type Viewport,
@@ -372,15 +375,9 @@ export class PanoraMapElement extends BaseElement {
     this.#disposers.push(
       observeSurface(this.#canvas, (width, height, dpr) => this.#resize(width, height, dpr)),
       attachInput(this.#canvas, {
-        begin: () => this.#endFlight(),
-        zoom: (px, py, factor) => {
-          this.#movedByReader = true;
-          this.#zoom(px, py, factor);
-        },
-        pan: (dx, dy) => {
-          this.#movedByReader = true;
-          this.#pan(dx, dy);
-        },
+        begin: () => this.#endFlight(true),
+        zoom: (px, py, factor) => this.#byReader(() => this.#zoom(px, py, factor)),
+        pan: (dx, dy) => this.#byReader(() => this.#pan(dx, dy)),
         click: (px, py) => this.#clickAt(px, py),
         doubleClick: (px, py) => this.#doubleClickAt(px, py),
         hover: (px, py) => this.#hoverAt(px, py),
@@ -429,7 +426,7 @@ export class PanoraMapElement extends BaseElement {
     this.#caches = createRenderCaches();
     this.#endFlight();
     this.#setSelected(null);
-    this.#hovered = null;
+    this.#clearHover();
     if (value === null || value === undefined) {
       this.#map = null;
       this.#scene = null;
@@ -471,6 +468,7 @@ export class PanoraMapElement extends BaseElement {
   #fail(problems: Problem[]): void {
     this.#map = null;
     this.#scene = null;
+    this.#endFlight();
     const first = problems.find((p) => p.severity === "error") ?? problems[0];
     this.#setStatus("error", first?.message);
     this.#schedule();
@@ -499,6 +497,9 @@ export class PanoraMapElement extends BaseElement {
     // The previous map is dropped at once, so the old picture never sits under "Loading map…".
     this.#map = null;
     this.#scene = null;
+    this.#endFlight();
+    this.#setSelected(null);
+    this.#clearHover();
     this.#setStatus("loading");
     this.#schedule();
     try {
@@ -568,9 +569,8 @@ export class PanoraMapElement extends BaseElement {
   }
 
   #buttonZoom(factor: number): void {
-    this.#endFlight();
-    this.#movedByReader = true;
-    this.#zoom(this.#viewport.width / 2, this.#viewport.height / 2, factor);
+    this.#endFlight(true);
+    this.#byReader(() => this.#zoom(this.#viewport.width / 2, this.#viewport.height / 2, factor));
   }
 
   // ---- View ----------------------------------------------------------------
@@ -618,7 +618,21 @@ export class PanoraMapElement extends BaseElement {
       width,
     };
     // A pan by nothing applies the usual limits and re-chooses the anchor.
-    this.#camera = applyPan(camera, index, layout, this.#viewport, 0, 0);
+    const restored = applyPan(camera, index, layout, this.#viewport, 0, 0);
+    const root = nodePlacement(restored, index, layout, ROOT);
+    const share = Math.max(root.width / this.#viewport.width, root.height / this.#viewport.height);
+    const withinLimits =
+      [restored.left, restored.top, restored.width, root.left, root.top, root.width].every(
+        Number.isFinite,
+      ) &&
+      restored.width <= MAX_ANCHOR_WIDTH_PX &&
+      share >= MIN_ROOT_VIEW_FRACTION * (1 - 1e-9);
+    if (!withinLimits) {
+      // A saved view may come from a URL that someone edited. Never show a broken picture.
+      this.#fit();
+      return;
+    }
+    this.#camera = restored;
     if (state.selected !== undefined) {
       this.#setSelected(
         state.selected === null ? null : (index.ixById.get(state.selected) ?? null),
@@ -642,6 +656,7 @@ export class PanoraMapElement extends BaseElement {
   }
 
   #resize(width: number, height: number, dpr: number): void {
+    this.#endFlight();
     const old = this.#viewport;
     this.#viewport = { width, height };
     this.#dpr = dpr;
@@ -682,7 +697,8 @@ export class PanoraMapElement extends BaseElement {
     const isLeaf = ix !== ROOT && index.children[ix]!.length === 0;
     const padding = ix === ROOT ? undefined : isLeaf ? FLY_PADDING_LEAF : FLY_PADDING_CONTAINER;
     const target = fitNode(index, layout, ix, this.#viewport, padding);
-    if (!this.#animationsEnabled()) {
+    // A detached element draws no frames, so a flight there could never finish: move at once.
+    if (!this.#animationsEnabled() || !this.isConnected) {
       this.#camera = target;
       if (byReader) this.#movedByReader = true;
       this.#schedule();
@@ -703,16 +719,40 @@ export class PanoraMapElement extends BaseElement {
   #up(byReader: boolean): Promise<void> {
     if (!this.#scene || !this.#hasSize()) return Promise.resolve();
     const { index, layout } = this.#scene;
-    const here = locationOf(index, layout, this.#camera, this.#viewport, this.#detail);
+    let here = locationOf(index, layout, this.#camera, this.#viewport, this.#detail);
+    // A node without children that fills the view is never "open", so the search above does
+    // not find it. The reader is then at that node, and up means its container.
+    if (here === ROOT && this.#camera.anchor !== ROOT) here = this.#camera.anchor;
     return this.#flyToNode(here === ROOT ? ROOT : index.parent[here]!, byReader);
   }
 
-  /** Stops a flight where it is and settles its promise. Safe to call when nothing is flying. */
-  #endFlight(): void {
+  /**
+   * Runs a camera change that the reader caused, and notes it for `view-change` when the
+   * view really changed (a wheel turn at the zoom limit changes nothing).
+   */
+  #byReader(change: () => void): void {
+    const before = this.#camera;
+    change();
+    const after = this.#camera;
+    // Compared by value: a move that a limit cancelled gives a new object with the same numbers.
+    const changed =
+      after.anchor !== before.anchor ||
+      after.left !== before.left ||
+      after.top !== before.top ||
+      after.width !== before.width;
+    if (changed) this.#movedByReader = true;
+  }
+
+  /**
+   * Stops a flight where it is and settles its promise. Safe to call when nothing is flying.
+   * `byReader` says whether the reader ended it (input, or the flight arriving); only then
+   * does a flight that the reader started count as a view change by the reader.
+   */
+  #endFlight(byReader = false): void {
     const active = this.#flight;
     if (!active) return;
     this.#flight = null;
-    if (active.byReader) this.#movedByReader = true;
+    if (active.byReader && byReader) this.#movedByReader = true;
     active.done();
   }
 
@@ -724,7 +764,7 @@ export class PanoraMapElement extends BaseElement {
     const progress = (performance.now() - active.startMs) / active.flight.durationMs;
     if (progress >= 1) {
       this.#camera = active.target;
-      this.#endFlight();
+      this.#endFlight(true);
       return false;
     }
     const camera = active.flight.at(easeInOut(progress));
@@ -845,6 +885,12 @@ export class PanoraMapElement extends BaseElement {
   #doubleClickAt(px: number, py: number): void {
     const ix = this.#nodeAt(px, py);
     void this.#flyToNode(ix ?? ROOT, true);
+  }
+
+  /** Forgets the hovered node without an event, for when the map itself goes away. */
+  #clearHover(): void {
+    this.#hovered = null;
+    this.#canvas.classList.remove("over-node");
   }
 
   #hoverAt(px: number | null, py: number | null): void {

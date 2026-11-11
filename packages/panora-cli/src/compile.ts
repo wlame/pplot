@@ -269,7 +269,14 @@ export function compileMap(
           error(path, "duplicate-kind", `Kind "${name}" is declared twice (also in ${earlier}).`);
         } else if (isObject(def)) {
           kindFile.set(name, path);
-          kinds[name] = def as KindDef;
+          // defineProperty stores the value under any name, including "__proto__", which a
+          // plain assignment would treat as "set the prototype".
+          Object.defineProperty(kinds, name, {
+            value: def,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
         } else {
           error(path, "bad-kind", `Kind "${name}" in ${path} must be a mapping.`);
         }
@@ -350,6 +357,19 @@ export function compileMap(
     problems.push({ ...problem, file: fileOf(problem, nodeFile, linkFile) });
   }
   if (problems.some((p) => p.severity === "error") || !validation.ok) {
+    return { map: null, problems, files };
+  }
+
+  // YAML allows a value to refer to itself. Such data cannot be written as JSON.
+  try {
+    JSON.stringify(draft);
+  } catch {
+    problems.push({
+      severity: "error",
+      code: "bad-data",
+      message:
+        "The map contains data that refers to itself (a recursive YAML alias). It cannot be written as JSON.",
+    });
     return { map: null, problems, files };
   }
 

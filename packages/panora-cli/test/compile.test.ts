@@ -308,3 +308,24 @@ test("the single-file page contains the title, the data and the script, all esca
   expect(page.match(/<\/script>/g)).toHaveLength(2);
   expect(page).toContain('<panora-map id="map">');
 });
+
+test("a kind named __proto__ is kept as an ordinary kind", () => {
+  const result = compileMap(
+    "panora.yaml",
+    memory({
+      "panora.yaml":
+        'panora: 1\nkinds: { "__proto__": { tone: teal } }\nnodes: [{ id: a, kind: "__proto__" }]\n',
+    }),
+  );
+  expect(result.problems).toEqual([]);
+  expect(Object.hasOwn(result.map!.kinds!, "__proto__")).toBe(true);
+});
+
+test("data that refers to itself is reported instead of crashing the output", () => {
+  const result = compileMap(
+    "panora.yaml",
+    memory({ "panora.yaml": "panora: 1\nnodes:\n  - id: a\n    meta: &loop\n      self: *loop\n" }),
+  );
+  expect(result.map).toBeNull();
+  expect(result.problems.map((p) => p.code)).toEqual(["bad-data"]);
+});
