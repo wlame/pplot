@@ -35,7 +35,9 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
 - Scroll to zoom, drag to move, double-click to fly into an item.
 - Click an item to highlight its links and open the detail panel.
 - Hover an arrow to see its label. Click an arrow to see every link behind it, with its
-  description and extra data.
+  protocol, comments and example payload (try the arrows of the online shop map).
+- An arrow that would cross a card bends around it. An arrow to something off screen ends in
+  a label at the edge of the view; click the label to fly there.
 - The buttons at the bottom right zoom, go up one level, and show the whole map.
 - The page keeps the map, the view and the selection in the URL.
 
@@ -115,7 +117,9 @@ Rules:
 - Node fields: `id`, `kind`, `label` (defaults to the id), `summary` (shown on the card when
   there is room), `doc` (longer text for the detail panel), `url`, `tags`, `weight` (relative
   size; 4 doubles the card's width), `layout`, `children`.
-- Link fields: `from`, `to`, `kind`, `label`, `description`, `weight`, `meta` (free data).
+- Link fields: `from`, `to`, `kind`, `label` (the caption on the arrow), `protocol`,
+  `description` (comments), `payload` (an example of what is sent: text, or any YAML or JSON
+  value, shown as formatted JSON), `weight`, `meta` (any other data).
 - Built-in kinds: `group`, `area`, `service`, `database`, `table`, `queue`, `topic`,
   `module`, `class`, `function`, `external`, `note`, `folder`, `file`, `network`, `host`,
   `port`. A custom kind sets `extends`, `mark` (`square`, `circle`, `diamond`, `triangle`,

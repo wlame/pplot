@@ -3,6 +3,7 @@
  */
 import type { Viewport } from "../core/camera";
 import { exitPoint, routeControl } from "../core/route";
+import { truncateToWidth } from "../core/text";
 import { labelOf, type MapIndex, ROOT } from "../core/tree";
 import type { Emphasis, FramePlacements, LinkGroup, LinkTable } from "../core/links";
 import type { MapLink } from "../core/types";
@@ -372,8 +373,14 @@ export function drawLinks(
       if (!at) continue;
       seen.add(node);
       const name = labelOf(frame.index.nodes[node]!);
-      const label = outgoing ? `→ ${name}` : `← ${name}`;
-      const textWidth = Math.min(measure(label), EDGE_LABEL_MAX_TEXT_PX);
+      // A long name is cut with an ellipsis; it is never squeezed to fit.
+      const label = truncateToWidth(
+        outgoing ? `→ ${name}` : `← ${name}`,
+        EDGE_LABEL_MAX_TEXT_PX,
+        measure,
+      );
+      if (label === "") continue;
+      const textWidth = measure(label);
       const width = textWidth + 14;
       const height = CAPTION_FONT_PX + 9;
       // Keep the whole label inside the view.
