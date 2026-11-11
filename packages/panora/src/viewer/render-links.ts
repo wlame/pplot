@@ -128,6 +128,10 @@ const BOW_FRACTION = 0.08;
 const MIN_ARROW_LENGTH_PX = 6;
 const MIN_CAPTION_LENGTH_PX = 90;
 const CAPTION_FONT_PX = 11;
+/** Positions along an arrow (0 = start, 1 = end) that a pill tries, in this order. */
+const PILL_POSITIONS = [0.5, 0.38, 0.62, 0.27, 0.73] as const;
+/** Free space kept around a pill when looking for a place. */
+const PILL_SPACING_PX = 6;
 /** Arrow ends further than this outside the view are cut off, to keep canvas numbers small. */
 const CLIP_MARGIN_PX = 400;
 
@@ -349,14 +353,78 @@ export function drawLinks(
     const caption = group.count === 1 && related && own !== "" ? own : summary;
     if (caption === "") continue;
     const textWidth = Math.min(measure(caption), length * 0.6);
-    captions.push([
-      caption,
-      0.125 * x0 + 0.75 * cx + 0.125 * x1,
-      0.125 * y0 + 0.75 * cy + 0.125 * y1,
-      textWidth,
-      group.strength,
-      related,
-    ]);
+    // Find a free place for the pill along the arrow: the middle first, then towards the
+    // ends. A place is free when the pill covers no card and no pill placed before it.
+    const pillW = textWidth + 12 + PILL_SPACING_PX;
+    const pillH = CAPTION_FONT_PX + 7 + PILL_SPACING_PX;
+    const overlaps = (cx0: number, cy0: number, l: number, t: number, w: number, h: number) =>
+      cx0 - pillW / 2 < l + w &&
+      cx0 + pillW / 2 > l &&
+      cy0 - pillH / 2 < t + h &&
+      cy0 + pillH / 2 > t;
+    let placedX = Number.NaN;
+    let placedY = Number.NaN;
+    for (const t of PILL_POSITIONS) {
+      const u = 1 - t;
+      const px = u * u * u * x0 + 3 * u * t * cx + t * t * t * x1;
+      const py = u * u * u * y0 + 3 * u * t * cy + t * t * t * y1;
+      let free = true;
+      for (const end of [a, b]) {
+        if (
+          overlaps(
+            px,
+            py,
+            placements.left[end]!,
+            placements.top[end]!,
+            placements.width[end]!,
+            placements.height[end]!,
+          )
+        ) {
+          free = false;
+        }
+      }
+      for (let i = 0; free && i < obstacleCount; i++) {
+        if (
+          overlaps(
+            px,
+            py,
+            obstacles[i * 4]!,
+            obstacles[i * 4 + 1]!,
+            obstacles[i * 4 + 2]!,
+            obstacles[i * 4 + 3]!,
+          )
+        ) {
+          free = false;
+        }
+      }
+      for (let i = 0; free && i < captions.length; i++) {
+        const other = captions[i]!;
+        if (
+          overlaps(
+            px,
+            py,
+            other[1] - (other[3] + 12) / 2,
+            other[2] - pillH / 2,
+            other[3] + 12,
+            pillH,
+          )
+        ) {
+          free = false;
+        }
+      }
+      if (free) {
+        placedX = px;
+        placedY = py;
+        break;
+      }
+    }
+    if (Number.isNaN(placedX)) {
+      // No free place. A pill of the focus is shown all the same, in the middle; others are left out.
+      if (!related) continue;
+      placedX = 0.125 * x0 + 0.75 * cx + 0.125 * x1;
+      placedY = 0.125 * y0 + 0.75 * cy + 0.125 * y1;
+    }
+    captions.push([caption, placedX, placedY, textWidth, group.strength, related]);
   }
 
   ctx.lineWidth = 1;
