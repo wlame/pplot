@@ -1053,3 +1053,25 @@ test("summaries and labels from the map are read as text, never as markup", asyn
   expect(itemsOf(el)[1]!.textContent).toBe("<i>E</i>, note, Does <b>things</b>.");
   expect(treeOf(el).querySelector("i, b")).toBeNull();
 });
+
+test("the keyboard keeps working when the browser reports a lost focus during a move", async () => {
+  // A real browser fires focusout when the focused item is removed from the page, which
+  // happens every time the hidden tree is rebuilt. The simulated DOM does not, so it is
+  // sent by hand here, at the moment the old item disappears.
+  const el = await ready();
+  treeOf(el).focus();
+  const tree = treeOf(el);
+  const observer = new MutationObserver(() => {});
+  observer.observe(tree, { childList: true });
+  const original = tree.replaceChildren.bind(tree);
+  tree.replaceChildren = (...nodes: (Node | string)[]) => {
+    original(...nodes);
+    tree.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+  };
+  press(el, "ArrowRight");
+  press(el, "ArrowDown");
+  observer.disconnect();
+  expect(focusedItem(el)!.textContent).toBe("c, note");
+  press(el, "Enter");
+  expect(el.selected).toBe("a/c");
+});

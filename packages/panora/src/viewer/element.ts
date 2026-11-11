@@ -1028,8 +1028,13 @@ export class PanoraMapElement extends BaseElement {
     const scene = this.#scene;
     if (!scene) return;
     this.#cursor = ix;
+    // Rebuilding the tree removes the item that has the focus. A browser then reports that
+    // the focus left the tree, which would switch the keyboard mode off. So the mode is
+    // remembered before the rebuild and restored after it, together with the focus.
+    const wasActive = this.#keyboardActive;
     const item = this.#mirror.render(scene.index, scene.kinds, ix, this.#selected);
-    if (this.#keyboardActive) item.focus({ preventScroll: true });
+    this.#keyboardActive = wasActive;
+    if (wasActive) item.focus({ preventScroll: true });
     this.#schedule();
   }
 
