@@ -75,5 +75,9 @@ not install one.
   `test/bundle.test.ts` runs the real bundle to catch this class of bug.
 - The coverage threshold applies per file.
 - TypeScript's `tsc` takes `--project <path>` with a space, not `=`.
+- Arrows lie over the frames of open containers and under the cards. Hit testing follows the
+  same order (`#thingAt` in `element.ts`): a card wins over an arrow, an arrow over a frame.
+  A selected arrow is remembered as its pair of stand-ins, so it survives zooming.
+- The simulated DOM drops `deltaY` on wheel events. Tests move the view with pointer drags.
 - Tests run with real timers. Use the `no-animation` attribute for instant camera moves.
 - The compiler uses `Bun.YAML`, so it needs Bun. YAML errors carry no line numbers yet.

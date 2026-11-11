@@ -34,6 +34,8 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
 
 - Scroll to zoom, drag to move, double-click to fly into an item.
 - Click an item to highlight its links and open the detail panel.
+- Hover an arrow to see its label. Click an arrow to see every link behind it, with its
+  description and extra data.
 - The buttons at the bottom right zoom, go up one level, and show the whole map.
 - The page keeps the map, the view and the selection in the URL.
 
@@ -113,14 +115,15 @@ Rules:
 - Node fields: `id`, `kind`, `label` (defaults to the id), `summary` (shown on the card when
   there is room), `doc` (longer text for the detail panel), `url`, `tags`, `weight` (relative
   size; 4 doubles the card's width), `layout`, `children`.
-- Link fields: `from`, `to`, `kind`, `label`, `description`, `weight`.
+- Link fields: `from`, `to`, `kind`, `label`, `description`, `weight`, `meta` (free data).
 - Built-in kinds: `group`, `area`, `service`, `database`, `table`, `queue`, `topic`,
   `module`, `class`, `function`, `external`, `note`, `folder`, `file`, `network`, `host`,
   `port`. A custom kind sets `extends`, `mark` (`square`, `circle`, `diamond`, `triangle`,
   `bar`), `tone` (`teal`, `amber`, `purple`, `blue`, `coral`, `gray`) and `surface`
   (`card`, `tint`).
 - There are no coordinates. A container whose children are linked is laid out in layers
-  along the links; otherwise in a grid. Hints, per container:
+  along the links; otherwise in a grid. The flow direction and the length of the layers are
+  chosen so that the picture fits the container. Hints, per container:
   `layout: { direction: right | down }`, `layout: { strategy: grid, columns: 3 }`. The order
   in which you write the children is the order used for ties.
 - A container keeps a normal size among its neighbours. Its content is drawn smaller inside
@@ -162,9 +165,14 @@ nodes: [...], links: [...] }`. In that form every node carries its full `id` and
 | `no-animation`                           | Attribute. Camera moves are instant.                            |
 | `controls="none"`, `panel="none"`        | Attributes. Hide the buttons or the detail panel.               |
 
-Events (all bubble and cross shadow boundaries): `node-select`, `node-hover`, `view-change`,
-`data-error`. They report what the reader did. Calling a method or setting a property does
+Events (all bubble and cross shadow boundaries): `node-select`, `link-select`, `node-hover`,
+`view-change`, `data-error`. They report what the reader did. Calling a method or setting a property does
 not fire `node-select` or `view-change`, so a page that reacts to events cannot loop.
+
+`link-select` fires when the reader clicks an arrow. `event.detail` has `from` and `to` (the
+two nodes the arrow joins on screen; for a merged arrow these are containers) and `links`
+(every link behind the arrow, as written in the map, including `meta`). Put any extra data
+for a link in its `meta`; the detail panel shows it as plain text.
 
 The element never changes the page URL. `demo/index.html` shows how a page keeps the view
 in the URL with `view-change`, `getViewState` and `setViewState`.
