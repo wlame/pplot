@@ -34,6 +34,10 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
 
 - Scroll to zoom, drag to move, double-click to fly into an item.
 - Click an item to highlight its links and open the detail panel.
+- Point at a card or an arrow for a tooltip: kind, name, and its links by direction and kind.
+- Each arrow carries a pill with the kind and number of its links, for example "calls 3".
+  On a large map only the 40 strongest arrows are drawn until you point at or select an
+  item; a note at the bottom says so.
 - Hover an arrow to see its label. Click an arrow to see every link behind it, with its
   protocol, comments and example payload (try the arrows of the online shop map).
 - An arrow that would cross a card bends around it. An arrow to something off screen ends in
@@ -131,6 +135,12 @@ Rules:
 
 - A node's `id` is local: unique among its siblings, using letters, digits, `_`, `.`, `-`.
   Its full id is the path from the top, joined by `/`.
+- Card data, all optional. A card shows more of it as it gets larger:
+  `subtitle` (a second line, for example a technology), `badge` (a short value at the right
+  of the title, with `badgeTone` for its colour), `bar` (coloured parts for proportions:
+  `bar: [{ value: 14, tone: teal }, { value: 3, tone: amber }]`), `stats` (footer counters:
+  `stats: { endpoints: 12, team: orders }`). A container also shows how many items it holds
+  and a preview list of the first ones.
 - Node fields: `id`, `kind`, `label` (defaults to the id), `summary` (shown on the card when
   there is room), `doc` (longer text for the detail panel), `url`, `tags`, `weight` (relative
   size; 4 doubles the card's width), `layout`, `children`.
@@ -171,20 +181,20 @@ The compiled map is plain JSON and can also be assigned directly: `map.data = { 
 nodes: [...], links: [...] }`. In that form every node carries its full `id` and its
 `parentId`. A map without a stored layout is laid out when it loads.
 
-| Member                                   | Description                                                     |
-| ---------------------------------------- | --------------------------------------------------------------- |
-| `data`                                   | Property. The map to show, or `null`.                           |
-| `src`                                    | Attribute and property. URL of a compiled map.                  |
-| `status`                                 | Read-only: `empty`, `loading`, `ready` or `error`.              |
-| `selected`                               | Read-only. Id of the selected node, or `null`.                  |
-| `fit()`                                  | Shows the whole map.                                            |
-| `zoomBy(factor)`                         | Zooms about the centre of the view.                             |
-| `flyTo(id)`                              | Flies to a node. Resolves when the move ends or is interrupted. |
-| `up()`                                   | Flies one level up.                                             |
-| `select(id)`                             | Selects a node, or nothing with `null`.                         |
-| `getViewState()` / `setViewState(state)` | Saves and restores the view as small plain data.                |
-| `no-animation`                           | Attribute. Camera moves are instant.                            |
-| `controls="none"`, `panel="none"`        | Attributes. Hide the buttons or the detail panel.               |
+| Member                                              | Description                                                     |
+| --------------------------------------------------- | --------------------------------------------------------------- |
+| `data`                                              | Property. The map to show, or `null`.                           |
+| `src`                                               | Attribute and property. URL of a compiled map.                  |
+| `status`                                            | Read-only: `empty`, `loading`, `ready` or `error`.              |
+| `selected`                                          | Read-only. Id of the selected node, or `null`.                  |
+| `fit()`                                             | Shows the whole map.                                            |
+| `zoomBy(factor)`                                    | Zooms about the centre of the view.                             |
+| `flyTo(id)`                                         | Flies to a node. Resolves when the move ends or is interrupted. |
+| `up()`                                              | Flies one level up.                                             |
+| `select(id)`                                        | Selects a node, or nothing with `null`.                         |
+| `getViewState()` / `setViewState(state)`            | Saves and restores the view as small plain data.                |
+| `no-animation`                                      | Attribute. Camera moves are instant.                            |
+| `controls="none"`, `panel="none"`, `tooltip="none"` | Attributes. Hide the buttons, the detail panel or the tooltip.  |
 
 Events (all bubble and cross shadow boundaries): `node-select`, `link-select`, `node-hover`,
 `view-change`, `data-error`. They report what the reader did. Calling a method or setting a property does
