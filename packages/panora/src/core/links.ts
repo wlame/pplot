@@ -26,6 +26,9 @@ export interface LinkTable {
   weight: Float64Array;
   /** Position of each link in the map's `links` list, to get back to its label and kind. */
   original: Int32Array;
+  /** The kind of each link as a position in `kindNames`, or -1 for a link without a kind. */
+  kind: Int32Array;
+  kindNames: string[];
 }
 
 /** True when `ancestor` is `node` or contains it. */
@@ -46,6 +49,9 @@ export function buildLinks(index: MapIndex, map: CompiledMap): LinkTable {
   const to: number[] = [];
   const weight: number[] = [];
   const original: number[] = [];
+  const kind: number[] = [];
+  const kindNames: string[] = [];
+  const kindIndex = new Map<string, number>();
   links.forEach((link, i) => {
     const a = index.ixById.get(link.from);
     const b = index.ixById.get(link.to);
@@ -55,6 +61,17 @@ export function buildLinks(index: MapIndex, map: CompiledMap): LinkTable {
     to.push(b);
     weight.push(typeof link.weight === "number" && link.weight > 0 ? link.weight : 1);
     original.push(i);
+    if (typeof link.kind === "string" && link.kind !== "") {
+      let position = kindIndex.get(link.kind);
+      if (position === undefined) {
+        position = kindNames.length;
+        kindNames.push(link.kind);
+        kindIndex.set(link.kind, position);
+      }
+      kind.push(position);
+    } else {
+      kind.push(-1);
+    }
   });
   return {
     count: from.length,
@@ -62,6 +79,8 @@ export function buildLinks(index: MapIndex, map: CompiledMap): LinkTable {
     to: Int32Array.from(to),
     weight: Float64Array.from(weight),
     original: Int32Array.from(original),
+    kind: Int32Array.from(kind),
+    kindNames,
   };
 }
 
@@ -206,7 +225,12 @@ export interface LinkGroup {
   count: number;
   /** One member (an index into the link table), for the caption of a group of one. */
   firstLink: number;
+  /** The kind shared by all members (a position in `kindNames`), -1 for none, -2 when they differ. */
+  kind: number;
 }
+
+/** Value of `LinkGroup.kind` for an arrow whose links have different kinds. */
+export const MIXED_KINDS = -2;
 
 /** A stand-in narrower than this cannot carry an arrow end. */
 const MIN_END_PX = 6;
@@ -255,6 +279,7 @@ export function groupLinks(
         if (group) {
           group.weight += links.weight[i]!;
           group.count++;
+          if (group.kind !== links.kind[i]!) group.kind = MIXED_KINDS;
         } else {
           into.set(key, {
             from: a,
@@ -263,6 +288,7 @@ export function groupLinks(
             weight: links.weight[i]!,
             count: 1,
             firstLink: i,
+            kind: links.kind[i]!,
           });
         }
       }

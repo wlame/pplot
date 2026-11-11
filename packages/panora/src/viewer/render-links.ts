@@ -115,6 +115,11 @@ export function arrowAt(shapes: readonly ArrowShape[], px: number, py: number): 
 
 /** At most this many arrows are drawn in one frame; the rest is counted and reported. */
 export const MAX_ARROWS = 600;
+/**
+ * Without a focus, only this many of the strongest arrows are drawn, so that the overview
+ * stays readable. Pointing at an item shows all of its arrows.
+ */
+export const MAX_QUIET_ARROWS = 40;
 /** Strength of an ordinary arrow, and of an arrow that is not related to the focus. */
 const QUIET_ALPHA = 0.45;
 const DIMMED_ALPHA = 0.12;
@@ -198,6 +203,15 @@ export function drawLinks(
     omitted = entries.length - MAX_ARROWS;
     entries = entries.slice(0, MAX_ARROWS);
   }
+  // Without a focus only the strongest arrows are drawn. `hidden` counts the rest.
+  let hidden = 0;
+  const focused = emphasis !== null || frame.hoveredGroup != null;
+  if (!focused && entries.length > MAX_QUIET_ARROWS) {
+    entries.sort((a, b) => b[1].weight - a[1].weight || a[0] - b[0]);
+    hidden = entries.length - MAX_QUIET_ARROWS;
+    entries = entries.slice(0, MAX_QUIET_ARROWS);
+  }
+  const total = groups.size;
   if (emphasis)
     entries.sort((a, b) => Number(emphasis.groups.has(a[0])) - Number(emphasis.groups.has(b[0])));
 
@@ -322,8 +336,17 @@ export function drawLinks(
     if (length < MIN_CAPTION_LENGTH_PX || startCut || endCut) continue;
     if (emphasis && !related) continue;
     const single = frame.source[frame.links.original[group.firstLink]!];
-    const text = single?.label ?? single?.protocol ?? "";
-    const caption = group.count > 1 ? `${group.count}` : related ? text : "";
+    // A single link in focus shows its own label. Otherwise the pill says what kind of
+    // links the arrow stands for and how many: "calls 3", or "5 links" for mixed kinds.
+    const own = single?.label ?? single?.protocol ?? "";
+    const kindName = group.kind >= 0 ? frame.links.kindNames[group.kind]! : "";
+    const summary =
+      group.count > 1
+        ? kindName !== ""
+          ? `${kindName} ${group.count}`
+          : `${group.count} links`
+        : kindName;
+    const caption = group.count === 1 && related && own !== "" ? own : summary;
     if (caption === "") continue;
     const textWidth = Math.min(measure(caption), length * 0.6);
     captions.push([
@@ -399,6 +422,17 @@ export function drawLinks(
     }
   }
 
+  if (hidden > 0 && omitted === 0) {
+    // Never drop links silently: say that only the strongest are shown, and how to see the rest.
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "left";
+    ctx.fillStyle = theme.textMuted;
+    ctx.fillText(
+      `Showing the strongest ${MAX_QUIET_ARROWS} of ${total} links. Point at an item to see all of its links.`,
+      12,
+      viewport.height - 14,
+    );
+  }
   if (omitted > 0) {
     // Never drop links silently: say how many arrows are not shown.
     ctx.globalAlpha = 1;

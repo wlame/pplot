@@ -8,21 +8,36 @@
       "parentId": "shop",
       "kind": "service",
       "label": "Web app",
-      "summary": "The storefront that customers use in a browser."
+      "summary": "The storefront that customers use in a browser.",
+      "subtitle": "TypeScript · React",
+      "badge": "v4.2",
+      "stats": [{ "label": "pages", "value": 18 }]
     },
     {
       "id": "shop/api-gateway",
       "parentId": "shop",
       "kind": "service",
       "label": "API gateway",
-      "summary": "Single entry point that routes requests to the services."
+      "summary": "Single entry point that routes requests to the services.",
+      "subtitle": "Go",
+      "badge": "v1.9",
+      "stats": [{ "label": "routes", "value": 42 }]
     },
     {
       "id": "shop/order-service",
       "parentId": "shop",
       "kind": "service",
       "label": "Order service",
-      "summary": "Creates and tracks orders and coordinates payment."
+      "summary": "Creates and tracks orders and coordinates payment.",
+      "subtitle": "Java · Spring Boot",
+      "badge": "v3.1",
+      "badgeTone": "teal",
+      "bar": [
+        { "value": 14, "tone": "teal" },
+        { "value": 3, "tone": "amber" },
+        { "value": 1, "tone": "coral" }
+      ],
+      "stats": [{ "label": "endpoints", "value": 12 }, { "label": "team", "value": "orders" }]
     },
     {
       "id": "shop/order-service/web",
@@ -72,7 +87,12 @@
       "parentId": "shop",
       "kind": "service",
       "label": "Payment service",
-      "summary": "Charges customers and reports the result."
+      "summary": "Charges customers and reports the result.",
+      "subtitle": "Kotlin",
+      "badge": "v2.0",
+      "badgeTone": "amber",
+      "bar": [{ "value": 6, "tone": "teal" }, { "value": 2, "tone": "amber" }],
+      "stats": [{ "label": "endpoints", "value": 5 }, { "label": "team", "value": "payments" }]
     },
     {
       "id": "shop/payment-service/domain",
@@ -95,7 +115,9 @@
       "parentId": "shop",
       "kind": "queue",
       "label": "Kafka",
-      "summary": "Message broker between the services."
+      "summary": "Message broker between the services.",
+      "subtitle": "3 brokers",
+      "stats": [{ "label": "topics", "value": 2 }]
     },
     { "id": "shop/kafka/order-events", "parentId": "shop/kafka", "kind": "topic" },
     { "id": "shop/kafka/payment-events", "parentId": "shop/kafka", "kind": "topic" },
@@ -104,7 +126,9 @@
       "parentId": "shop",
       "kind": "database",
       "label": "Orders DB",
-      "summary": "Relational database owned by the order service."
+      "summary": "Relational database owned by the order service.",
+      "subtitle": "PostgreSQL 16",
+      "stats": [{ "label": "size", "value": "48 GB" }]
     },
     { "id": "shop/orders-db/orders", "parentId": "shop/orders-db", "kind": "table" },
     { "id": "shop/orders-db/order_items", "parentId": "shop/orders-db", "kind": "table" },
@@ -113,10 +137,12 @@
       "parentId": "shop",
       "kind": "database",
       "label": "Payments DB",
-      "summary": "Relational database owned by the payment service."
+      "summary": "Relational database owned by the payment service.",
+      "subtitle": "PostgreSQL 16",
+      "stats": [{ "label": "size", "value": "6 GB" }]
     },
     { "id": "shop/payments-db/payments", "parentId": "shop/payments-db", "kind": "table" },
-    { "id": "customer", "kind": "external", "label": "Customer" }
+    { "id": "customer", "kind": "external", "label": "Customer", "subtitle": "Web and mobile" }
   ],
   "links": [
     { "from": "customer", "to": "shop/web-app", "kind": "uses" },

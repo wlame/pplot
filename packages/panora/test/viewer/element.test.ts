@@ -1075,3 +1075,92 @@ test("the keyboard keeps working when the browser reports a lost focus during a 
   press(el, "Enter");
   expect(el.selected).toBe("a/c");
 });
+
+// ---- Tooltip and arrow captions -----------------------------------------------------
+
+const tooltipOf = (el: PanoraMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=tooltip]")!;
+
+test("pointing at a card shows a tooltip with its kind, name and relations, and leaving hides it", async () => {
+  const map = shopMap();
+  map.nodes[4] = n("e", {
+    label: "<b>E</b>",
+    kind: "service",
+    subtitle: "Go",
+    tags: ["core", "public"],
+  });
+  map.links = [
+    { from: "a/c", to: "e", kind: "calls" },
+    { from: "a/b/d", to: "e", kind: "calls" },
+    { from: "e", to: "a/c", kind: "reads" },
+  ];
+  const el = await ready(map);
+  const tip = tooltipOf(el);
+  expect(tip.hidden).toBe(true);
+  const [x, y] = centreOf("e");
+  canvasOf(el).dispatchEvent(
+    new PointerEvent("pointermove", { pointerId: 1, clientX: x, clientY: y }),
+  );
+  expect(tip.hidden).toBe(false);
+  expect([...tip.children].map((c) => c.textContent)).toEqual([
+    "service",
+    "<b>E</b>",
+    "Go",
+    "core · public",
+    "→ reads 1",
+    "← calls 2",
+  ]);
+  expect(tip.querySelector("b")).toBeNull();
+  expect(tip.getAttribute("aria-hidden")).toBe("true");
+  canvasOf(el).dispatchEvent(new PointerEvent("pointerleave", { pointerId: 1 }));
+  expect(tip.hidden).toBe(true);
+});
+
+test("pointing at an arrow shows what it stands for", async () => {
+  const el = await ready(linkedMap());
+  const [x, y] = await arrowPoint(el);
+  canvasOf(el).dispatchEvent(
+    new PointerEvent("pointermove", { pointerId: 1, clientX: x, clientY: y }),
+  );
+  const lines = [...tooltipOf(el).children].map((c) => c.textContent);
+  expect(lines[0]).toBe("link");
+  expect(lines[1]).toContain("→ e");
+  expect(lines[2]).toBe("calls 1");
+});
+
+test("an arrow's pill names the kind and the number of links", async () => {
+  const map = shopMap();
+  map.links = [
+    { from: "a/b", to: "e", kind: "calls" },
+    { from: "a/c", to: "e", kind: "calls" },
+  ];
+  const el = await ready(map);
+  await el.zoomBy(0.5); // "a" closes, so both links merge into one arrow from "a" to "e"
+  await nextFrame();
+  const drawn = contextOf(el)
+    .calls.filter((c) => c.op === "fillText")
+    .map((c) => String(c.args[0]));
+  expect(drawn).toContain("calls 2");
+});
+
+test("only the strongest arrows are drawn until an item is in focus, and the map says so", async () => {
+  // One hub linked to sixty leaves: sixty arrows at the overview.
+  const nodes = [n("hub"), ...Array.from({ length: 60 }, (_, i) => n(`leaf${i}`))];
+  const links = Array.from({ length: 60 }, (_, i) => ({
+    from: "hub",
+    to: `leaf${i}`,
+    weight: i + 1,
+  }));
+  const el = await ready({ version: 1, nodes, links });
+  await nextFrame();
+  const curves = () => contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length;
+  const notes = () =>
+    contextOf(el)
+      .calls.filter((c) => c.op === "fillText")
+      .map((c) => String(c.args[0]));
+  const before = curves();
+  expect(notes().some((t) => t.startsWith("Showing the strongest 40 of 60 links."))).toBe(true);
+  el.select("hub");
+  await nextFrame();
+  expect(curves() - before).toBe(60); // with the hub in focus, all of its arrows are drawn
+});

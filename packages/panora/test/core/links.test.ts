@@ -9,6 +9,7 @@ import {
   FramePlacements,
   groupLinks,
   isAncestorOrSelf,
+  MIXED_KINDS,
   siblingLinks,
 } from "../../src/core/links";
 import { buildIndex, ROOT } from "../../src/core/tree";
@@ -261,4 +262,36 @@ test("emphasis lights the focus, its arrows and the nodes at their other ends", 
   const hidden = emphasisFor(index, groups, index.ixById.get("s2/z")!);
   expect(hidden.groups.size).toBe(2);
   expect(hidden.path.has(s2)).toBe(true);
+});
+
+test("an arrow knows the kind its links share, or that they differ", () => {
+  const map = twoServices();
+  map.links = [
+    { from: "s1/a", to: "s2/x", kind: "calls" },
+    { from: "s1/b", to: "s2/x", kind: "calls" },
+    { from: "s2/z", to: "s1/a", kind: "calls" },
+    { from: "s2/y", to: "s1/a", kind: "reads" },
+    { from: "s1/c", to: "s2/y" },
+  ];
+  const index = buildIndex(map);
+  const table = buildLinks(index, map);
+  expect(table.kindNames).toEqual(["calls", "reads"]);
+  expect(Array.from(table.kind)).toEqual([0, 0, 0, 1, -1]);
+  const { groups } = setup(map, "s1", 0.55);
+  const byPair = new Map(
+    [...groups.values()].map((g) => [
+      `${index.nodes[g.from]!.id}>${index.nodes[g.to]!.id}`,
+      g.kind,
+    ]),
+  );
+  expect(byPair.get("s2>s1")).toBe(MIXED_KINDS); // calls and reads
+  expect(byPair.get("s1>s2")).toBe(MIXED_KINDS); // calls, calls and a link without a kind
+  const same = twoServices();
+  same.links = [
+    { from: "s1/a", to: "s2/x", kind: "calls" },
+    { from: "s1/b", to: "s2/y", kind: "calls" },
+  ];
+  const only = [...setup(same, "s1", 0.55).groups.values()];
+  expect(only).toHaveLength(1);
+  expect(only[0]!.kind).toBe(0);
 });

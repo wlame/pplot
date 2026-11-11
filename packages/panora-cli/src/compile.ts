@@ -5,6 +5,7 @@
  * YAML. It touches no disk and no network itself, so tests can feed it files from memory.
  */
 import {
+  type BarPart,
   buildIndex,
   buildLinks,
   type CompiledMap,
@@ -16,6 +17,8 @@ import {
   type MapNode,
   type Problem,
   siblingLinks,
+  type Stat,
+  type Tone,
   validateMap,
 } from "../../panora/src/core/index";
 
@@ -51,7 +54,8 @@ export interface CompileResult {
 const SUPPORTED_FORMAT = 1;
 const ID_SEGMENT = /^[A-Za-z0-9_.-]+$/;
 /** Node fields that are copied from the source as they are, after a type check. */
-const TEXT_FIELDS = ["label", "kind", "summary", "doc", "url"] as const;
+const TEXT_FIELDS = ["label", "kind", "subtitle", "badge", "summary", "doc", "url"] as const;
+const TONES: ReadonlySet<string> = new Set(["teal", "amber", "purple", "blue", "coral", "gray"]);
 /** A guard against include chains that never end. */
 const MAX_FILES = 2000;
 
@@ -170,6 +174,35 @@ export function compileMap(
     }
     if (Array.isArray(source.tags))
       node.tags = source.tags.filter((tag) => typeof tag === "string");
+    if (typeof source.badgeTone === "string" && TONES.has(source.badgeTone)) {
+      node.badgeTone = source.badgeTone as Tone;
+    }
+    if (Array.isArray(source.bar)) {
+      // A part may be written as a number, or as { value, tone }.
+      const parts: BarPart[] = [];
+      for (const part of source.bar) {
+        const value = typeof part === "number" ? part : isObject(part) ? part.value : undefined;
+        if (typeof value !== "number" || !(value > 0) || !Number.isFinite(value)) continue;
+        const tone =
+          isObject(part) && typeof part.tone === "string" && TONES.has(part.tone)
+            ? (part.tone as Tone)
+            : undefined;
+        parts.push(tone ? { value, tone } : { value });
+      }
+      if (parts.length > 0) node.bar = parts;
+    } else if (source.bar !== undefined && source.bar !== null) {
+      warning(file, "bad-field", `Field "bar" of node "${id}" must be a list. It is ignored.`);
+    }
+    if (isObject(source.stats)) {
+      // Written as a mapping: { endpoints: 12, owner: team-a }.
+      const stats: Stat[] = [];
+      for (const [label, value] of Object.entries(source.stats)) {
+        if (typeof value === "string" || typeof value === "number") stats.push({ label, value });
+      }
+      if (stats.length > 0) node.stats = stats;
+    } else if (source.stats !== undefined && source.stats !== null) {
+      warning(file, "bad-field", `Field "stats" of node "${id}" must be a mapping. It is ignored.`);
+    }
     if (isObject(source.meta)) node.meta = source.meta;
     if (isObject(source.layout)) {
       const hints: LayoutHints = {};

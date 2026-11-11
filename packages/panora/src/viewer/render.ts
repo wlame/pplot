@@ -99,18 +99,25 @@ const SELECTED_LINE_WIDTH = 2;
 /** Distance of the keyboard focus ring from the card. */
 const FOCUS_RING_GAP = 4;
 const CORNER_RADIUS_FRACTION = 0.06;
-/** A closed card's title: a share of the card width, within these pixel limits. */
-const CLOSED_FONT_FRACTION = 0.085;
-const CLOSED_FONT_RANGE = [10, 20] as const;
+/** Title size as a share of the card width: larger on a plain card, which shows little else. */
+const PLAIN_TITLE_FRACTION = 0.085;
+const RICH_TITLE_FRACTION = 0.07;
+/** Limits of the title size in pixels. Text grows with the card between them. */
+const TITLE_RANGE = [10, 24] as const;
 /** An open container's title: a share of the header band, within these pixel limits. */
 const HEADER_FONT_FRACTION = 0.55;
 const HEADER_FONT_RANGE = [10, 14] as const;
-/** A card narrower than this shows no summary. */
+/** Size of all secondary text (subtitle, summary, list, footer) relative to the title. */
+const SMALL_TEXT_FRACTION = 0.62;
+const SMALL_TEXT_RANGE = [9, 14] as const;
+const LINE_HEIGHT = 1.4;
+/** Card widths from which the subtitle and footer, the summary, and the preview list appear. */
+const MIN_SUBTITLE_PX = 110;
 const MIN_SUMMARY_PX = 170;
-const SUMMARY_FONT_FRACTION = 0.045;
-const SUMMARY_FONT_RANGE = [10, 13] as const;
+const MIN_PREVIEW_PX = 150;
+/** The footer appears when the card is at least this many title sizes high. */
+const MIN_FOOTER_HEIGHT_FACTOR = 4.2;
 const SUMMARY_MAX_LINES = 3;
-const SUMMARY_LINE_HEIGHT = 1.35;
 /** Wrap widths are rounded down to this step, so that zooming does not re-wrap every frame. */
 const WRAP_WIDTH_STEP = 8;
 /** The mark is this share of the font size, and this far from the text. */
@@ -218,6 +225,239 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
     return width;
   };
 
+  /** Wrapped lines of a text for a width, remembered between frames. */
+  const wrapped = (text: string, width: number, maxLines: number): string[] => {
+    const step = Math.floor(width / WRAP_WIDTH_STEP) * WRAP_WIDTH_STEP;
+    const key = `${currentFont}\n${step}\n${maxLines}\n${text}`;
+    let lines = caches.wrapped.get(key);
+    if (!lines) {
+      lines = wrapText(text, step, maxLines, measure);
+      caches.wrapped.set(key, lines);
+    }
+    return lines;
+  };
+
+  /**
+   * Draws what is written on a card. Text sizes follow the card's width between limits, so
+   * a larger card shows larger text and, as more room appears, more kinds of content:
+   *
+   *   title (always)  →  badge, subtitle  →  footer and bar  →  summary  →  list of inner items
+   *
+   * A plain card (only a title and maybe a summary) is centred. A card with more data, and
+   * every container, is laid out from the top like a small form. While a container opens,
+   * everything except the title fades out and the title moves into the header band.
+   */
+  function drawCardContent(
+    ix: number,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    shown: number,
+    open: number,
+    kind: ResolvedKind,
+  ): void {
+    const node = index.nodes[ix]!;
+    const children = index.children[ix]!;
+    const isContainer = children.length > 0;
+    const padding = Math.max(6, width * 0.05);
+    const inner = width - 2 * padding;
+    const headerHeight = height * HEADER_FRACTION;
+    const titleMove = stage(open, 0, TITLE_MOVE_END);
+    const bodyAlpha = shown * (1 - stage(open, 0, SUMMARY_FADE_END));
+    const showBody = bodyAlpha >= MIN_VISIBLE_ALPHA;
+    const isRich =
+      isContainer ||
+      node.subtitle !== undefined ||
+      node.badge !== undefined ||
+      node.bar !== undefined ||
+      node.stats !== undefined;
+
+    // ---- Title (with the kind mark, and the badge at the right) ----
+    const closedFont = clamp(
+      width * (isRich ? RICH_TITLE_FRACTION : PLAIN_TITLE_FRACTION),
+      ...TITLE_RANGE,
+    );
+    const headerFont = clamp(headerHeight * HEADER_FONT_FRACTION, ...HEADER_FONT_RANGE);
+    const titleFont = roundToStep(lerp(closedFont, headerFont, titleMove));
+    const small = roundToStep(clamp(closedFont * SMALL_TEXT_FRACTION, ...SMALL_TEXT_RANGE));
+
+    let badgeWidth = 0;
+    if (isRich && node.badge && showBody) {
+      setFont(roundToStep(closedFont * 0.85), 600);
+      badgeWidth = Math.min(measure(node.badge), inner * 0.4);
+    }
+    setFont(titleFont, 500);
+    const markSize = titleFont * MARK_SIZE_FRACTION;
+    const markGap = titleFont * MARK_GAP_FRACTION;
+    const titleRoom = inner - markSize - markGap - (badgeWidth > 0 ? badgeWidth + markGap : 0);
+    const label = truncateToWidth(labelOf(node), titleRoom, measure);
+    if (label === "") return;
+    const groupWidth = markSize + markGap + measure(label);
+
+    // Summary lines are needed before the title is placed, because a plain card centres both.
+    const summaryFont = small;
+    let summaryLines: string[] = [];
+    if (node.summary && showBody && width >= MIN_SUMMARY_PX) {
+      setFont(summaryFont, 400);
+      summaryLines = wrapped(node.summary, inner, isRich ? 2 : SUMMARY_MAX_LINES);
+      setFont(titleFont, 500);
+    }
+    const summaryHeight = summaryLines.length * summaryFont * LINE_HEIGHT;
+
+    const headerX = left + Math.max(6, width * 0.04);
+    const headerY = top + headerHeight / 2 + padding * 0.2;
+    const closedX = isRich ? left + padding : left + (width - groupWidth) / 2;
+    const closedY = isRich
+      ? top + padding + closedFont / 2
+      : top + height / 2 - (summaryHeight > 0 ? (summaryHeight + closedFont * 0.4) / 2 : 0);
+    const titleX = lerp(closedX, headerX, titleMove);
+    const titleY = lerp(closedY, headerY, titleMove);
+
+    ctx.globalAlpha = shown;
+    ctx.textAlign = "left";
+    ctx.fillStyle = theme.tones[kind.tone];
+    drawMark(ctx, kind.mark, titleX, titleY - markSize / 2, markSize);
+    ctx.fillStyle = theme.text;
+    ctx.fillText(label, titleX + markSize + markGap, titleY);
+
+    if (!showBody) return;
+    ctx.globalAlpha = bodyAlpha;
+
+    if (!isRich) {
+      // A plain card: the summary is centred under the title.
+      if (summaryLines.length === 0) return;
+      setFont(summaryFont, 400);
+      ctx.textAlign = "center";
+      ctx.fillStyle = theme.textMuted;
+      let y = closedY + closedFont * 0.7 + (summaryFont * LINE_HEIGHT) / 2;
+      for (const line of summaryLines) {
+        ctx.fillText(line, left + width / 2, y);
+        y += summaryFont * LINE_HEIGHT;
+      }
+      return;
+    }
+
+    // ---- Badge, at the right of the title ----
+    if (badgeWidth > 0 && node.badge) {
+      setFont(roundToStep(closedFont * 0.85), 600);
+      ctx.textAlign = "right";
+      ctx.fillStyle = node.badgeTone ? theme.tones[node.badgeTone] : theme.textMuted;
+      ctx.fillText(node.badge, left + width - padding, closedY, badgeWidth);
+    }
+
+    // `cursor` is the vertical position below which the next piece of content goes.
+    let cursor = closedY + closedFont * 0.75;
+    const lineHeight = small * LINE_HEIGHT;
+
+    // ---- Subtitle ----
+    if (node.subtitle && width >= MIN_SUBTITLE_PX) {
+      setFont(small, 400);
+      ctx.textAlign = "left";
+      ctx.fillStyle = theme.textMuted;
+      const subtitle = truncateToWidth(node.subtitle, inner, measure);
+      if (subtitle !== "") {
+        ctx.fillText(subtitle, left + padding, cursor + lineHeight / 2);
+        cursor += lineHeight;
+      }
+    }
+
+    // ---- Footer and bar, anchored to the bottom ----
+    let floor = top + height - padding; // the lowest position content above the footer may reach
+    const hasFooterRoom =
+      height >= closedFont * MIN_FOOTER_HEIGHT_FACTOR && width >= MIN_SUBTITLE_PX;
+    if (hasFooterRoom) {
+      setFont(small, 400);
+      const footerY = top + height - padding - small / 2;
+      const count = isContainer
+        ? children.length === 1
+          ? "1 item"
+          : `${children.length} items`
+        : "";
+      const countWidth = count === "" ? 0 : measure(count);
+      const stats = (node.stats ?? []).map((stat) => `${stat.label} ${stat.value}`).join("  ·  ");
+      const statsText = truncateToWidth(
+        stats,
+        inner - countWidth - (countWidth > 0 ? small : 0),
+        measure,
+      );
+      if (statsText !== "" || count !== "") {
+        ctx.fillStyle = theme.textMuted;
+        if (statsText !== "") {
+          ctx.textAlign = "left";
+          ctx.fillText(statsText, left + padding, footerY);
+        }
+        if (count !== "") {
+          ctx.textAlign = "right";
+          ctx.fillText(count, left + width - padding, footerY);
+        }
+        floor = footerY - small * 0.9;
+      }
+      const parts = node.bar ?? [];
+      let total = 0;
+      for (const part of parts) total += part.value;
+      if (total > 0) {
+        const barHeight = Math.max(3, small * 0.42);
+        const barTop = floor - barHeight;
+        let x = left + padding;
+        for (const part of parts) {
+          const partWidth = (part.value / total) * inner;
+          ctx.fillStyle = theme.tones[part.tone ?? "gray"];
+          ctx.fillRect(x, barTop, Math.max(0, partWidth - 1), barHeight);
+          x += partWidth;
+        }
+        floor = barTop - small * 0.5;
+      }
+    }
+
+    // ---- Summary ----
+    if (summaryLines.length > 0 && cursor + summaryHeight <= floor) {
+      setFont(summaryFont, 400);
+      ctx.textAlign = "left";
+      ctx.fillStyle = theme.textMuted;
+      for (const line of summaryLines) {
+        ctx.fillText(line, left + padding, cursor + lineHeight / 2);
+        cursor += lineHeight;
+      }
+    }
+
+    // ---- A preview of the inner items: the first few, then "+N more" ----
+    if (!isContainer || width < MIN_PREVIEW_PX) return;
+    cursor += small * 0.35;
+    const rows = Math.floor((floor - cursor) / lineHeight);
+    if (rows < 2) return;
+    const listed = children.length <= rows ? children.length : rows - 1;
+    setFont(small, 400);
+    const dot = small * 0.5;
+    for (let i = 0; i < listed; i++) {
+      const child = children[i]!;
+      const childNode = index.nodes[child]!;
+      const inside = index.children[child]!.length;
+      const y = cursor + lineHeight / 2;
+      const number = inside > 0 ? String(inside) : "";
+      const numberWidth = number === "" ? 0 : measure(number) + small * 0.6;
+      ctx.fillStyle = theme.tones[kindOf(kinds, childNode, inside > 0).tone];
+      ctx.beginPath();
+      ctx.arc(left + padding + dot / 2, y, dot / 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.textAlign = "left";
+      ctx.fillStyle = theme.text;
+      const name = truncateToWidth(labelOf(childNode), inner - dot * 2 - numberWidth, measure);
+      ctx.fillText(name, left + padding + dot * 2, y);
+      if (number !== "") {
+        ctx.textAlign = "right";
+        ctx.fillStyle = theme.textMuted;
+        ctx.fillText(number, left + width - padding, y);
+      }
+      cursor += lineHeight;
+    }
+    if (listed < children.length) {
+      ctx.textAlign = "left";
+      ctx.fillStyle = theme.textMuted;
+      ctx.fillText(`+${children.length - listed} more`, left + padding, cursor + lineHeight / 2);
+    }
+  }
+
   let drawn = 0;
   // Depth of the bright node whose whole content is bright too, while the walk is inside it.
   let brightBelowDepth = Number.POSITIVE_INFINITY;
@@ -281,73 +521,7 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       }
 
       if (width < MIN_LABEL_PX) return;
-      const padding = Math.max(6, width * 0.04);
-      const headerHeight = height * HEADER_FRACTION;
-
-      // The opening is staged so that texts never sit on top of each other: first the summary
-
-      // fades and the title moves to the header, then the children appear.
-
-      const titleMove = stage(open, 0, TITLE_MOVE_END);
-
-      const summaryAlpha = shown * (1 - stage(open, 0, SUMMARY_FADE_END));
-      let summaryLines: string[] = [];
-      let summaryFont = 0;
-      if (node.summary && width >= MIN_SUMMARY_PX && summaryAlpha >= MIN_VISIBLE_ALPHA) {
-        summaryFont = roundToStep(clamp(width * SUMMARY_FONT_FRACTION, ...SUMMARY_FONT_RANGE));
-        setFont(summaryFont, 400);
-        const wrapWidth = Math.floor((width - 3 * padding) / WRAP_WIDTH_STEP) * WRAP_WIDTH_STEP;
-        const key = `${currentFont}\n${wrapWidth}\n${node.summary}`;
-        let lines = caches.wrapped.get(key);
-        if (!lines) {
-          lines = wrapText(node.summary, wrapWidth, SUMMARY_MAX_LINES, measure);
-          caches.wrapped.set(key, lines);
-        }
-        summaryLines = lines;
-      }
-      const summaryHeight = summaryLines.length * summaryFont * SUMMARY_LINE_HEIGHT;
-
-      // The title: one piece of text that moves from the centre to the header as the card opens.
-      const closedFont = clamp(width * CLOSED_FONT_FRACTION, ...CLOSED_FONT_RANGE);
-      const headerFont = clamp(headerHeight * HEADER_FONT_FRACTION, ...HEADER_FONT_RANGE);
-      const fontSize = roundToStep(lerp(closedFont, headerFont, titleMove));
-      setFont(fontSize, 500);
-      const markSize = fontSize * MARK_SIZE_FRACTION;
-      const markGap = fontSize * MARK_GAP_FRACTION;
-      const label = truncateToWidth(
-        labelOf(node),
-        width - 2 * padding - markSize - markGap,
-        measure,
-      );
-      if (label === "") return;
-      const groupWidth = markSize + markGap + measure(label);
-      const closedX = left + (width - groupWidth) / 2;
-      const closedY =
-        top + height / 2 - (summaryHeight > 0 ? (summaryHeight + fontSize * 0.4) / 2 : 0);
-      const headerX = left + padding;
-      const headerY = top + headerHeight / 2 + padding * 0.25;
-      const titleX = lerp(closedX, headerX, titleMove);
-      const titleY = lerp(closedY, headerY, titleMove);
-
-      ctx.globalAlpha = shown;
-      ctx.textAlign = "left";
-      ctx.fillStyle = theme.tones[kind.tone];
-      drawMark(ctx, kind.mark, titleX, titleY - markSize / 2, markSize);
-      ctx.fillStyle = theme.text;
-      ctx.fillText(label, titleX + markSize + markGap, titleY);
-
-      if (summaryLines.length > 0) {
-        setFont(summaryFont, 400);
-        ctx.globalAlpha = summaryAlpha;
-        ctx.textAlign = "center";
-        ctx.fillStyle = theme.textMuted;
-        const lineHeight = summaryFont * SUMMARY_LINE_HEIGHT;
-        let y = closedY + fontSize * 0.7 + lineHeight / 2;
-        for (const line of summaryLines) {
-          ctx.fillText(line, left + width / 2, y);
-          y += lineHeight;
-        }
-      }
+      drawCardContent(ix, left, top, width, height, shown, open, kind);
     },
   );
   ctx.globalAlpha = 1;

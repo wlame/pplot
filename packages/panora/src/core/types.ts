@@ -30,6 +30,16 @@ export interface MapNode {
   label?: string;
   /** Name of a kind from the kind table. Drives the mark and the surface. */
   kind?: string;
+  /** A second line under the title, for example a technology or an owner. */
+  subtitle?: string;
+  /** A short value shown at the right of the title, for example a version or a score. */
+  badge?: string;
+  /** Colour of the badge. Defaults to a neutral colour. */
+  badgeTone?: Tone;
+  /** A bar of coloured parts, for proportions such as "healthy, at risk, broken". */
+  bar?: BarPart[];
+  /** Small counters in the card's footer, for example { label: "endpoints", value: 12 }. */
+  stats?: Stat[];
   /** Short text shown at medium detail. */
   summary?: string;
   /** Longer text shown in the detail panel. */
@@ -41,6 +51,18 @@ export interface MapNode {
   /** Free data, passed through to events untouched. */
   meta?: Record<string, unknown>;
   layout?: LayoutHints;
+}
+
+/** One part of a card's bar. Parts are drawn in order, each as wide as its share of the total. */
+export interface BarPart {
+  value: number;
+  tone?: Tone;
+}
+
+/** One footer counter of a card. */
+export interface Stat {
+  label: string;
+  value: string | number;
 }
 
 /** A directed relation between two nodes. */

@@ -360,3 +360,32 @@ links:
     { from: "b", to: "a", payload: '{"ok": true}' },
   ]);
 });
+
+test("card data is compiled: badge, subtitle, bar parts and stats", () => {
+  const source = `panora: 1
+nodes:
+  - id: orders
+    kind: service
+    subtitle: Go
+    badge: 7.5
+    badgeTone: teal
+    bar: [3, { value: 1, tone: coral }, { value: -2 }, nope]
+    stats: { endpoints: 12, owner: team-a, nested: { no: 1 } }
+  - { id: odd, bar: text, stats: [1], badgeTone: pink }
+`;
+  const result = compileMap("panora.yaml", memory({ "panora.yaml": source }));
+  expect(result.map!.nodes[0]).toEqual({
+    id: "orders",
+    kind: "service",
+    subtitle: "Go",
+    badge: "7.5",
+    badgeTone: "teal",
+    bar: [{ value: 3 }, { value: 1, tone: "coral" }],
+    stats: [
+      { label: "endpoints", value: 12 },
+      { label: "owner", value: "team-a" },
+    ],
+  });
+  expect(result.map!.nodes[1]).toEqual({ id: "odd" });
+  expect(result.problems.map((p) => p.code)).toEqual(["bad-field", "bad-field"]);
+});

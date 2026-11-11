@@ -53,10 +53,12 @@ test("every visible node is drawn once", () => {
 test("large cards show their labels and small cards show none", () => {
   const near = fakeContext();
   drawFrame(near, frameFor(shopMap()), createRenderCaches());
-  expect(texts(near)).toEqual(["a", "b", "c", "e"]);
+  // "b" is a closed container: besides its title it shows a count and a preview of its content.
+  expect(texts(near)).toEqual(["a", "b", "1 item", "d", "c", "e"]);
   const far = fakeContext();
   drawFrame(far, frameFor(shopMap(), 0.45), createRenderCaches());
-  expect(texts(far)).toEqual(["a", "e"]); // "a" is closed now, so its children are hidden
+  // Zoomed out, "a" is closed: it shows a count and a preview of its two inner items.
+  expect(texts(far)).toEqual(["a", "2 items", "b", "1", "c", "e"]);
 });
 
 test("a label from map data is drawn as text and long labels are truncated", () => {
@@ -122,4 +124,69 @@ test("an arrow is found near its curve and not far from it", () => {
   expect(arrowAt(shapes, 50, 98)).toBe(9);
   expect(arrowAt(shapes, -3, 0)).toBe(7); // just before the start
   expect(arrowAt([], 0, 0)).toBeNull();
+});
+
+test("a card with data shows badge, subtitle, footer counters, bar and summary", () => {
+  const map = shopMap();
+  map.nodes[4] = {
+    id: "e",
+    kind: "service",
+    subtitle: "Go · gRPC",
+    badge: "v2",
+    badgeTone: "teal",
+    summary: "Takes payments.",
+    bar: [
+      { value: 3, tone: "teal" },
+      { value: 1, tone: "coral" },
+    ],
+    stats: [
+      { label: "endpoints", value: 12 },
+      { label: "owner", value: "team-a" },
+    ],
+  };
+  const ctx = fakeContext();
+  drawFrame(ctx, frameFor(map), createRenderCaches());
+  const drawnTexts = texts(ctx);
+  expect(drawnTexts).toContain("e");
+  expect(drawnTexts).toContain("v2");
+  expect(drawnTexts).toContain("Go · gRPC");
+  expect(drawnTexts).toContain("Takes payments.");
+  expect(drawnTexts).toContain("endpoints 12  ·  owner team-a");
+  // The bar: one rectangle per part, three times as wide for the part with value 3.
+  const bars = ctx.calls.filter((c) => c.op === "fillRect").slice(1); // the first is the background
+  expect(bars).toHaveLength(2);
+  expect((bars[0]!.args[2] as number) / (bars[1]!.args[2] as number)).toBeGreaterThan(2.5);
+  expect(fills(ctx)).toContain(LIGHT_THEME.tones.coral);
+});
+
+test("text grows with the card", () => {
+  const sizeOf = (zoom: number) => {
+    const ctx = fakeContext();
+    // Two cards side by side: zooming out makes them narrower than the size where text stops growing.
+    drawFrame(
+      ctx,
+      frameFor({ version: 1, nodes: [{ id: "one" }, { id: "two" }] }, zoom),
+      createRenderCaches(),
+    );
+    const font = ctx.calls.filter((c) => c.op === "set font").map((c) => String(c.args[0]))[0]!;
+    return Number(/ ([\d.]+)px /.exec(font)![1]);
+  };
+  expect(sizeOf(1)).toBeGreaterThan(sizeOf(0.45));
+  expect(sizeOf(1)).toBeLessThanOrEqual(24);
+});
+
+test("a long preview list ends with a count of the rest", () => {
+  const nodes = [
+    { id: "p" },
+    ...Array.from({ length: 30 }, (_, i) => ({ id: `p/c${i}`, parentId: "p" })),
+    { id: "q" },
+  ];
+  const ctx = fakeContext();
+  drawFrame(ctx, frameFor({ version: 1, nodes }, 0.45), createRenderCaches());
+  const drawnTexts = texts(ctx).map(String);
+  expect(drawnTexts).toContain("30 items");
+  expect(drawnTexts).toContain("c0");
+  const more = drawnTexts.find((t) => t.startsWith("+"))!;
+  const listed = drawnTexts.filter((t) => /^c\d+$/.test(t)).length;
+  expect(more).toBe(`+${30 - listed} more`);
 });

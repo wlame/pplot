@@ -182,6 +182,16 @@ canvas.over-node { cursor: pointer; }
   position: absolute; inset-block-end: 12px; inset-inline-end: 12px; display: flex; flex-direction: column;
   border: 1px solid #D8D4CA; border-radius: 8px; overflow: hidden; background: #FFFFFF;
 }
+[part="tooltip"] {
+  position: absolute; z-index: 2; max-inline-size: 280px; box-sizing: border-box; padding: 8px 10px;
+  border: 1px solid #D8D4CA; border-radius: 8px; background: #FFFFFF; color: #2C2C2A;
+  font: 12px/1.4 system-ui, sans-serif; pointer-events: none; overflow-wrap: anywhere;
+}
+[part="tooltip"][hidden] { display: none; }
+:host([tooltip="none"]) [part="tooltip"] { display: none; }
+[part="tooltip"] .kind { color: #5F5E5A; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+[part="tooltip"] .name { font-weight: 600; font-size: 13px; }
+[part="tooltip"] .note { color: #5F5E5A; }
 [part="panel"] {
   position: absolute; inset-block-start: 12px; inset-inline-end: 12px; inline-size: min(320px, calc(100% - 24px));
   max-block-size: calc(100% - 180px); overflow: auto; box-sizing: border-box; padding: 12px 14px;
@@ -219,7 +229,8 @@ canvas.over-node { cursor: pointer; }
 @media (prefers-color-scheme: dark) {
   [part="status"] { color: #A8A69D; }
   [part="controls"] { background: #2B2A27; border-color: #45433E; }
-  [part="panel"] { background: #2B2A27; border-color: #45433E; color: #ECEAE3; }
+  [part="panel"], [part="tooltip"] { background: #2B2A27; border-color: #45433E; color: #ECEAE3; }
+  [part="tooltip"] .kind, [part="tooltip"] .note { color: #A8A69D; }
   [part="panel"] .kind, [part="panel"] pre, [part="panel"] h3, [part="panel"] .note { color: #A8A69D; }
   [part="panel"] pre.code { background: #1F1E1C; color: #ECEAE3; }
   [part="panel"] a { color: #6FA8F5; }
@@ -249,7 +260,8 @@ const BaseElement: typeof HTMLElement =
  *   map.addEventListener("node-select", (event) => console.log(event.detail.id));
  *
  * Attributes: `src` (URL of a map), `no-animation` (camera moves are instant),
- * `controls="none"` (hides the on-screen buttons), `panel="none"` (hides the detail panel).
+ * `controls="none"` (hides the on-screen buttons), `panel="none"` (hides the detail panel),
+ * `tooltip="none"` (hides the hover tooltip).
  *
  * Keyboard: Tab moves the focus onto the map. The arrow keys move a cursor through the
  * items (Down and Up along a level, Right into a container, Left out of it), Enter selects,
@@ -268,6 +280,7 @@ export class PanoraMapElement extends BaseElement {
   #statusElement: HTMLElement;
   #controls: HTMLElement;
   #panel: HTMLElement;
+  #tooltip: HTMLElement;
   #context: Ctx2D | null = null;
 
   #status: MapStatus = "empty";
@@ -330,6 +343,12 @@ export class PanoraMapElement extends BaseElement {
     this.#panel.setAttribute("part", "panel");
     this.#panel.setAttribute("aria-label", "Details of the selected item");
     this.#panel.hidden = true;
+    this.#tooltip = document.createElement("div");
+    this.#tooltip.setAttribute("part", "tooltip");
+    // The tooltip is for the pointer only. Keyboard and screen-reader users get the same
+    // facts from the tree and the detail panel, so it is hidden from assistive technology.
+    this.#tooltip.setAttribute("aria-hidden", "true");
+    this.#tooltip.hidden = true;
     // The tree comes first, so that the Tab key reaches the map before its buttons.
     root.append(
       style,
@@ -338,6 +357,7 @@ export class PanoraMapElement extends BaseElement {
       this.#statusElement,
       this.#controls,
       this.#panel,
+      this.#tooltip,
       this.#mirror.live,
     );
     this.#mirror.tree.addEventListener("keydown", (event) => this.#onKey(event));
@@ -454,7 +474,10 @@ export class PanoraMapElement extends BaseElement {
     this.#disposers.push(
       observeSurface(this.#canvas, (width, height, dpr) => this.#resize(width, height, dpr)),
       attachInput(this.#canvas, {
-        begin: () => this.#endFlight(true),
+        begin: () => {
+          this.#tooltip.hidden = true;
+          this.#endFlight(true);
+        },
         zoom: (px, py, factor) => this.#byReader(() => this.#zoom(px, py, factor)),
         pan: (dx, dy) => this.#byReader(() => this.#pan(dx, dy)),
         click: (px, py) => this.#clickAt(px, py),
@@ -1154,9 +1177,83 @@ export class PanoraMapElement extends BaseElement {
     void this.#flyToNode(ix ?? ROOT, true);
   }
 
+  /** Counts the links of a node (and of everything inside it) by direction and kind. */
+  #relationSummary(ix: number): { out: Map<string, number>; in: Map<string, number> } {
+    const scene = this.#scene;
+    const out = new Map<string, number>();
+    const into = new Map<string, number>();
+    if (!scene) return { out, in: into };
+    const { index, links } = scene;
+    for (let i = 0; i < links.count; i++) {
+      const fromInside = isAncestorOrSelf(index, ix, links.from[i]!);
+      const toInside = isAncestorOrSelf(index, ix, links.to[i]!);
+      if (fromInside === toInside) continue;
+      const kind = links.kind[i]! >= 0 ? links.kindNames[links.kind[i]!]! : "links";
+      const counts = fromInside ? out : into;
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+    return { out, in: into };
+  }
+
+  /** Shows the tooltip for the node or arrow under the pointer, or hides it. */
+  #showTooltip(
+    px: number | null,
+    py: number | null,
+    node: number | null,
+    arrow: number | null,
+  ): void {
+    const tip = this.#tooltip;
+    const scene = this.#scene;
+    const group = arrow === null ? undefined : scene?.groups.get(arrow);
+    if (!scene || px === null || py === null || (node === null && !group)) {
+      tip.hidden = true;
+      return;
+    }
+    tip.replaceChildren();
+    const { index } = scene;
+    const listKinds = (counts: Map<string, number>) =>
+      [...counts].map(([kind, count]) => `${kind} ${count}`).join(" · ");
+    if (node !== null) {
+      const data = index.nodes[node]!;
+      const inside = index.children[node]!.length;
+      const kind = kindOf(scene.kinds, data, inside > 0).name;
+      this.#add(tip, "div", inside > 0 ? `${kind} · ${inside} inside` : kind, "kind");
+      this.#add(tip, "div", labelOf(data), "name");
+      if (data.subtitle) this.#add(tip, "div", data.subtitle, "note");
+      if (data.tags && data.tags.length > 0) this.#add(tip, "div", data.tags.join(" · "), "note");
+      const relations = this.#relationSummary(node);
+      if (relations.out.size > 0) this.#add(tip, "div", `→ ${listKinds(relations.out)}`);
+      if (relations.in.size > 0) this.#add(tip, "div", `← ${listKinds(relations.in)}`);
+    } else if (group) {
+      const members = linksOfPair(index, scene.links, group.from, group.to);
+      const counts = new Map<string, number>();
+      for (const i of members) {
+        const kind =
+          scene.links.kind[i]! >= 0 ? scene.links.kindNames[scene.links.kind[i]!]! : "links";
+        counts.set(kind, (counts.get(kind) ?? 0) + 1);
+      }
+      this.#add(tip, "div", members.length === 1 ? "link" : `${members.length} links`, "kind");
+      const from = labelOf(index.nodes[group.from]!);
+      const to = labelOf(index.nodes[group.to]!);
+      this.#add(tip, "div", `${from} → ${to}`, "name");
+      this.#add(tip, "div", listKinds(counts));
+      this.#add(tip, "div", "Click for details", "note");
+    }
+    tip.hidden = false;
+    // Beside the pointer, moved back inside when it would leave the map.
+    const offset = 14;
+    const width = tip.offsetWidth || 220;
+    const height = tip.offsetHeight || 80;
+    const left = px + offset + width > this.#viewport.width ? px - offset - width : px + offset;
+    const top = py + offset + height > this.#viewport.height ? py - offset - height : py + offset;
+    tip.style.left = `${Math.max(4, left)}px`;
+    tip.style.top = `${Math.max(4, top)}px`;
+  }
+
   /** Forgets the hovered node without an event, for when the map itself goes away. */
   #clearHover(): void {
     this.#hovered = null;
+    this.#tooltip.hidden = true;
     this.#hoveredArrow = null;
     this.#arrowShapes.length = 0;
     this.#edgeLabels.length = 0;
@@ -1175,6 +1272,7 @@ export class PanoraMapElement extends BaseElement {
       this.#schedule();
     }
     this.#canvas.classList.toggle("over-node", ix !== null || thing.arrow !== null || onLabel);
+    this.#showTooltip(px, py, ix, thing.arrow);
     if (ix === this.#hovered) return;
     this.#hovered = ix;
     this.#schedule();
