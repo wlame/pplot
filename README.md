@@ -1,88 +1,188 @@
 # Panora
 
-Panora is a zoomable map for understanding systems. It shows nested items as cards on a
-canvas: far away you see a few large items, and zooming into one reveals what is inside it.
+Panora is a zoomable map for understanding systems. You describe a system in YAML files:
+its parts, what is inside them, and how they are linked. Panora shows it as one continuous
+map. Far away you see a few large items. Zooming into an item opens it and shows what is
+inside, with smooth fades. Links between detailed items stay readable at every level,
+because they are merged into one arrow while their ends are closed.
 
-It is a standard web component, `<panora-map>`, with no runtime dependencies. It works in
-plain HTML and inside any framework.
+The viewer is a standard web component, `<panora-map>`, with no runtime dependencies. It
+works in plain HTML and inside any framework.
 
-**Status: early.** The viewer loads a map, lays it out, draws it, and supports pan and zoom.
-Links between items, level-of-detail fading and the text source format are not built yet.
+**Status: early, usable.** Not published to a package registry yet.
 
 ## Requirements
 
 - [Docker](https://www.docker.com/)
 - [just](https://github.com/casey/just)
 
-No JavaScript runtime is needed on your machine. Every command runs inside a Docker container.
+No JavaScript runtime is needed on your machine. Every command runs inside a Docker
+container (the `oven/bun` image).
+
+## Try it
+
+```bash
+just deps
+```
+
+```bash
+just dev
+```
+
+Then open <http://localhost:5173>. The demo shows two maps: a small online shop, and the
+FTGO example application (294 items, 189 links) in `samples/ftgo/`.
+
+- Scroll to zoom, drag to move, double-click to fly into an item.
+- Click an item to highlight its links and open the detail panel.
+- The buttons at the bottom right zoom, go up one level, and show the whole map.
+- The page keeps the map, the view and the selection in the URL.
 
 ## Commands
 
 ```bash
-just deps     # install the development dependencies
-just dev      # serve the demo at http://localhost:5173
-just ci       # format check, lint, type-check, tests, build
-just check    # ci plus the coverage gate
-just build    # bundle into packages/panora/dist with type declarations
+just            # list every recipe
+just dev        # serve the demo at http://localhost:5173
+just ci         # format check, lint, type-check, tests, build
+just check      # ci plus the coverage gate
+just build      # bundle the viewer into packages/panora/dist with type declarations
+just samples    # compile every map in samples/ into out/ (JSON and one HTML page each)
 ```
 
-Run `just` without arguments to list every recipe.
+Compile your own map:
 
-## Usage
+```bash
+just panora compile path/to/panora.yaml --out=out/map.json --html=out/map.html
+```
+
+`--html` writes one self-contained page with the viewer and the map inside. It can be
+opened from disk or sent to someone, with no server.
+
+## Writing a map
+
+A map is one or more YAML files. The root file may include others, so that each team can
+own the file of its part.
+
+```yaml
+# panora.yaml
+panora: 1
+title: Online shop
+include:
+  - file: services/orders.yaml # relative to this file
+    under: shop # the included nodes become children of this node
+kinds:
+  saga: { extends: class, mark: triangle }
+nodes:
+  - id: shop
+    kind: area
+    label: Online shop
+    children:
+      - { id: gateway, kind: service, label: API gateway }
+      - id: kafka
+        kind: queue
+        children:
+          - { id: order-events, kind: topic }
+links:
+  - from: shop/gateway
+    to: shop/orders/web/OrderController
+    kind: calls
+    label: POST /orders
+```
+
+```yaml
+# services/orders.yaml
+panora: 1
+nodes:
+  - id: orders
+    kind: service
+    summary: Creates and tracks orders.
+    children:
+      - id: web
+        kind: module
+        children:
+          - { id: OrderController, kind: class }
+links:
+  - from: orders/web/OrderController # relative to the node this file is included under
+    to: /shop/kafka/order-events # a leading slash counts from the top
+    kind: publishes
+```
+
+Rules:
+
+- A node's `id` is local: unique among its siblings, using letters, digits, `_`, `.`, `-`.
+  Its full id is the path from the top, joined by `/`.
+- Node fields: `id`, `kind`, `label` (defaults to the id), `summary` (shown on the card when
+  there is room), `doc` (longer text for the detail panel), `url`, `tags`, `weight` (relative
+  size; 4 doubles the card's width), `layout`, `children`.
+- Link fields: `from`, `to`, `kind`, `label`, `description`, `weight`.
+- Built-in kinds: `group`, `area`, `service`, `database`, `table`, `queue`, `topic`,
+  `module`, `class`, `function`, `external`, `note`, `folder`, `file`, `network`, `host`,
+  `port`. A custom kind sets `extends`, `mark` (`square`, `circle`, `diamond`, `triangle`,
+  `bar`), `tone` (`teal`, `amber`, `purple`, `blue`, `coral`, `gray`) and `surface`
+  (`card`, `tint`).
+- There are no coordinates. A container whose children are linked is laid out in layers
+  along the links; otherwise in a grid. Hints, per container:
+  `layout: { direction: right | down }`, `layout: { strategy: grid, columns: 3 }`. The order
+  in which you write the children is the order used for ties.
+- A container keeps a normal size among its neighbours. Its content is drawn smaller inside
+  it, and zooming provides the room.
+
+The compiler reports every problem with the file it is in: duplicate ids, unknown link
+ends, include cycles, files outside the map's folder, unknown kinds.
+
+## Using the viewer
 
 ```html
 <script type="module" src="panora/dist/define.js"></script>
 
-<panora-map id="map" style="height: 600px"></panora-map>
+<panora-map id="map" src="map.json" style="height: 600px"></panora-map>
 
 <script type="module">
   const map = document.getElementById("map");
-  map.data = {
-    version: 1,
-    nodes: [
-      { id: "shop", kind: "area", label: "Online shop" },
-      { id: "shop/orders", parentId: "shop", kind: "service", label: "Order service" },
-      { id: "shop/orders/Order", parentId: "shop/orders", kind: "class" },
-      { id: "shop/db", parentId: "shop", kind: "database", label: "Orders DB" },
-    ],
-    links: [{ from: "shop/orders/Order", to: "shop/db", kind: "writes" }],
-  };
+  map.addEventListener("node-select", (event) => console.log(event.detail.id));
   map.addEventListener("data-error", (event) => console.error(event.detail.problems));
 </script>
 ```
 
-A map can also be loaded from a URL: `<panora-map src="map.json"></panora-map>`.
+The compiled map is plain JSON and can also be assigned directly: `map.data = { version: 1,
+nodes: [...], links: [...] }`. In that form every node carries its full `id` and its
+`parentId`. A map without a stored layout is laid out when it loads.
 
-### Map data
+| Member                                   | Description                                                     |
+| ---------------------------------------- | --------------------------------------------------------------- |
+| `data`                                   | Property. The map to show, or `null`.                           |
+| `src`                                    | Attribute and property. URL of a compiled map.                  |
+| `status`                                 | Read-only: `empty`, `loading`, `ready` or `error`.              |
+| `selected`                               | Read-only. Id of the selected node, or `null`.                  |
+| `fit()`                                  | Shows the whole map.                                            |
+| `zoomBy(factor)`                         | Zooms about the centre of the view.                             |
+| `flyTo(id)`                              | Flies to a node. Resolves when the move ends or is interrupted. |
+| `up()`                                   | Flies one level up.                                             |
+| `select(id)`                             | Selects a node, or nothing with `null`.                         |
+| `getViewState()` / `setViewState(state)` | Saves and restores the view as small plain data.                |
+| `no-animation`                           | Attribute. Camera moves are instant.                            |
+| `controls="none"`, `panel="none"`        | Attributes. Hide the buttons or the detail panel.               |
 
-A map is plain JSON: a flat list of nodes and a list of links. It contains no coordinates;
-the layout is computed.
+Events (all bubble and cross shadow boundaries): `node-select`, `node-hover`, `view-change`,
+`data-error`. They report what the reader did. Calling a method or setting a property does
+not fire `node-select` or `view-change`, so a page that reacts to events cannot loop.
 
-- A node's `id` is its path: the id of its parent, a `/`, and its own name. `parentId` names
-  the parent and is absent for top-level nodes.
-- `kind` chooses the mark and the look. Built-in kinds: `group`, `area`, `service`,
-  `database`, `table`, `queue`, `topic`, `module`, `class`, `function`, `external`, `note`,
-  `folder`, `file`, `network`, `host`, `port`.
-- `label` defaults to the last part of the id.
+The element never changes the page URL. `demo/index.html` shows how a page keeps the view
+in the URL with `view-change`, `getViewState` and `setViewState`.
 
-### API
-
-| Member           | Description                                                       |
-| ---------------- | ----------------------------------------------------------------- |
-| `data`           | Property. The map to show, or `null`.                             |
-| `src`            | Attribute and property. URL of a map to load.                     |
-| `status`         | Read-only property: `empty`, `loading`, `ready` or `error`.       |
-| `fit()`          | Shows the whole map.                                              |
-| `zoomBy(factor)` | Zooms about the centre of the view.                               |
-| `data-error`     | Event. `event.detail.problems` lists what is wrong with the data. |
+All text in a map is treated as untrusted. It is drawn as text only, never as markup, and a
+node's `url` becomes a link only when it is a web address.
 
 ## Project layout
 
 - `packages/panora/src/core/`: pure logic with no browser access (validation, layout,
-  camera math). It is testable without a browser.
+  camera math, level of detail, links). It is tested without a browser.
 - `packages/panora/src/viewer/`: the browser layer (drawing, input, the element).
-- `demo/`: the demo page and sample maps.
-- `scripts/`: the build and the development server.
+- `packages/panora-cli/`: the compiler. It needs the Bun runtime.
+- `samples/`: map sources. `demo/`: the demo page. `scripts/`: build and dev server.
+
+The FTGO sample describes the
+[FTGO application](https://github.com/microservices-patterns/ftgo-application)
+(Copyright Eventuate, Inc., Apache License 2.0). All names in it come from that repository.
 
 ## License
 

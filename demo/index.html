@@ -16,13 +16,15 @@
       }
       header {
         display: flex;
-        align-items: baseline;
-        gap: 12px;
-        padding: 10px 16px;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        padding: 8px 16px;
         border-bottom: 1px solid #d8d4ca;
       }
       h1 { font-size: 16px; font-weight: 600; margin: 0; }
       header p { margin: 0; color: #5f5e5a; }
+      select { font: inherit; padding: 3px 6px; }
       panora-map { flex: 1; block-size: auto; min-height: 0; }
       @media (prefers-color-scheme: dark) {
         body { background: #1f1e1c; color: #eceae3; }
@@ -35,19 +37,86 @@
   <body>
     <header>
       <h1>Panora</h1>
-      <p>Scroll to zoom. Drag to move.</p>
+      <label>Map <select id="maps"></select></label>
+      <p>Scroll to zoom. Drag to move. Double-click to fly into an item. Click to see its links.</p>
     </header>
     <panora-map id="map"></panora-map>
     <script type="module">
-      // The map to show can be chosen in the URL: ?map=samples/shop.json
+      // This page shows how a host keeps the view in the URL. The element never touches the
+      // URL itself: it reports changes with events, and the page decides what to store.
+      //
+      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>
+      //
+      // Reload, Back and a pasted link all rebuild the same view.
+
+      /** The maps this page offers. A map named in the URL must be one of these. */
+      const MAPS = [
+        { file: "samples/ftgo.json", name: "FTGO application (294 items)" },
+        { file: "samples/shop.json", name: "Online shop (25 items)" },
+      ];
+      const URL_WRITE_DELAY_MS = 250;
+
       const map = document.getElementById("map");
-      const requested = new URLSearchParams(location.search).get("map");
-      // Only relative paths inside the samples folder are accepted from the URL.
-      const isSafe = requested !== null && /^samples\/[\w.-]+\.json$/.test(requested);
-      map.src = isSafe ? requested : "samples/shop.json";
+      const picker = document.getElementById("maps");
+      for (const entry of MAPS) picker.append(new Option(entry.name, entry.file));
+
+      /** Reads the page state from the URL. Unknown or malformed values fall back to defaults. */
+      function readUrl() {
+        const params = new URLSearchParams(location.search);
+        const file = MAPS.some((entry) => entry.file === params.get("map")) ? params.get("map") : MAPS[0].file;
+        const numbers = (params.get("view") ?? "").split(",").map(Number);
+        const view =
+          numbers.length === 3 && numbers.every(Number.isFinite)
+            ? { node: params.get("at") || null, x: numbers[0], y: numbers[1], w: numbers[2], selected: params.get("sel") || null }
+            : null;
+        return { file, view };
+      }
+
+      /** Builds the URL for a map file and an optional view. */
+      function urlFor(file, view) {
+        const params = new URLSearchParams({ map: file });
+        if (view) {
+          if (view.node) params.set("at", view.node);
+          params.set("view", [view.x, view.y, view.w].map((v) => Number(v.toPrecision(6))).join(","));
+          if (view.selected) params.set("sel", view.selected);
+        }
+        return `${location.pathname}?${params}`;
+      }
+
+      /** Makes the page show what the URL says. Used on load and on Back and Forward. */
+      function applyUrl() {
+        const { file, view } = readUrl();
+        picker.value = file;
+        if (map.src !== file) map.src = file;
+        if (view) map.setViewState(view);
+        else if (map.status === "ready") map.fit();
+      }
+
+      // Small changes (zooming, selecting) replace the current history entry, so Back does
+      // not step through every wheel tick. Writes are delayed until the reader pauses.
+      let writeTimer = 0;
+      function rememberView() {
+        clearTimeout(writeTimer);
+        writeTimer = setTimeout(() => {
+          const view = map.getViewState();
+          if (view) history.replaceState(null, "", urlFor(picker.value, view));
+        }, URL_WRITE_DELAY_MS);
+      }
+      map.addEventListener("view-change", rememberView);
+      map.addEventListener("node-select", rememberView);
+
+      // Choosing another map is a step the reader expects Back to undo: a new history entry.
+      picker.addEventListener("change", () => {
+        clearTimeout(writeTimer);
+        history.pushState(null, "", urlFor(picker.value, null));
+        applyUrl();
+      });
+      addEventListener("popstate", applyUrl);
+
       map.addEventListener("data-error", (event) => {
         console.error("Map problems:", event.detail.problems);
       });
+      applyUrl();
     </script>
   </body>
 </html>

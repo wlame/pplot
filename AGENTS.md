@@ -1,0 +1,79 @@
+# Panora: notes for coding agents
+
+Panora shows a tree of nested items with links between them as one zoomable map on a
+canvas. Read `README.md` first for what a user sees and for the map format.
+
+## Core ideas
+
+- **Containment tree.** Every item is a node. Nodes nest. A node with children is a
+  container. Several top-level nodes sit under an invisible root (`ROOT = -1`).
+- **Nodes are addressed by index.** `MapIndex` (`core/tree.ts`) turns the flat node list into
+  typed arrays. Hot code uses a node's position in the list, not its string id.
+- **Fractions, never coordinates.** A layout stores each node's rectangle as fractions (0 to
+  1. of its parent's rectangle (`LayoutTable.rects`, four numbers per node). Every card has
+     the same width-to-height ratio (`CARD_RATIO`). A node's shape never depends on where its
+     parent puts it, so each container's layout is independent of all others.
+- **Anchor camera.** The camera (`core/camera.ts`) stores where one node, the anchor, sits
+  on screen. After every move the anchor is re-chosen as the deepest node covering the view.
+  This keeps every number given to the canvas viewport-sized. The canvas uses 32-bit floats;
+  absolute coordinates break a few levels deep.
+- **Openness.** `openness(width, height, viewport)` in `core/detail.ts` is a pure function of
+  on-screen size, from 0 (closed card) to 1 (open frame). It has no memory. Drawing, hit
+  testing and links all derive from it. Children fade in during the later part of the
+  opening (`childVisibility`).
+- **Presence and stand-ins.** For links (`core/links.ts`), each node has a presence: how much
+  it is what the reader sees at its place. A link is drawn between the present ancestors of
+  its two ends, with the product of the presences as its strength. Links with the same pair
+  of stand-ins merge into one arrow with a count.
+- **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
+  children of one container in its own units; `computeLayout` fits the result into the
+  container without stretching. `grid` is used without links between the children,
+  `layered` with them.
+
+## Where things live
+
+- `packages/panora/src/core/`: pure logic. No DOM. Type-checked with a config that has no
+  DOM library (`tsconfig.core.json`), so a DOM use there fails `just typecheck`.
+- `packages/panora/src/viewer/`: `element.ts` (the custom element: data, camera, flights,
+  selection, panel, frame loop), `render.ts` (cards), `render-links.ts` (arrows),
+  `input.ts` and `gestures.ts` (wheel, pointer, pinch), `surface.ts` (canvas sizing),
+  `theme.ts`.
+- `packages/panora-cli/src/`: `compile.ts` (pure compiler over a file-reading function),
+  `cli.ts` (the command), `html.ts` (single-file page).
+- `packages/panora/test/`: `setup-dom.ts` preloads a simulated DOM, a recording fake canvas
+  (`viewer/fake-context.ts`) and a controllable `ResizeObserver` for every test file.
+
+## Build, run, test
+
+Everything runs in Docker through `just`. There is no JavaScript runtime on the host; do
+not install one.
+
+- `just deps`, `just dev` (demo at http://localhost:5173), `just test [path]`, `just ci`,
+  `just check` (adds coverage), `just panora compile <root.yaml> --out=<file>`.
+- `just fmt` before `just ci`: the formatter is a gate.
+- The dev server compiles `samples/<name>/panora.yaml` on each request for
+  `/samples/<name>.json`. Restart `just dev` after changing `scripts/dev-server.ts`; file
+  watching through the Docker mount is unreliable on macOS.
+
+## Principles the project follows
+
+- Zero runtime dependencies in `packages/panora`. Ask the owner before adding any.
+- Map data is untrusted. Text reaches the screen only through `fillText` or `textContent`.
+  URLs go through `safeHref`. Lookups by id use `Map` or `Object.hasOwn`, never a bare
+  object index (the id `__proto__` is valid).
+- Deterministic layout. Ties are broken by declared order.
+- Events report what the reader did. Methods and property sets fire no `node-select` or
+  `view-change`.
+- The frame loop is on demand: `#schedule()` requests one frame; nothing runs while idle.
+- Rules are data where they can be: the kind table, the control buttons, the demo's map list.
+
+## Gotchas
+
+- `packages/panora/package.json` declares the package free of side effects. An import that
+  exists only for its side effect is removed by bundlers. Built-in layout strategies are
+  therefore part of the registry's initial value (`core/layout/registry.ts`).
+  `test/bundle.test.ts` runs the real bundle to catch this class of bug.
+- The coverage threshold applies per file.
+- TypeScript's `tsc` takes `--project <path>` with a space, not `=`.
+- Tests run with real timers. Use the `no-animation` attribute for instant camera moves.
+- The compiler uses `Bun.YAML`, so it needs Bun. YAML errors carry no line numbers yet.
