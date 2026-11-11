@@ -51,7 +51,12 @@ export interface MapLink {
   kind?: string;
   /** Caption drawn on the arrow. */
   label?: string;
+  /** How the two ends talk, for example "HTTP", "gRPC" or "Kafka". */
+  protocol?: string;
+  /** Comments: longer text shown in the detail panel. */
   description?: string;
+  /** An example of what is sent: text, or any JSON value. Shown as formatted text in the panel. */
+  payload?: unknown;
   /** Default 1. Weights are summed when links are merged. */
   weight?: number;
   meta?: Record<string, unknown>;

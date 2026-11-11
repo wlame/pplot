@@ -2,6 +2,8 @@
  * Draws the arrows of one frame, on top of the cards.
  */
 import type { Viewport } from "../core/camera";
+import { exitPoint, routeControl } from "../core/route";
+import { labelOf, type MapIndex, ROOT } from "../core/tree";
 import type { Emphasis, FramePlacements, LinkGroup, LinkTable } from "../core/links";
 import type { MapLink } from "../core/types";
 import type { Ctx2D, RenderCaches } from "./render";
@@ -9,6 +11,7 @@ import type { Theme } from "./theme";
 
 /** Everything needed to draw the arrows of one frame. */
 export interface LinkFrame {
+  index: MapIndex;
   /** The map's own link list, for captions. */
   source: readonly MapLink[];
   links: LinkTable;
@@ -22,7 +25,40 @@ export interface LinkFrame {
   hoveredGroup?: number | null;
   /** When given, it is emptied and then filled with the shape of every arrow drawn, for hit testing. */
   shapes?: ArrowShape[];
+  /** When given, it is emptied and then filled with the labels drawn for off-screen ends. */
+  edgeLabels?: EdgeLabel[];
 }
+
+/** A label at the edge of the view that names an arrow end which is off screen. */
+export interface EdgeLabel {
+  /** The node the label names. Clicking the label flies there. */
+  node: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** The edge label under a point, if any. Returns the node it names. */
+export function edgeLabelAt(labels: readonly EdgeLabel[], px: number, py: number): number | null {
+  for (const label of labels) {
+    if (
+      px >= label.left &&
+      px < label.left + label.width &&
+      py >= label.top &&
+      py < label.top + label.height
+    ) {
+      return label.node;
+    }
+  }
+  return null;
+}
+
+/** Distance of edge labels from the border of the view, and their largest text width. */
+const EDGE_LABEL_INSET_PX = 16;
+const EDGE_LABEL_MAX_TEXT_PX = 150;
+/** Without a focus, edge labels are drawn only when there are at most this many. */
+const MAX_QUIET_EDGE_LABELS = 10;
 
 /** The curve of one drawn arrow: start, control point and end, in CSS pixels. */
 export interface ArrowShape {
@@ -147,6 +183,7 @@ export function drawLinks(
 ): { drawn: number; omitted: number } {
   const { groups, placements, viewport, theme, emphasis } = frame;
   if (frame.shapes) frame.shapes.length = 0;
+  if (frame.edgeLabels) frame.edgeLabels.length = 0;
   if (groups.size === 0) return { drawn: 0, omitted: 0 };
 
   // Choose what to draw. Over the budget, the heaviest arrows win; related arrows always stay.
@@ -183,6 +220,12 @@ export function drawLinks(
   const captions: Array<
     [text: string, x: number, y: number, width: number, alpha: number, related: boolean]
   > = [];
+  // Ends that are off screen, to be labelled at the edge of the view after all arrows.
+  const offScreen: Array<
+    [node: number, x: number, y: number, related: boolean, outgoing: boolean]
+  > = [];
+  // The cards an arrow should go around: reused between arrows, four numbers per card.
+  let obstacles = new Float64Array(64);
   for (const [key, group] of entries) {
     const a = group.from;
     const b = group.to;
@@ -218,11 +261,31 @@ export function drawLinks(
     const base = emphasis ? (related ? 1 : DIMMED_ALPHA) : QUIET_ALPHA;
     const color = related ? theme.accent : theme.link;
     const lineWidth = Math.min(4, 1 + Math.log2(group.count) * 0.6) + (hovered ? 1 : 0);
-    // The curve bows to one side of its direction, so A→B and B→A do not lie on each other.
-    const nx = -(y1 - y0) / length;
-    const ny = (x1 - x0) / length;
-    const cx = (x0 + x1) / 2 + nx * length * BOW_FRACTION;
-    const cy = (y0 + y1) / 2 + ny * length * BOW_FRACTION;
+    // The cards in the way are the other visible children of the two ends' containers.
+    let obstacleCount = 0;
+    const parentA = frame.index.parent[a]!;
+    const parentB = frame.index.parent[b]!;
+    for (const parent of parentA === parentB ? [parentA] : [parentA, parentB]) {
+      const siblings = parent === ROOT ? frame.index.topLevel : frame.index.children[parent]!;
+      for (const other of siblings) {
+        if (other === a || other === b) continue;
+        placements.ensure(other);
+        if (placements.presence[other]! < 0.5 || !placements.onScreen(other)) continue;
+        if (obstacleCount * 4 + 4 > obstacles.length) {
+          const larger = new Float64Array(obstacles.length * 2);
+          larger.set(obstacles);
+          obstacles = larger;
+        }
+        obstacles[obstacleCount * 4] = placements.left[other]!;
+        obstacles[obstacleCount * 4 + 1] = placements.top[other]!;
+        obstacles[obstacleCount * 4 + 2] = placements.width[other]!;
+        obstacles[obstacleCount * 4 + 3] = placements.height[other]!;
+        obstacleCount++;
+      }
+    }
+    // The curve bows a little to one side, so A→B and B→A do not lie on each other, and
+    // further when a card is in its way.
+    const [cx, cy] = routeControl(x0, y0, x1, y1, obstacles, obstacleCount, BOW_FRACTION);
 
     ctx.globalAlpha = group.strength * base;
     ctx.strokeStyle = color;
@@ -232,6 +295,8 @@ export function drawLinks(
     ctx.moveTo(x0, y0);
     ctx.bezierCurveTo(cx, cy, cx, cy, x1, y1);
     frame.shapes?.push({ key, x0, y0, cx, cy, x1, y1 });
+    if (!placements.onScreen(b)) offScreen.push([b, x0, y0, related, true]);
+    else if (!placements.onScreen(a)) offScreen.push([a, x1, y1, related, false]);
     ctx.stroke();
 
     if (!endCut) {
@@ -256,7 +321,8 @@ export function drawLinks(
     if (length < MIN_CAPTION_LENGTH_PX || startCut || endCut) continue;
     if (emphasis && !related) continue;
     const single = frame.source[frame.links.original[group.firstLink]!];
-    const caption = group.count > 1 ? `${group.count}` : related ? (single?.label ?? "") : "";
+    const text = single?.label ?? single?.protocol ?? "";
+    const caption = group.count > 1 ? `${group.count}` : related ? text : "";
     if (caption === "") continue;
     const textWidth = Math.min(measure(caption), length * 0.6);
     captions.push([
@@ -282,6 +348,48 @@ export function drawLinks(
     ctx.stroke();
     ctx.fillStyle = theme.textMuted;
     ctx.fillText(caption, mx, my, textWidth);
+  }
+
+  // Labels for ends that are off screen: the name of the node, where the arrow leaves the
+  // view. With a focus only the related ones are shown; without one, only when they are few.
+  const wanted = offScreen.filter(([, , , related]) => (emphasis ? related : true));
+  if (emphasis || frame.hoveredGroup != null || wanted.length <= MAX_QUIET_EDGE_LABELS) {
+    const seen = new Set<number>();
+    ctx.lineWidth = 1;
+    for (const [node, fromX, fromY, related, outgoing] of wanted) {
+      if (seen.has(node)) continue; // one label per node, however many arrows go there
+      const targetX = placements.left[node]! + placements.width[node]! / 2;
+      const targetY = placements.top[node]! + placements.height[node]! / 2;
+      const at = exitPoint(
+        fromX,
+        fromY,
+        targetX,
+        targetY,
+        viewport.width,
+        viewport.height,
+        EDGE_LABEL_INSET_PX,
+      );
+      if (!at) continue;
+      seen.add(node);
+      const name = labelOf(frame.index.nodes[node]!);
+      const label = outgoing ? `→ ${name}` : `← ${name}`;
+      const textWidth = Math.min(measure(label), EDGE_LABEL_MAX_TEXT_PX);
+      const width = textWidth + 14;
+      const height = CAPTION_FONT_PX + 9;
+      // Keep the whole label inside the view.
+      const left = Math.max(4, Math.min(viewport.width - width - 4, at[0] - width / 2));
+      const top = Math.max(4, Math.min(viewport.height - height - 4, at[1] - height / 2));
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.roundRect(left, top, width, height, height / 2);
+      ctx.fillStyle = theme.cardFill;
+      ctx.fill();
+      ctx.strokeStyle = related ? theme.accent : theme.cardBorderHover;
+      ctx.stroke();
+      ctx.fillStyle = theme.text;
+      ctx.fillText(label, left + width / 2, top + height / 2, textWidth);
+      frame.edgeLabels?.push({ node, left, top, width, height });
+    }
   }
 
   if (omitted > 0) {

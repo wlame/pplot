@@ -3,7 +3,6 @@
   "title": "Online shop",
   "nodes": [
     { "id": "shop", "kind": "area", "label": "Online shop" },
-
     {
       "id": "shop/web-app",
       "parentId": "shop",
@@ -18,7 +17,6 @@
       "label": "API gateway",
       "summary": "Single entry point that routes requests to the services."
     },
-
     {
       "id": "shop/order-service",
       "parentId": "shop",
@@ -69,7 +67,6 @@
       "parentId": "shop/order-service/messaging",
       "kind": "class"
     },
-
     {
       "id": "shop/payment-service",
       "parentId": "shop",
@@ -93,7 +90,6 @@
       "parentId": "shop/payment-service/domain",
       "kind": "class"
     },
-
     {
       "id": "shop/kafka",
       "parentId": "shop",
@@ -103,7 +99,6 @@
     },
     { "id": "shop/kafka/order-events", "parentId": "shop/kafka", "kind": "topic" },
     { "id": "shop/kafka/payment-events", "parentId": "shop/kafka", "kind": "topic" },
-
     {
       "id": "shop/orders-db",
       "parentId": "shop",
@@ -113,7 +108,6 @@
     },
     { "id": "shop/orders-db/orders", "parentId": "shop/orders-db", "kind": "table" },
     { "id": "shop/orders-db/order_items", "parentId": "shop/orders-db", "kind": "table" },
-
     {
       "id": "shop/payments-db",
       "parentId": "shop",
@@ -122,17 +116,29 @@
       "summary": "Relational database owned by the payment service."
     },
     { "id": "shop/payments-db/payments", "parentId": "shop/payments-db", "kind": "table" },
-
     { "id": "customer", "kind": "external", "label": "Customer" }
   ],
   "links": [
     { "from": "customer", "to": "shop/web-app", "kind": "uses" },
-    { "from": "shop/web-app", "to": "shop/api-gateway", "kind": "calls", "label": "HTTPS" },
+    {
+      "from": "shop/web-app",
+      "to": "shop/api-gateway",
+      "kind": "calls",
+      "label": "HTTPS",
+      "protocol": "HTTPS"
+    },
     {
       "from": "shop/api-gateway",
       "to": "shop/order-service/web/OrderController",
       "kind": "calls",
-      "label": "POST /orders"
+      "label": "POST /orders",
+      "protocol": "HTTP",
+      "description": "Creates an order for the signed-in customer. Returns 201 with the order id.",
+      "payload": {
+        "customerId": "c-1042",
+        "items": [{ "sku": "TEA-GREEN-100", "quantity": 2 }],
+        "deliveryAddress": { "city": "Lisbon", "zip": "1100-148" }
+      }
     },
     {
       "from": "shop/order-service/web/OrderController",
@@ -162,7 +168,15 @@
     {
       "from": "shop/order-service/messaging/OrderEventPublisher",
       "to": "shop/kafka/order-events",
-      "kind": "publishes"
+      "kind": "publishes",
+      "label": "OrderCreated",
+      "protocol": "Kafka",
+      "description": "Published once per created order. Keyed by order id.",
+      "payload": {
+        "type": "OrderCreated",
+        "orderId": "o-77812",
+        "total": { "amount": 18.4, "currency": "EUR" }
+      }
     },
     {
       "from": "shop/kafka/order-events",
@@ -177,7 +191,10 @@
     {
       "from": "shop/payment-service/domain/PaymentService",
       "to": "shop/kafka/payment-events",
-      "kind": "publishes"
+      "kind": "publishes",
+      "label": "PaymentAuthorized",
+      "protocol": "Kafka",
+      "payload": { "type": "PaymentAuthorized", "orderId": "o-77812", "paymentId": "p-5531" }
     },
     {
       "from": "shop/kafka/payment-events",

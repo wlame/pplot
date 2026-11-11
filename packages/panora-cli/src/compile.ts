@@ -198,10 +198,11 @@ export function compileMap(
       from: resolveRef(source.from, mount),
       to: resolveRef(source.to, mount),
     };
-    for (const field of ["kind", "label", "description"] as const) {
+    for (const field of ["kind", "label", "protocol", "description"] as const) {
       if (typeof source[field] === "string") link[field] = source[field];
     }
     if (typeof source.weight === "number") link.weight = source.weight;
+    if (source.payload !== undefined && source.payload !== null) link.payload = source.payload;
     if (isObject(source.meta)) link.meta = source.meta;
     links.push(link);
     linkFile.push(file);

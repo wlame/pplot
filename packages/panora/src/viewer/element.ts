@@ -37,7 +37,7 @@ import type { CompiledMap, MapLink, MapNode, NodeId, Problem, ResolvedKind } fro
 import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
-import { type ArrowShape, arrowAt, drawLinks } from "./render-links";
+import { type ArrowShape, arrowAt, drawLinks, type EdgeLabel, edgeLabelAt } from "./render-links";
 import { observeSurface } from "./surface";
 import { DARK_THEME, LIGHT_THEME, type Theme } from "./theme";
 
@@ -118,6 +118,31 @@ const STATUS_TEXT: Readonly<Record<Exclude<MapStatus, "ready">, string>> = {
 /** Free space around a node that a flight ends on, as a share of the view's smaller side. */
 const FLY_PADDING_CONTAINER = 0.06;
 const FLY_PADDING_LEAF = 0.2;
+/** Longest payload text shown in the panel; the rest is cut off with a note. */
+const MAX_PAYLOAD_CHARS = 4000;
+
+/**
+ * Turns a link's example payload into text for the panel. Text is shown as it is. Text that
+ * is valid JSON, and any other value, is shown as indented JSON.
+ */
+export function formatPayload(payload: unknown): string {
+  let text: string;
+  if (typeof payload === "string") {
+    try {
+      text = JSON.stringify(JSON.parse(payload), null, 2);
+    } catch {
+      text = payload;
+    }
+  } else {
+    try {
+      text = JSON.stringify(payload, null, 2) ?? String(payload);
+    } catch {
+      text = String(payload); // a value that refers to itself
+    }
+  }
+  return text.length > MAX_PAYLOAD_CHARS ? `${text.slice(0, MAX_PAYLOAD_CHARS)}\n… (cut)` : text;
+}
+
 /** At most this many links are listed per direction in the detail panel. */
 const MAX_PANEL_LINKS = 40;
 
@@ -166,6 +191,10 @@ canvas.over-node { cursor: pointer; }
 [part="panel"] .kind { color: #5F5E5A; font-size: 12px; margin-block-end: 6px; }
 [part="panel"] p { margin: 6px 0; overflow-wrap: anywhere; }
 [part="panel"] pre { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: #5F5E5A; }
+[part="panel"] pre.code {
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; overflow-x: auto;
+  padding: 6px 8px; border-radius: 6px; background: #F1EFE8; color: #2C2C2A;
+}
 [part="panel"] a { color: #2F6FD0; overflow-wrap: anywhere; }
 [part="panel"] h3 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: #5F5E5A; }
 [part="panel"] ul { margin: 0; padding: 0; list-style: none; }
@@ -189,6 +218,7 @@ canvas.over-node { cursor: pointer; }
   [part="controls"] { background: #2B2A27; border-color: #45433E; }
   [part="panel"] { background: #2B2A27; border-color: #45433E; color: #ECEAE3; }
   [part="panel"] .kind, [part="panel"] pre, [part="panel"] h3, [part="panel"] .note { color: #A8A69D; }
+  [part="panel"] pre.code { background: #1F1E1C; color: #ECEAE3; }
   [part="panel"] a { color: #6FA8F5; }
   [part="panel"] li button:hover { background: #3A3935; }
   [part="controls"] button { color: #ECEAE3; }
@@ -250,6 +280,8 @@ export class PanoraMapElement extends BaseElement {
   #hoveredArrow: number | null = null;
   /** The shapes of the arrows of the last frame, for hit testing. */
   #arrowShapes: ArrowShape[] = [];
+  /** The labels of off-screen arrow ends of the last frame, for hit testing. */
+  #edgeLabels: EdgeLabel[] = [];
   #hovered: number | null = null;
   #flight: ActiveFlight | null = null;
   /** A view to restore as soon as the element has data and a size. */
@@ -849,7 +881,7 @@ export class PanoraMapElement extends BaseElement {
       const toInside = isAncestorOrSelf(index, ix, to);
       if (fromInside === toInside) continue; // unrelated, or entirely inside the selected node
       const link = source[scene.links.original[i]!];
-      const what = [link?.kind, link?.label].filter(Boolean).join(": ");
+      const what = [link?.kind, link?.label ?? link?.protocol].filter(Boolean).join(": ");
       const other = fromInside ? to : from;
       const text = `${labelOf(index.nodes[other]!)}${what ? ` (${what})` : ""}`;
       (fromInside ? outgoing : incoming).push([other, text]);
@@ -878,7 +910,12 @@ export class PanoraMapElement extends BaseElement {
       if (!link) continue;
       const what = [link.kind, link.label].filter(Boolean).join(": ");
       this.#add(panel, "h3", what || "link");
+      if (link.protocol) this.#add(panel, "div", `Protocol: ${link.protocol}`, "kind");
       if (link.description) this.#add(panel, "p", link.description);
+      if (link.payload !== undefined && link.payload !== null) {
+        this.#add(panel, "div", "Example payload", "note");
+        this.#add(panel, "pre", formatPayload(link.payload), "code");
+      }
       const list = document.createElement("ul");
       const ends = [
         [scene.links.from[i]!, "from"],
@@ -983,6 +1020,12 @@ export class PanoraMapElement extends BaseElement {
   }
 
   #clickAt(px: number, py: number): void {
+    // A label at the edge of the view names something off screen: a click goes there.
+    const target = edgeLabelAt(this.#edgeLabels, px, py);
+    if (target !== null) {
+      void this.#flyToNode(target, true);
+      return;
+    }
     const { node, arrow } = this.#thingAt(px, py);
     const group = arrow === null ? undefined : this.#scene?.groups.get(arrow);
     if (group) {
@@ -1013,17 +1056,20 @@ export class PanoraMapElement extends BaseElement {
     this.#hovered = null;
     this.#hoveredArrow = null;
     this.#arrowShapes.length = 0;
+    this.#edgeLabels.length = 0;
     this.#canvas.classList.remove("over-node");
   }
 
   #hoverAt(px: number | null, py: number | null): void {
-    const thing = px === null || py === null ? { node: null, arrow: null } : this.#thingAt(px, py);
+    const onLabel = px !== null && py !== null && edgeLabelAt(this.#edgeLabels, px, py) !== null;
+    const thing =
+      px === null || py === null || onLabel ? { node: null, arrow: null } : this.#thingAt(px, py);
     const ix = thing.node;
     if (thing.arrow !== this.#hoveredArrow) {
       this.#hoveredArrow = thing.arrow;
       this.#schedule();
     }
-    this.#canvas.classList.toggle("over-node", ix !== null || thing.arrow !== null);
+    this.#canvas.classList.toggle("over-node", ix !== null || thing.arrow !== null || onLabel);
     if (ix === this.#hovered) return;
     this.#hovered = ix;
     this.#schedule();
@@ -1095,6 +1141,8 @@ export class PanoraMapElement extends BaseElement {
         emphasis,
         hoveredGroup: this.#hoveredArrow,
         shapes: this.#arrowShapes,
+        edgeLabels: this.#edgeLabels,
+        index: scene.index,
       },
       this.#caches,
     );

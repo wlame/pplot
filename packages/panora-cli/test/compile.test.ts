@@ -329,3 +329,34 @@ test("data that refers to itself is reported instead of crashing the output", ()
   expect(result.map).toBeNull();
   expect(result.problems.map((p) => p.code)).toEqual(["bad-data"]);
 });
+
+test("protocol and payload of a link are kept, with the payload as written", () => {
+  const source = `panora: 1
+nodes: [{ id: a }, { id: b }]
+links:
+  - from: a
+    to: b
+    label: Create order
+    protocol: HTTP
+    description: Creates an order.
+    payload:
+      customerId: c-1
+      items: [{ sku: TEA, quantity: 2 }]
+  - from: b
+    to: a
+    payload: '{"ok": true}'
+`;
+  const result = compileMap("panora.yaml", memory({ "panora.yaml": source }));
+  expect(result.problems).toEqual([]);
+  expect(result.map!.links).toEqual([
+    {
+      from: "a",
+      to: "b",
+      label: "Create order",
+      protocol: "HTTP",
+      description: "Creates an order.",
+      payload: { customerId: "c-1", items: [{ sku: "TEA", quantity: 2 }] },
+    },
+    { from: "b", to: "a", payload: '{"ok": true}' },
+  ]);
+});

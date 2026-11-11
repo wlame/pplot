@@ -4,7 +4,7 @@ import { fitNode, nodePlacement } from "../../src/core/camera";
 import { computeLayout } from "../../src/core/layout/compute";
 import { buildIndex, ROOT } from "../../src/core/tree";
 import type { CompiledMap, Problem } from "../../src/core/types";
-import { type PanoraMapElement, safeHref } from "../../src/viewer/element";
+import { formatPayload, type PanoraMapElement, safeHref } from "../../src/viewer/element";
 import { n, shopMap } from "../fixtures";
 import { contextOf, observersFor, triggerResize } from "../setup-dom";
 
@@ -862,4 +862,59 @@ test("the ends listed in an arrow's panel select their node", async () => {
   buttons.find((b) => b.textContent === "To: e")!.click();
   expect(el.selected).toBe("e");
   expect(nodeSelections.map((s) => s.detail.id)).toEqual(["e"]);
+});
+
+// ---- Link data and off-screen ends -------------------------------------------------
+
+test("the arrow panel shows protocol, comments and the example payload as formatted text", async () => {
+  const map = linkedMap();
+  map.links![0]!.protocol = "HTTP";
+  map.links![0]!.payload = { orderId: "o-1", items: [{ sku: "<b>x</b>", quantity: 2 }] };
+  const el = await ready(map);
+  click(el, ...(await arrowPoint(el)));
+  const panel = el.shadowRoot!.querySelector<HTMLElement>("[part=panel]")!;
+  expect(panel.textContent).toContain("Protocol: HTTP");
+  expect(panel.textContent).toContain("Reads e.");
+  const code = panel.querySelector("pre.code")!;
+  expect(code.textContent).toBe(JSON.stringify(map.links![0]!.payload, null, 2));
+  expect(panel.querySelector("b")).toBeNull(); // payload text never becomes markup
+});
+
+test.each([
+  ["an object", { a: 1 }, '{\n  "a": 1\n}'],
+  ["JSON text", '{"a":[1,2]}', '{\n  "a": [\n    1,\n    2\n  ]\n}'],
+  ["plain text", "GET /orders/{id}", "GET /orders/{id}"],
+  ["a number", 42, "42"],
+])("a payload given as %s is formatted", (_name, payload, expected) => {
+  expect(formatPayload(payload)).toBe(expected);
+});
+
+test("a very long payload is cut, and a payload that refers to itself does not throw", () => {
+  expect(formatPayload("x".repeat(10_000)).length).toBeLessThan(4100);
+  const loop: Record<string, unknown> = {};
+  loop.self = loop;
+  expect(typeof formatPayload(loop)).toBe("string");
+});
+
+test("an arrow to something off screen gets a label at the edge, and a click on it flies there", async () => {
+  const el = await ready(linkedMap());
+  await el.flyTo("a/c"); // "e" is now off screen; the link a/c -> e leaves the view
+  await nextFrame();
+  const labels = contextOf(el)
+    .calls.filter((c) => c.op === "fillText")
+    .map((c) => String(c.args[0]));
+  expect(labels).toContain("→ e");
+  // Find the label's position from the last text drawn with that content.
+  const call = [...contextOf(el).calls]
+    .reverse()
+    .find((c) => c.op === "fillText" && c.args[0] === "→ e")!;
+  const changes = listen("view-change");
+  click(el, call.args[1] as number, call.args[2] as number);
+  await nextFrame();
+  expect(changes).toHaveLength(1);
+  // The view moved from "a/c" to "e".
+  const reference = await ready(linkedMap());
+  await reference.flyTo("e");
+  expect(el.getViewState()!.x).toBeCloseTo(reference.getViewState()!.x, 6);
+  expect(el.selected).toBeNull(); // the click went to the label, not to what is under it
 });

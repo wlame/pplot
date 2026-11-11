@@ -1,6 +1,7 @@
 /** The browser layer: the element and the pieces a host page may want to reuse. */
 export {
   type DataErrorDetail,
+  formatPayload,
   type LinkEventDetail,
   type MapStatus,
   type NodeEventDetail,
@@ -15,6 +16,8 @@ export {
   type ArrowShape,
   arrowAt,
   drawLinks,
+  type EdgeLabel,
+  edgeLabelAt,
   type LinkFrame,
   MAX_ARROWS,
 } from "./render-links";
