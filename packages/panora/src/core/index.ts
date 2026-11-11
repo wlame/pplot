@@ -3,6 +3,7 @@ export * from "./camera";
 export * from "./detail";
 export * from "./flight";
 export * from "./geometry";
+export * from "./keyboard";
 export * from "./kinds";
 export * from "./links";
 export * from "./layout/compute";

@@ -918,3 +918,138 @@ test("an arrow to something off screen gets a label at the edge, and a click on 
   expect(el.getViewState()!.x).toBeCloseTo(reference.getViewState()!.x, 6);
   expect(el.selected).toBeNull(); // the click went to the label, not to what is under it
 });
+
+// ---- Keyboard and screen readers ---------------------------------------------------
+
+const treeOf = (el: PanoraMapElement) => el.shadowRoot!.querySelector<HTMLElement>("[role=tree]")!;
+const itemsOf = (el: PanoraMapElement) => [
+  ...treeOf(el).querySelectorAll<HTMLElement>("[role=treeitem]"),
+];
+const focusedItem = (el: PanoraMapElement) => el.shadowRoot!.activeElement as HTMLElement | null;
+
+/** Presses a key on whatever has the focus inside the map. */
+function press(el: PanoraMapElement, key: string, init: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+  (focusedItem(el) ?? treeOf(el)).dispatchEvent(event);
+  return event;
+}
+
+test("the map has a labelled tree that takes the keyboard focus before the buttons", async () => {
+  const el = await ready();
+  const tree = treeOf(el);
+  expect(tree.getAttribute("aria-label")).toBe("Map items");
+  expect(tree.tabIndex).toBe(0);
+  const order = [...el.shadowRoot!.querySelectorAll("[role=tree], canvas, [part=controls]")];
+  expect(order[0]).toBe(tree);
+  expect(el.shadowRoot!.querySelector("[aria-live=polite]")).not.toBeNull();
+});
+
+test("focusing the tree puts the cursor on the first item and describes its level", async () => {
+  const el = await ready();
+  treeOf(el).focus();
+  const items = itemsOf(el);
+  expect(items.map((item) => item.textContent)).toEqual(["a, group, 2 items inside", "e, note"]);
+  expect(items.map((item) => item.tabIndex)).toEqual([0, -1]);
+  expect(items[0]!.getAttribute("aria-level")).toBe("1");
+  expect(items[0]!.getAttribute("aria-setsize")).toBe("2");
+  expect(items[1]!.getAttribute("aria-posinset")).toBe("2");
+  expect(items[0]!.getAttribute("aria-expanded")).toBe("false");
+  expect(items[1]!.hasAttribute("aria-expanded")).toBe(false);
+  expect(focusedItem(el)).toBe(items[0]!);
+});
+
+test("the arrow keys move the cursor through the levels, and the view follows", async () => {
+  const el = await ready();
+  const changes = listen("view-change");
+  treeOf(el).focus();
+  expect(press(el, "ArrowDown").defaultPrevented).toBe(true);
+  expect(focusedItem(el)!.textContent).toBe("e, note");
+  press(el, "ArrowUp");
+  press(el, "ArrowRight"); // into "a"
+  expect(itemsOf(el).map((item) => item.textContent)).toEqual([
+    "b, group, 1 item inside",
+    "c, note",
+  ]);
+  expect(focusedItem(el)!.getAttribute("aria-level")).toBe("2");
+  await nextFrame();
+  expect(el.getViewState()!.w).toBeLessThan(1); // the view now shows "a", not the whole map
+  expect(changes.length).toBeGreaterThan(0);
+  press(el, "ArrowLeft"); // back out
+  expect(focusedItem(el)!.textContent).toBe("a, group, 2 items inside");
+});
+
+test("enter selects the item under the cursor, announces it, and escape clears it", async () => {
+  const el = await ready();
+  const selections = listen("node-select");
+  treeOf(el).focus();
+  press(el, "ArrowDown");
+  press(el, "Enter");
+  expect(el.selected).toBe("e");
+  expect(selections.map((s) => s.detail.id)).toEqual(["e"]);
+  expect(focusedItem(el)!.getAttribute("aria-selected")).toBe("true");
+  expect(focusedItem(el)!.textContent).toBe("e, note"); // selecting keeps the focus in place
+  const live = el.shadowRoot!.querySelector("[aria-live=polite]")!;
+  expect(live.textContent).toBe("e selected. Details are in the panel.");
+  press(el, "Escape");
+  expect(el.selected).toBeNull();
+  expect(live.textContent).toBe("Selection cleared.");
+  expect(selections.map((s) => s.detail.id)).toEqual(["e", null]);
+});
+
+test("the focus ring is drawn only while the keyboard focus is in the map", async () => {
+  const el = await ready();
+  const dashes = () =>
+    contextOf(el).calls.filter((c) => c.op === "setLineDash" && (c.args[0] as number[]).length > 0)
+      .length;
+  await nextFrame();
+  expect(dashes()).toBe(0);
+  treeOf(el).focus();
+  await nextFrame();
+  const withFocus = dashes();
+  expect(withFocus).toBeGreaterThan(0);
+  focusedItem(el)!.blur();
+  await nextFrame();
+  await nextFrame();
+  expect(dashes()).toBe(withFocus); // no new ring after the focus left
+});
+
+test("keys with a modifier, and keys that mean nothing, are left to the page", async () => {
+  const el = await ready();
+  treeOf(el).focus();
+  expect(press(el, "ArrowDown", { ctrlKey: true }).defaultPrevented).toBe(false);
+  expect(press(el, "x").defaultPrevented).toBe(false);
+  expect(press(el, "Tab").defaultPrevented).toBe(false);
+  expect(focusedItem(el)!.textContent).toBe("a, group, 2 items inside");
+});
+
+test("a click moves the keyboard cursor, so keys continue from the clicked item", async () => {
+  const el = await ready();
+  click(el, ...centreOf("e"));
+  treeOf(el).focus();
+  expect(focusedItem(el)!.textContent).toBe("e, note");
+  expect(focusedItem(el)!.getAttribute("aria-selected")).toBe("true");
+});
+
+test("zero and plus work from the keyboard, and a new map resets the tree", async () => {
+  const el = await ready();
+  const overview = el.getViewState()!;
+  treeOf(el).focus();
+  press(el, "+");
+  await nextFrame();
+  expect(el.getViewState()!.w).toBeLessThan(overview.w);
+  press(el, "0");
+  await nextFrame();
+  expect(el.getViewState()!.w).toBeCloseTo(overview.w, 6);
+  el.data = { version: 1, nodes: [n("solo")] } as CompiledMap;
+  expect(itemsOf(el)).toHaveLength(0);
+  expect(treeOf(el).tabIndex).toBe(0);
+});
+
+test("summaries and labels from the map are read as text, never as markup", async () => {
+  const map = shopMap();
+  map.nodes[4] = n("e", { label: "<i>E</i>", summary: "Does <b>things</b>." });
+  const el = await ready(map);
+  treeOf(el).focus();
+  expect(itemsOf(el)[1]!.textContent).toBe("<i>E</i>, note, Does <b>things</b>.");
+  expect(treeOf(el).querySelector("i, b")).toBeNull();
+});

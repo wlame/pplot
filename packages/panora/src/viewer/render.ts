@@ -62,6 +62,8 @@ export interface Frame {
   selected: number | null;
   /** Index of the node under the pointer, or null. It gets a stronger border. */
   hovered: number | null;
+  /** Index of the node under the keyboard cursor, or null. It gets a dashed focus ring. */
+  cursor?: number | null;
   /** What stays bright while a node is in focus, or null. Everything else is dimmed. */
   emphasis: Emphasis | null;
   /**
@@ -94,6 +96,8 @@ const DIMMED_NODE_ALPHA = 0.35;
 const FRAME_OPENNESS = 0.5;
 const MAX_CORNER_RADIUS = 10;
 const SELECTED_LINE_WIDTH = 2;
+/** Distance of the keyboard focus ring from the card. */
+const FOCUS_RING_GAP = 4;
 const CORNER_RADIUS_FRACTION = 0.06;
 /** A closed card's title: a share of the card width, within these pixel limits. */
 const CLOSED_FONT_FRACTION = 0.085;
@@ -262,6 +266,18 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       } else {
         ctx.strokeStyle = ix === hovered ? theme.cardBorderHover : theme.cardBorder;
         ctx.stroke();
+      }
+      if (ix === frame.cursor) {
+        // The keyboard focus ring: dashed, a little outside the card, so it is visible on any card.
+        const gap = FOCUS_RING_GAP;
+        ctx.beginPath();
+        ctx.roundRect(left - gap, top - gap, width + 2 * gap, height + 2 * gap, MAX_CORNER_RADIUS);
+        ctx.setLineDash([5, 3]);
+        ctx.strokeStyle = theme.accent;
+        ctx.lineWidth = SELECTED_LINE_WIDTH;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
       }
 
       if (width < MIN_LABEL_PX) return;

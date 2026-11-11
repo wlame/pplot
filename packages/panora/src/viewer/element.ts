@@ -18,6 +18,7 @@ import {
 } from "../core/camera";
 import { DEFAULT_DETAIL, type DetailSettings, hitTest, locationOf } from "../core/detail";
 import { easeInOut, type Flight, flightBetween } from "../core/flight";
+import { keyAction } from "../core/keyboard";
 import { kindOf, resolveKinds } from "../core/kinds";
 import { type LayoutTable, resolveLayout } from "../core/layout/compute";
 import {
@@ -38,6 +39,7 @@ import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
 import { type ArrowShape, arrowAt, drawLinks, type EdgeLabel, edgeLabelAt } from "./render-links";
+import { TreeMirror, VISUALLY_HIDDEN } from "./mirror";
 import { observeSurface } from "./surface";
 import { DARK_THEME, LIGHT_THEME, type Theme } from "./theme";
 
@@ -170,6 +172,7 @@ const STYLE = `
 :host([hidden]) { display: none; }
 canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; touch-action: none; cursor: grab; outline: none; }
 canvas.over-node { cursor: pointer; }
+[part="tree"], [part="announcer"] { ${VISUALLY_HIDDEN} }
 [part="status"] {
   position: absolute; inset: 0; display: grid; place-items: center; padding: 16px;
   text-align: center; font: 14px/1.4 system-ui, sans-serif; color: #5F5E5A; pointer-events: none;
@@ -248,6 +251,10 @@ const BaseElement: typeof HTMLElement =
  * Attributes: `src` (URL of a map), `no-animation` (camera moves are instant),
  * `controls="none"` (hides the on-screen buttons), `panel="none"` (hides the detail panel).
  *
+ * Keyboard: Tab moves the focus onto the map. The arrow keys move a cursor through the
+ * items (Down and Up along a level, Right into a container, Left out of it), Enter selects,
+ * Escape clears the selection, 0 shows the whole map, plus and minus zoom.
+ *
  * Events (all bubble and cross shadow boundaries): `data-error`, `node-select`,
  * `link-select`, `node-hover`, `view-change`. They report what the reader did; calling a method or setting
  * a property does not fire `node-select` or `view-change`.
@@ -273,6 +280,12 @@ export class PanoraMapElement extends BaseElement {
   #detail: DetailSettings = DEFAULT_DETAIL;
   #caches = createRenderCaches();
 
+  /** The hidden tree that screen readers read and that receives the keyboard focus. */
+  #mirror = new TreeMirror();
+  /** The node under the keyboard cursor, or null. It is not the selection. */
+  #cursor: number | null = null;
+  /** True while the keyboard focus is inside the tree; the focus ring is drawn only then. */
+  #keyboardActive = false;
   #selected: number | null = null;
   /** The selected arrow, as the pair of stand-ins it joined when it was chosen. */
   #selectedLink: { from: number; to: number } | null = null;
@@ -317,7 +330,24 @@ export class PanoraMapElement extends BaseElement {
     this.#panel.setAttribute("part", "panel");
     this.#panel.setAttribute("aria-label", "Details of the selected item");
     this.#panel.hidden = true;
-    root.append(style, this.#canvas, this.#statusElement, this.#controls, this.#panel);
+    // The tree comes first, so that the Tab key reaches the map before its buttons.
+    root.append(
+      style,
+      this.#mirror.tree,
+      this.#canvas,
+      this.#statusElement,
+      this.#controls,
+      this.#panel,
+      this.#mirror.live,
+    );
+    this.#mirror.tree.addEventListener("keydown", (event) => this.#onKey(event));
+    this.#mirror.tree.addEventListener("focusin", () => this.#onTreeFocus());
+    this.#mirror.tree.addEventListener("focusout", (event) => {
+      // Focus that moves between items of the tree stays "inside".
+      if (this.#mirror.tree.contains(event.relatedTarget as Node | null)) return;
+      this.#keyboardActive = false;
+      this.#schedule();
+    });
     this.#showStatus();
   }
 
@@ -826,6 +856,7 @@ export class PanoraMapElement extends BaseElement {
   #setSelected(ix: number | null): void {
     this.#selected = ix;
     this.#selectedLink = null;
+    this.#mirror.setSelected(ix);
     this.#renderPanel();
     this.#schedule();
   }
@@ -974,6 +1005,71 @@ export class PanoraMapElement extends BaseElement {
     }
   }
 
+  // ---- Keyboard ----------------------------------------------------------------
+
+  /** The keyboard focus entered the tree: make sure there is a cursor and show the focus ring. */
+  #onTreeFocus(): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    this.#keyboardActive = true;
+    if (this.#cursor === null) {
+      const start = this.#selected ?? scene.index.topLevel[0];
+      if (start === undefined) return;
+      this.#placeCursor(start);
+    } else if (this.shadowRoot?.activeElement === this.#mirror.tree) {
+      // The focus landed on the tree itself, not on an item: hand it to the cursor's item.
+      this.#placeCursor(this.#cursor);
+    }
+    this.#schedule();
+  }
+
+  /** Puts the cursor on a node, rebuilds the hidden tree for its level, and keeps the focus on it. */
+  #placeCursor(ix: number): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    this.#cursor = ix;
+    const item = this.#mirror.render(scene.index, scene.kinds, ix, this.#selected);
+    if (this.#keyboardActive) item.focus({ preventScroll: true });
+    this.#schedule();
+  }
+
+  #onKey(event: KeyboardEvent): void {
+    const scene = this.#scene;
+    // Keys with Ctrl, Alt or Cmd belong to the browser or the page.
+    if (!scene || event.ctrlKey || event.altKey || event.metaKey) return;
+    const action = keyAction(scene.index, this.#cursor, event.key);
+    if (!action) return;
+    event.preventDefault(); // otherwise arrow keys and Space would scroll the page
+    if (action.kind === "move") {
+      this.#placeCursor(action.to);
+      // Show the level the cursor is on: the container around it, or the whole map.
+      void this.#flyToNode(scene.index.parent[action.to]!, true);
+    } else if (action.kind === "select") {
+      const node = this.#cursor;
+      if (node === null) return;
+      const hadLink = this.#selectedLink !== null;
+      if (node === this.#selected && !hadLink) return;
+      this.#setSelected(node);
+      if (hadLink) this.#emit("link-select", this.#linkDetail(null));
+      this.#emit("node-select", this.#nodeDetail(node));
+      this.#mirror.announce(
+        `${labelOf(scene.index.nodes[node]!)} selected. Details are in the panel.`,
+      );
+    } else if (action.kind === "clear") {
+      const hadLink = this.#selectedLink !== null;
+      const hadNode = this.#selected !== null;
+      if (!hadLink && !hadNode) return;
+      this.#setSelected(null);
+      if (hadLink) this.#emit("link-select", this.#linkDetail(null));
+      if (hadNode) this.#emit("node-select", this.#nodeDetail(null));
+      this.#mirror.announce("Selection cleared.");
+    } else if (action.kind === "fit") {
+      void this.#flyToNode(ROOT, true);
+    } else {
+      this.#buttonZoom(action.factor);
+    }
+  }
+
   // ---- Pointing ----------------------------------------------------------------
 
   #nodeAt(px: number, py: number): number | null {
@@ -1041,6 +1137,8 @@ export class PanoraMapElement extends BaseElement {
     const hadLink = this.#selectedLink !== null;
     if (node === this.#selected && !hadLink) return;
     const nodeChanged = node !== this.#selected;
+    // The keyboard cursor follows the pointer, so that keys continue from the clicked item.
+    if (node !== null) this.#placeCursor(node);
     this.#setSelected(node);
     if (hadLink) this.#emit("link-select", this.#linkDetail(null));
     if (nodeChanged) this.#emit("node-select", this.#nodeDetail(node));
@@ -1057,6 +1155,8 @@ export class PanoraMapElement extends BaseElement {
     this.#hoveredArrow = null;
     this.#arrowShapes.length = 0;
     this.#edgeLabels.length = 0;
+    this.#cursor = null;
+    this.#mirror.clear();
     this.#canvas.classList.remove("over-node");
   }
 
@@ -1124,6 +1224,7 @@ export class PanoraMapElement extends BaseElement {
       detail: this.#detail,
       selected: this.#selected,
       hovered: this.#hovered,
+      cursor: this.#keyboardActive ? this.#cursor : null,
       emphasis,
     };
     // Three layers: the frames of open containers, then the arrows, then the cards. An arrow
