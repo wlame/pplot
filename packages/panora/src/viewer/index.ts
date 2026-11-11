@@ -1,6 +1,7 @@
 /** The browser layer: the element and the pieces a host page may want to reuse. */
 export {
   type DataErrorDetail,
+  type LinkEventDetail,
   type MapStatus,
   type NodeEventDetail,
   PanoraMapElement,
@@ -9,5 +10,12 @@ export {
   type ViewState,
 } from "./element";
 export { type Ctx2D, createRenderCaches, drawFrame, type Frame, type RenderCaches } from "./render";
-export { drawLinks, type LinkFrame, MAX_ARROWS } from "./render-links";
+export {
+  ARROW_HIT_PX,
+  type ArrowShape,
+  arrowAt,
+  drawLinks,
+  type LinkFrame,
+  MAX_ARROWS,
+} from "./render-links";
 export { DARK_THEME, LIGHT_THEME, type Theme } from "./theme";

@@ -108,3 +108,18 @@ test("text measurements are cached between frames", () => {
   drawFrame(ctx, frameFor(shopMap()), cache);
   expect(ctx.calls.filter((c) => c.op === "measureText").length).toBe(first);
 });
+
+test("an arrow is found near its curve and not far from it", () => {
+  const { arrowAt, ARROW_HIT_PX } =
+    require("../../src/viewer/render-links") as typeof import("../../src/viewer/render-links");
+  const shapes = [
+    { key: 7, x0: 0, y0: 0, cx: 50, cy: 20, x1: 100, y1: 0 },
+    { key: 9, x0: 0, y0: 100, cx: 50, cy: 100, x1: 100, y1: 100 },
+  ];
+  expect(arrowAt(shapes, 50, 15)).toBe(7); // the curve's middle is at y = 15
+  expect(arrowAt(shapes, 50, 15 + ARROW_HIT_PX - 1)).toBe(7);
+  expect(arrowAt(shapes, 50, 60)).toBeNull();
+  expect(arrowAt(shapes, 50, 98)).toBe(9);
+  expect(arrowAt(shapes, -3, 0)).toBe(7); // just before the start
+  expect(arrowAt([], 0, 0)).toBeNull();
+});

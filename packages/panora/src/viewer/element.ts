@@ -23,6 +23,8 @@ import { type LayoutTable, resolveLayout } from "../core/layout/compute";
 import {
   buildLinks,
   emphasisFor,
+  emphasisForPair,
+  linksOfPair,
   FramePlacements,
   groupLinks,
   isAncestorOrSelf,
@@ -31,11 +33,11 @@ import {
   siblingLinks,
 } from "../core/links";
 import { buildIndex, labelOf, type MapIndex, ROOT } from "../core/tree";
-import type { CompiledMap, MapNode, NodeId, Problem, ResolvedKind } from "../core/types";
+import type { CompiledMap, MapLink, MapNode, NodeId, Problem, ResolvedKind } from "../core/types";
 import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
-import { drawLinks } from "./render-links";
+import { type ArrowShape, arrowAt, drawLinks } from "./render-links";
 import { observeSurface } from "./surface";
 import { DARK_THEME, LIGHT_THEME, type Theme } from "./theme";
 
@@ -51,6 +53,15 @@ export interface DataErrorDetail {
 export interface NodeEventDetail {
   id: NodeId | null;
   node: MapNode | null;
+}
+
+/** Detail of the `link-select` event. `from` and `to` are null when the selection was cleared. */
+export interface LinkEventDetail {
+  /** The two nodes the chosen arrow joined on screen. For a merged arrow these are containers. */
+  from: NodeId | null;
+  to: NodeId | null;
+  /** The links behind the arrow, as they are in the map data (with their `meta`). */
+  links: MapLink[];
 }
 
 /**
@@ -208,7 +219,7 @@ const BaseElement: typeof HTMLElement =
  * `controls="none"` (hides the on-screen buttons), `panel="none"` (hides the detail panel).
  *
  * Events (all bubble and cross shadow boundaries): `data-error`, `node-select`,
- * `node-hover`, `view-change`. They report what the reader did; calling a method or setting
+ * `link-select`, `node-hover`, `view-change`. They report what the reader did; calling a method or setting
  * a property does not fire `node-select` or `view-change`.
  */
 export class PanoraMapElement extends BaseElement {
@@ -233,6 +244,12 @@ export class PanoraMapElement extends BaseElement {
   #caches = createRenderCaches();
 
   #selected: number | null = null;
+  /** The selected arrow, as the pair of stand-ins it joined when it was chosen. */
+  #selectedLink: { from: number; to: number } | null = null;
+  /** Key of the arrow under the pointer, or null. */
+  #hoveredArrow: number | null = null;
+  /** The shapes of the arrows of the last frame, for hit testing. */
+  #arrowShapes: ArrowShape[] = [];
   #hovered: number | null = null;
   #flight: ActiveFlight | null = null;
   /** A view to restore as soon as the element has data and a size. */
@@ -776,6 +793,7 @@ export class PanoraMapElement extends BaseElement {
 
   #setSelected(ix: number | null): void {
     this.#selected = ix;
+    this.#selectedLink = null;
     this.#renderPanel();
     this.#schedule();
   }
@@ -795,6 +813,11 @@ export class PanoraMapElement extends BaseElement {
     panel.replaceChildren();
     const scene = this.#scene;
     const ix = this.#selected;
+    if (scene && this.#selectedLink) {
+      panel.hidden = false;
+      this.#renderLinkPanel(panel, this.#selectedLink);
+      return;
+    }
     if (!scene || ix === null) {
       panel.hidden = true;
       return;
@@ -835,6 +858,66 @@ export class PanoraMapElement extends BaseElement {
     this.#addLinkList(panel, "Comes from", incoming);
   }
 
+  /** Fills the panel for a selected arrow: its two ends and every link behind it. */
+  #renderLinkPanel(panel: HTMLElement, pair: { from: number; to: number }): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    const { index } = scene;
+    const source = this.#map?.links ?? [];
+    const members = linksOfPair(index, scene.links, pair.from, pair.to);
+    const fromLabel = labelOf(index.nodes[pair.from]!);
+    const toLabel = labelOf(index.nodes[pair.to]!);
+    this.#add(panel, "h2", `${fromLabel} → ${toLabel}`);
+    this.#add(panel, "div", members.length === 1 ? "1 link" : `${members.length} links`, "kind");
+    this.#addLinkList(panel, "Ends", [
+      [pair.from, `From: ${fromLabel}`],
+      [pair.to, `To: ${toLabel}`],
+    ]);
+    for (const i of members.slice(0, MAX_PANEL_LINKS)) {
+      const link = source[scene.links.original[i]!];
+      if (!link) continue;
+      const what = [link.kind, link.label].filter(Boolean).join(": ");
+      this.#add(panel, "h3", what || "link");
+      if (link.description) this.#add(panel, "p", link.description);
+      const list = document.createElement("ul");
+      const ends = [
+        [scene.links.from[i]!, "from"],
+        [scene.links.to[i]!, "to"],
+      ] as const;
+      for (const [end, prefix] of ends) {
+        const item = document.createElement("li");
+        this.#addNodeButton(item, end, `${prefix} ${labelOf(index.nodes[end]!)}`);
+        list.append(item);
+      }
+      panel.append(list);
+      // Extra data on a link is shown as "name: value" lines of plain text.
+      if (link.meta && Object.keys(link.meta).length > 0) {
+        const lines = Object.entries(link.meta).map(
+          ([name, value]) =>
+            `${name}: ${typeof value === "string" ? value : JSON.stringify(value)}`,
+        );
+        this.#add(panel, "pre", lines.join("\n"));
+      }
+    }
+    if (members.length > MAX_PANEL_LINKS) {
+      this.#add(panel, "div", `and ${members.length - MAX_PANEL_LINKS} more`, "note");
+    }
+  }
+
+  /** Adds a button that selects a node and flies to it. This is a reader action, so it fires events. */
+  #addNodeButton(parent: HTMLElement, node: number, text: string): void {
+    const button = this.#add(parent, "button", text) as HTMLButtonElement;
+    button.type = "button";
+    button.title = this.#idOf(node) ?? "";
+    button.addEventListener("click", () => {
+      const hadLink = this.#selectedLink !== null;
+      this.#setSelected(node);
+      if (hadLink) this.#emit("link-select", this.#linkDetail(null));
+      this.#emit("node-select", this.#nodeDetail(node));
+      void this.#flyToNode(node, true);
+    });
+  }
+
   #addLinkList(
     panel: HTMLElement,
     title: string,
@@ -845,15 +928,7 @@ export class PanoraMapElement extends BaseElement {
     const list = document.createElement("ul");
     for (const [other, text] of entries.slice(0, MAX_PANEL_LINKS)) {
       const item = document.createElement("li");
-      const button = this.#add(item, "button", text) as HTMLButtonElement;
-      button.type = "button";
-      button.title = this.#idOf(other) ?? "";
-      // Choosing a link is a reader action: it selects that node, flies to it and fires events.
-      button.addEventListener("click", () => {
-        this.#setSelected(other);
-        this.#emit("node-select", this.#nodeDetail(other));
-        void this.#flyToNode(other, true);
-      });
+      this.#addNodeButton(item, other, text);
       list.append(item);
     }
     panel.append(list);
@@ -875,11 +950,57 @@ export class PanoraMapElement extends BaseElement {
     return { id: node?.id ?? null, node };
   }
 
+  /**
+   * What is under a point: a card, an arrow, or the frame of an open container.
+   * Arrows lie over frames and under cards, so a card wins over an arrow, and an arrow wins
+   * over the frame behind it.
+   */
+  #thingAt(px: number, py: number): { node: number | null; arrow: number | null } {
+    const node = this.#nodeAt(px, py);
+    const isCard = node !== null && (this.#scene?.placements.presence[node] ?? 0) >= 0.5;
+    if (isCard) return { node, arrow: null };
+    const arrow = arrowAt(this.#arrowShapes, px, py);
+    return arrow === null ? { node, arrow: null } : { node: null, arrow };
+  }
+
+  #linkDetail(pair: { from: number; to: number } | null): LinkEventDetail {
+    const scene = this.#scene;
+    if (!scene || !pair) return { from: null, to: null, links: [] };
+    const source = this.#map?.links ?? [];
+    const members = linksOfPair(scene.index, scene.links, pair.from, pair.to);
+    return {
+      from: this.#idOf(pair.from),
+      to: this.#idOf(pair.to),
+      links: members.map((i) => source[scene.links.original[i]!]!),
+    };
+  }
+
+  #selectLink(pair: { from: number; to: number } | null): void {
+    this.#selected = null;
+    this.#selectedLink = pair;
+    this.#renderPanel();
+    this.#schedule();
+  }
+
   #clickAt(px: number, py: number): void {
-    const ix = this.#nodeAt(px, py);
-    if (ix === this.#selected) return;
-    this.#setSelected(ix);
-    this.#emit("node-select", this.#nodeDetail(ix));
+    const { node, arrow } = this.#thingAt(px, py);
+    const group = arrow === null ? undefined : this.#scene?.groups.get(arrow);
+    if (group) {
+      const pair = { from: group.from, to: group.to };
+      const same = this.#selectedLink?.from === pair.from && this.#selectedLink?.to === pair.to;
+      if (same) return;
+      const hadNode = this.#selected !== null;
+      this.#selectLink(pair);
+      if (hadNode) this.#emit("node-select", this.#nodeDetail(null));
+      this.#emit("link-select", this.#linkDetail(pair));
+      return;
+    }
+    const hadLink = this.#selectedLink !== null;
+    if (node === this.#selected && !hadLink) return;
+    const nodeChanged = node !== this.#selected;
+    this.#setSelected(node);
+    if (hadLink) this.#emit("link-select", this.#linkDetail(null));
+    if (nodeChanged) this.#emit("node-select", this.#nodeDetail(node));
   }
 
   #doubleClickAt(px: number, py: number): void {
@@ -890,14 +1011,21 @@ export class PanoraMapElement extends BaseElement {
   /** Forgets the hovered node without an event, for when the map itself goes away. */
   #clearHover(): void {
     this.#hovered = null;
+    this.#hoveredArrow = null;
+    this.#arrowShapes.length = 0;
     this.#canvas.classList.remove("over-node");
   }
 
   #hoverAt(px: number | null, py: number | null): void {
-    const ix = px === null || py === null ? null : this.#nodeAt(px, py);
+    const thing = px === null || py === null ? { node: null, arrow: null } : this.#thingAt(px, py);
+    const ix = thing.node;
+    if (thing.arrow !== this.#hoveredArrow) {
+      this.#hoveredArrow = thing.arrow;
+      this.#schedule();
+    }
+    this.#canvas.classList.toggle("over-node", ix !== null || thing.arrow !== null);
     if (ix === this.#hovered) return;
     this.#hovered = ix;
-    this.#canvas.classList.toggle("over-node", ix !== null);
     this.#schedule();
     this.#emit("node-hover", this.#nodeDetail(ix));
   }
@@ -930,8 +1058,15 @@ export class PanoraMapElement extends BaseElement {
     const scene = this.#scene;
     scene.placements.begin(this.#camera, this.#viewport, this.#detail);
     groupLinks(scene.index, scene.links, scene.placements, scene.groups);
-    const focus = this.#hovered ?? this.#selected;
-    const emphasis = focus === null ? null : emphasisFor(scene.index, scene.groups, focus);
+    // The focus is, in this order: the hovered node, the selected arrow, the selected node.
+    const focus = this.#hovered ?? (this.#selectedLink ? null : this.#selected);
+    const pair = this.#selectedLink;
+    const emphasis =
+      focus !== null
+        ? emphasisFor(scene.index, scene.groups, focus)
+        : pair
+          ? emphasisForPair(scene.index, scene.groups, pair.from, pair.to)
+          : null;
     const frame = {
       index: this.#scene.index,
       layout: this.#scene.layout,
@@ -958,6 +1093,8 @@ export class PanoraMapElement extends BaseElement {
         viewport: this.#viewport,
         theme: this.#theme,
         emphasis,
+        hoveredGroup: this.#hoveredArrow,
+        shapes: this.#arrowShapes,
       },
       this.#caches,
     );

@@ -6,7 +6,8 @@
  *   1. break cycles, so that every link has a direction "forward";
  *   2. give each child a layer: one more than the deepest child that links to it;
  *   3. order the children inside each layer to reduce crossings;
- *   4. turn layers and positions into rectangles.
+ *   4. turn layers and positions into rectangles, splitting layers that are too long and
+ *      choosing the flow direction so that the picture fits the space.
  *
  * Every tie is broken by declared order, so the result is deterministic.
  */
@@ -16,6 +17,12 @@ import type { LayoutRequest, LayoutStrategy } from "./strategy";
 /** Space between layers and between cards in a layer, as shares of the cell size. */
 const LAYER_GAP_FRACTION = 0.55;
 const CARD_GAP_FRACTION = 0.3;
+/**
+ * How much better (on the logarithmic misfit scale) an arrangement must fit the space before
+ * a layer is split into several columns, or before the flow is turned by 90 degrees.
+ */
+const SPLIT_GAIN = 0.1;
+const TURN_GAIN = 0.3;
 /** How many times the ordering sweeps down and up the layers. */
 const ORDERING_SWEEPS = 6;
 
@@ -151,18 +158,70 @@ export const layeredLayout: LayoutStrategy = (request: LayoutRequest): Float64Ar
     cellWidth = Math.max(cellWidth, child.ratio * scale);
     cellHeight = Math.max(cellHeight, scale);
   }
-  // Layers run along the main direction. Without a hint, a wide target flows to the right.
-  const flowRight = hints.direction ? hints.direction === "right" : targetRatio >= 1;
-  const alongStep = flowRight
-    ? cellWidth * (1 + LAYER_GAP_FRACTION)
-    : cellHeight * (1 + LAYER_GAP_FRACTION * 1.6);
-  const acrossStep = flowRight
-    ? cellHeight * (1 + CARD_GAP_FRACTION)
-    : cellWidth * (1 + CARD_GAP_FRACTION * 0.6);
+
+  /** Step sizes along the flow and across it, for a direction. */
+  const steps = (flowRight: boolean) => ({
+    along: flowRight
+      ? cellWidth * (1 + LAYER_GAP_FRACTION)
+      : cellHeight * (1 + LAYER_GAP_FRACTION * 1.6),
+    across: flowRight
+      ? cellHeight * (1 + CARD_GAP_FRACTION)
+      : cellWidth * (1 + CARD_GAP_FRACTION * 0.6),
+  });
+
+  /**
+   * How far the picture's shape is from the target shape, for a direction and a largest
+   * allowed layer length. 0 is a perfect fit; the scale is logarithmic.
+   */
+  const misfit = (flowRight: boolean, cap: number): number => {
+    const { along, across } = steps(flowRight);
+    let columns = 0;
+    let longest = 0;
+    for (const members of layers) {
+      const pieces = Math.ceil(members.length / cap);
+      columns += pieces;
+      longest = Math.max(longest, Math.ceil(members.length / pieces));
+    }
+    const alongSize = (columns - 1) * along + (flowRight ? cellWidth : cellHeight);
+    const acrossSize = (longest - 1) * across + (flowRight ? cellHeight : cellWidth);
+    const ratio = flowRight ? alongSize / acrossSize : acrossSize / alongSize;
+    return Math.abs(Math.log(ratio / targetRatio));
+  };
+
+  // Choose the direction and the layer length. The plain arrangement (the default direction,
+  // layers not split) is kept unless another one fits the space clearly better: splitting a
+  // layer and turning the flow both make the picture a little harder to read.
   const tallest = Math.max(...layers.map((members) => members.length));
-  layers.forEach((members, l) => {
-    // Shorter layers are centred against the longest one.
-    const offset = ((tallest - members.length) * acrossStep) / 2;
+  const defaultRight = hints.direction ? hints.direction === "right" : targetRatio >= 1;
+  const directions = hints.direction ? [defaultRight] : [defaultRight, !defaultRight];
+  let flowRight = defaultRight;
+  let cap = tallest;
+  let best = misfit(flowRight, cap);
+  for (const candidate of directions) {
+    for (let length = tallest; length >= 1; length--) {
+      const needed = candidate === defaultRight ? SPLIT_GAIN : TURN_GAIN;
+      const score = misfit(candidate, length);
+      if (score < best - needed) {
+        best = score;
+        flowRight = candidate;
+        cap = length;
+      }
+    }
+  }
+
+  // Split layers that are longer than the chosen length into equal pieces, side by side.
+  const columns: number[][] = [];
+  for (const members of layers) {
+    const pieces = Math.ceil(members.length / cap);
+    const size = Math.ceil(members.length / pieces);
+    for (let i = 0; i < members.length; i += size) columns.push(members.slice(i, i + size));
+  }
+
+  const { along: alongStep, across: acrossStep } = steps(flowRight);
+  const longestColumn = Math.max(...columns.map((members) => members.length));
+  columns.forEach((members, l) => {
+    // Shorter columns are centred against the longest one.
+    const offset = ((longestColumn - members.length) * acrossStep) / 2;
     members.forEach((node, i) => {
       const child = children[node]!;
       const scale = scaleForWeight(child.weight);

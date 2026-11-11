@@ -345,3 +345,51 @@ export function emphasisFor(
   }
   return { whole, path, groups: related };
 }
+
+/** True when the two nodes are the same or one contains the other. */
+function related(index: MapIndex, a: number, b: number): boolean {
+  return isAncestorOrSelf(index, a, b) || isAncestorOrSelf(index, b, a);
+}
+
+/**
+ * What to highlight for one arrow, given the pair of stand-ins it joined when it was chosen.
+ * The pair stays meaningful while the reader zooms: after an end opens, the arrows of the
+ * nodes inside it are highlighted; after it closes into a container, that container's arrow.
+ */
+export function emphasisForPair(
+  index: MapIndex,
+  groups: Map<number, LinkGroup>,
+  from: number,
+  to: number,
+): Emphasis {
+  const whole = new Set<number>();
+  const path = new Set<number>();
+  const matching = new Set<number>();
+  for (const [key, group] of groups) {
+    if (!related(index, from, group.from) || !related(index, to, group.to)) continue;
+    matching.add(key);
+    whole.add(group.from);
+    whole.add(group.to);
+  }
+  for (const node of whole) {
+    for (let at = index.parent[node]!; at !== ROOT; at = index.parent[at]!) path.add(at);
+  }
+  return { whole, path, groups: matching };
+}
+
+/**
+ * The links behind one arrow: every link that starts inside `from` and ends inside `to`.
+ * Returns positions in the link table.
+ */
+export function linksOfPair(index: MapIndex, links: LinkTable, from: number, to: number): number[] {
+  const members: number[] = [];
+  for (let i = 0; i < links.count; i++) {
+    if (
+      isAncestorOrSelf(index, from, links.from[i]!) &&
+      isAncestorOrSelf(index, to, links.to[i]!)
+    ) {
+      members.push(i);
+    }
+  }
+  return members;
+}

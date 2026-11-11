@@ -770,3 +770,96 @@ test("loading another map clears the selection and the panel", async () => {
   expect(el.selected).toBeNull();
   expect(el.shadowRoot!.querySelector<HTMLElement>("[part=panel]")!.hidden).toBe(true);
 });
+
+// ---- Arrows -------------------------------------------------------------------
+
+/** The shop map with data on its links. At the overview, "a/c -> e" is drawn from "a/c". */
+function linkedMap(): CompiledMap {
+  const map = shopMap();
+  map.links = [
+    {
+      from: "a/c",
+      to: "e",
+      kind: "calls",
+      label: "GET /e",
+      description: "Reads e.",
+      meta: { retries: 3 },
+    },
+  ];
+  return map;
+}
+
+/** A point on the only arrow of `linkedMap`, found from the shapes the element drew. */
+async function arrowPoint(el: PanoraMapElement): Promise<[number, number]> {
+  await nextFrame();
+  const moves = contextOf(el).calls.filter((c) => c.op === "bezierCurveTo");
+  const last = moves[moves.length - 1]!.args as number[];
+  // bezierCurveTo(cx, cy, cx, cy, x1, y1): the control point lies close to the curve's middle.
+  return [last[0]!, last[1]!];
+}
+
+test("clicking an arrow selects it, fires link-select with its links, and shows them in the panel", async () => {
+  const el = await ready(linkedMap());
+  const selections = listen("link-select");
+  const nodeSelections = listen("node-select");
+  const [x, y] = await arrowPoint(el);
+  click(el, x, y);
+  expect(selections).toHaveLength(1);
+  const detail = selections[0]!.detail;
+  expect(detail.to).toBe("e");
+  expect(detail.links).toEqual(linkedMap().links);
+  expect(nodeSelections).toHaveLength(0);
+  expect(el.selected).toBeNull();
+  const panel = el.shadowRoot!.querySelector<HTMLElement>("[part=panel]")!;
+  expect(panel.hidden).toBe(false);
+  expect(panel.querySelector("h2")!.textContent).toContain("→ e");
+  expect(panel.textContent).toContain("calls: GET /e");
+  expect(panel.textContent).toContain("Reads e.");
+  expect(panel.textContent).toContain("retries: 3");
+  click(el, x, y); // the same arrow again is not a change
+  expect(selections).toHaveLength(1);
+});
+
+test("clicking a node after an arrow clears the arrow selection with an event", async () => {
+  const el = await ready(linkedMap());
+  const selections = listen("link-select");
+  const [x, y] = await arrowPoint(el);
+  click(el, x, y);
+  click(el, ...centreOf("e"));
+  expect(selections).toHaveLength(2);
+  expect(selections[1]!.detail).toEqual({ from: null, to: null, links: [] });
+  expect(el.selected).toBe("e");
+});
+
+test("a card in front of an arrow is chosen before the arrow", async () => {
+  const el = await ready(linkedMap());
+  const selections = listen("link-select");
+  click(el, ...centreOf("e"));
+  expect(selections).toHaveLength(0);
+  expect(el.selected).toBe("e");
+});
+
+test("hovering an arrow shows the pointer cursor and redraws", async () => {
+  const el = await ready(linkedMap());
+  const [x, y] = await arrowPoint(el);
+  const before = contextOf(el).calls.length;
+  canvasOf(el).dispatchEvent(
+    new PointerEvent("pointermove", { pointerId: 1, clientX: x, clientY: y }),
+  );
+  expect(canvasOf(el).classList.contains("over-node")).toBe(true);
+  await nextFrame();
+  expect(contextOf(el).calls.length).toBeGreaterThan(before);
+  canvasOf(el).dispatchEvent(new PointerEvent("pointerleave", { pointerId: 1 }));
+  expect(canvasOf(el).classList.contains("over-node")).toBe(false);
+});
+
+test("the ends listed in an arrow's panel select their node", async () => {
+  const el = await ready(linkedMap());
+  const [x, y] = await arrowPoint(el);
+  click(el, x, y);
+  const nodeSelections = listen("node-select");
+  const buttons = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>("[part=panel] li button")];
+  buttons.find((b) => b.textContent === "To: e")!.click();
+  expect(el.selected).toBe("e");
+  expect(nodeSelections.map((s) => s.detail.id)).toEqual(["e"]);
+});

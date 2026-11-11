@@ -91,3 +91,53 @@ test("the result is deterministic and ignores links to unknown children", () => 
   expect(run(5, links)).toEqual(run(5, links));
   expect(run(0, [])).toEqual([]);
 });
+
+function shape(r: Array<{ x: number; y: number; w: number; h: number }>) {
+  const width = Math.max(...r.map((p) => p.x + p.w)) - Math.min(...r.map((p) => p.x));
+  const height = Math.max(...r.map((p) => p.y + p.h)) - Math.min(...r.map((p) => p.y));
+  return width / height;
+}
+
+test("a layer that is much too long is split into columns, and the picture fits the space better", () => {
+  // Twelve sources that all link to one target: one layer of twelve and one of one.
+  const links = Array.from({ length: 12 }, (_, i): [number, number] => [i, 12]);
+  const r = run(13, links);
+  const columnsOfSources = new Set(r.slice(0, 12).map((p) => p.x)).size;
+  expect(columnsOfSources).toBeGreaterThan(1);
+  // Target ratio 2: one column of twelve would have a ratio near 0.3.
+  expect(shape(r)).toBeGreaterThan(1);
+  expect(shape(r)).toBeLessThan(4);
+  // Every source is still before the target in the flow direction.
+  for (const source of r.slice(0, 12)) expect(source.x).toBeLessThan(r[12]!.x);
+  for (let i = 0; i < r.length; i++)
+    for (let j = i + 1; j < r.length; j++) expect(overlaps(r[i]!, r[j]!)).toBe(false);
+});
+
+test("a long chain turns downwards in a tall space, unless a hint fixes the direction", () => {
+  const chain: Array<[number, number]> = [
+    [0, 1],
+    [1, 2],
+    [2, 3],
+    [3, 4],
+    [4, 5],
+  ];
+  const request = (hints: LayoutRequest["hints"]): LayoutRequest => ({
+    targetRatio: 0.5,
+    children: Array.from({ length: 6 }, () => ({ weight: 1, ratio: 1.6 })),
+    links: chain.map(([from, to]): SiblingLink => ({ from, to, weight: 1 })),
+    hints,
+  });
+  const free = layeredLayout(request({}));
+  expect(free[1 * 4 + 1]!).toBeGreaterThan(free[1]!); // the second card is below the first
+  const fixed = layeredLayout(request({ direction: "right" }));
+  expect(fixed[1 * 4]!).toBeGreaterThan(fixed[0]!); // the second card is right of the first
+});
+
+test("a small graph that already fits is left in its plain arrangement", () => {
+  const r = run(4, [
+    [0, 1],
+    [1, 2],
+    [2, 3],
+  ]);
+  expect(new Set(r.map((p) => p.y)).size).toBe(1);
+});

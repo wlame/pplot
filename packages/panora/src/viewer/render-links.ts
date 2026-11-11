@@ -18,6 +18,62 @@ export interface LinkFrame {
   theme: Theme;
   /** What is highlighted, or null when nothing is in focus. */
   emphasis: Emphasis | null;
+  /** Key of the arrow under the pointer, or null. It is drawn stronger. */
+  hoveredGroup?: number | null;
+  /** When given, it is emptied and then filled with the shape of every arrow drawn, for hit testing. */
+  shapes?: ArrowShape[];
+}
+
+/** The curve of one drawn arrow: start, control point and end, in CSS pixels. */
+export interface ArrowShape {
+  /** Key of the arrow in the group map. */
+  key: number;
+  x0: number;
+  y0: number;
+  cx: number;
+  cy: number;
+  x1: number;
+  y1: number;
+}
+
+/** How close, in pixels, the pointer must be to an arrow to count as "on" it. */
+export const ARROW_HIT_PX = 7;
+const HIT_SAMPLES = 16;
+
+/**
+ * The arrow nearest to a point, if one is within {@link ARROW_HIT_PX}. Returns its key.
+ * Each curve is checked as a chain of short straight pieces.
+ */
+export function arrowAt(shapes: readonly ArrowShape[], px: number, py: number): number | null {
+  let best: number | null = null;
+  let bestDistance = ARROW_HIT_PX;
+  for (const shape of shapes) {
+    let ax = shape.x0;
+    let ay = shape.y0;
+    for (let i = 1; i <= HIT_SAMPLES; i++) {
+      const t = i / HIT_SAMPLES;
+      const u = 1 - t;
+      // A cubic curve whose two control points are the same point.
+      const bx = u * u * u * shape.x0 + 3 * u * t * shape.cx + t * t * t * shape.x1;
+      const by = u * u * u * shape.y0 + 3 * u * t * shape.cy + t * t * t * shape.y1;
+      // Distance from the point to the piece from (ax, ay) to (bx, by).
+      const dx = bx - ax;
+      const dy = by - ay;
+      const lengthSquared = dx * dx + dy * dy;
+      const along =
+        lengthSquared === 0
+          ? 0
+          : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+      const distance = Math.hypot(px - (ax + dx * along), py - (ay + dy * along));
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = shape.key;
+      }
+      ax = bx;
+      ay = by;
+    }
+  }
+  return best;
 }
 
 /** At most this many arrows are drawn in one frame; the rest is counted and reported. */
@@ -90,6 +146,7 @@ export function drawLinks(
   caches: RenderCaches,
 ): { drawn: number; omitted: number } {
   const { groups, placements, viewport, theme, emphasis } = frame;
+  if (frame.shapes) frame.shapes.length = 0;
   if (groups.size === 0) return { drawn: 0, omitted: 0 };
 
   // Choose what to draw. Over the budget, the heaviest arrows win; related arrows always stay.
@@ -156,10 +213,11 @@ export function drawLinks(
     const length = Math.hypot(x1 - x0, y1 - y0);
     if (length < MIN_ARROW_LENGTH_PX) continue;
 
-    const related = emphasis?.groups.has(key) ?? false;
+    const hovered = frame.hoveredGroup === key;
+    const related = hovered || (emphasis?.groups.has(key) ?? false);
     const base = emphasis ? (related ? 1 : DIMMED_ALPHA) : QUIET_ALPHA;
     const color = related ? theme.accent : theme.link;
-    const lineWidth = Math.min(4, 1 + Math.log2(group.count) * 0.6);
+    const lineWidth = Math.min(4, 1 + Math.log2(group.count) * 0.6) + (hovered ? 1 : 0);
     // The curve bows to one side of its direction, so A→B and B→A do not lie on each other.
     const nx = -(y1 - y0) / length;
     const ny = (x1 - x0) / length;
@@ -173,6 +231,7 @@ export function drawLinks(
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.bezierCurveTo(cx, cy, cx, cy, x1, y1);
+    frame.shapes?.push({ key, x0, y0, cx, cy, x1, y1 });
     ctx.stroke();
 
     if (!endCut) {
@@ -202,8 +261,8 @@ export function drawLinks(
     const textWidth = Math.min(measure(caption), length * 0.6);
     captions.push([
       caption,
-      0.25 * x0 + 0.5 * cx + 0.25 * x1,
-      0.25 * y0 + 0.5 * cy + 0.25 * y1,
+      0.125 * x0 + 0.75 * cx + 0.125 * x1,
+      0.125 * y0 + 0.75 * cy + 0.125 * y1,
       textWidth,
       group.strength,
       related,
