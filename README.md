@@ -41,6 +41,23 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
 - The buttons at the bottom right zoom, go up one level, and show the whole map.
 - The page keeps the map, the view and the selection in the URL.
 
+Keyboard: press Tab until the map has the focus (a dashed ring marks the current item).
+
+| Key          | Action                                  |
+| ------------ | --------------------------------------- |
+| Down, Up     | Next or previous item on the same level |
+| Right        | Into the item: its first inner item     |
+| Left         | Out: the item around the current one    |
+| Home, End    | First or last item of the level         |
+| Enter, Space | Select the item and open its details    |
+| Escape       | Clear the selection                     |
+| 0            | Show the whole map                      |
+| +, -         | Zoom in, zoom out                       |
+
+Screen readers read the map as a tree: each item is announced with its name, kind, number
+of inner items, summary, level and position ("3 of 7"). Selections are spoken, and the detail
+panel is ordinary page content.
+
 ## Commands
 
 ```bash

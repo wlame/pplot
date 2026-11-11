@@ -79,5 +79,9 @@ not install one.
   same order (`#thingAt` in `element.ts`): a card wins over an arrow, an arrow over a frame.
   A selected arrow is remembered as its pair of stand-ins, so it survives zooming.
 - The simulated DOM drops `deltaY` on wheel events. Tests move the view with pointer drags.
+- Keyboard and screen readers: `core/keyboard.ts` maps a key to an action; `viewer/mirror.ts`
+  keeps a hidden `role="tree"` with only the items of the cursor's level. Rebuilding that
+  tree removes the focused item, and a real browser then fires `focusout`; `#placeCursor`
+  restores the keyboard mode and the focus afterwards. The simulated DOM does not fire it.
 - Tests run with real timers. Use the `no-animation` attribute for instant camera moves.
 - The compiler uses `Bun.YAML`, so it needs Bun. YAML errors carry no line numbers yet.
