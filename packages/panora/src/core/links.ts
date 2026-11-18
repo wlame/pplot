@@ -241,12 +241,16 @@ const MIN_END_PX = 6;
  * For each link, every visible ancestor of each end is a candidate stand-in, weighted by its
  * presence. In a still picture exactly one candidate per side has presence; during an
  * opening two do. Pairs where both stand-ins are off screen are left out.
+ *
+ * @param hiddenKinds Optional filter: one flag per link kind (at position `kind + 1`; position
+ *   0 is for links without a kind). Links whose flag is set are left out.
  */
 export function groupLinks(
   index: MapIndex,
   links: LinkTable,
   placements: FramePlacements,
   into: Map<number, LinkGroup> = new Map(),
+  hiddenKinds?: Uint8Array,
 ): Map<number, LinkGroup> {
   into.clear();
   const n = index.nodes.length;
@@ -264,6 +268,8 @@ export function groupLinks(
   };
 
   for (let i = 0; i < links.count; i++) {
+    // A link kind that the reader switched off: position `kind + 1`, so "no kind" is 0.
+    if (hiddenKinds?.[links.kind[i]! + 1]) continue;
     candidates(links.from[i]!, sideA);
     if (sideA.length === 0) continue;
     candidates(links.to[i]!, sideB);
@@ -418,4 +424,31 @@ export function linksOfPair(index: MapIndex, links: LinkTable, from: number, to:
     }
   }
   return members;
+}
+
+/**
+ * What stays bright while a tag is in focus: the nodes that carry the tag (with everything
+ * inside them), the containers around them, and the arrows that join two bright nodes.
+ */
+export function emphasisForNodes(
+  index: MapIndex,
+  groups: Map<number, LinkGroup>,
+  nodes: readonly number[],
+): Emphasis {
+  const whole = new Set<number>(nodes);
+  const path = new Set<number>();
+  for (const node of whole) {
+    for (let at = index.parent[node]!; at !== ROOT; at = index.parent[at]!) path.add(at);
+  }
+  // A stand-in counts as bright when it is a tagged node, lies inside one, or contains one.
+  const bright = (standIn: number): boolean => {
+    if (path.has(standIn)) return true;
+    for (let at = standIn; at !== ROOT; at = index.parent[at]!) if (whole.has(at)) return true;
+    return false;
+  };
+  const matching = new Set<number>();
+  for (const [key, group] of groups) {
+    if (bright(group.from) && bright(group.to)) matching.add(key);
+  }
+  return { whole, path, groups: matching };
 }

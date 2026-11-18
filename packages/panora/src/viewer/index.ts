@@ -3,6 +3,7 @@ export {
   type DataErrorDetail,
   formatPayload,
   type LinkEventDetail,
+  type MapFilters,
   type MapStatus,
   type NodeEventDetail,
   PanoraMapElement,

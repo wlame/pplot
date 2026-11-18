@@ -11,7 +11,8 @@
       "summary": "The storefront that customers use in a browser.",
       "subtitle": "TypeScript · React",
       "badge": "v4.2",
-      "stats": [{ "label": "pages", "value": 18 }]
+      "stats": [{ "label": "pages", "value": 18 }],
+      "tags": ["frontend"]
     },
     {
       "id": "shop/api-gateway",
@@ -21,7 +22,8 @@
       "summary": "Single entry point that routes requests to the services.",
       "subtitle": "Go",
       "badge": "v1.9",
-      "stats": [{ "label": "routes", "value": 42 }]
+      "stats": [{ "label": "routes", "value": 42 }],
+      "tags": ["frontend", "edge"]
     },
     {
       "id": "shop/order-service",
@@ -37,7 +39,8 @@
         { "value": 3, "tone": "amber" },
         { "value": 1, "tone": "coral" }
       ],
-      "stats": [{ "label": "endpoints", "value": 12 }, { "label": "team", "value": "orders" }]
+      "stats": [{ "label": "endpoints", "value": 12 }, { "label": "team", "value": "orders" }],
+      "tags": ["orders"]
     },
     {
       "id": "shop/order-service/web",
@@ -92,7 +95,8 @@
       "badge": "v2.0",
       "badgeTone": "amber",
       "bar": [{ "value": 6, "tone": "teal" }, { "value": 2, "tone": "amber" }],
-      "stats": [{ "label": "endpoints", "value": 5 }, { "label": "team", "value": "payments" }]
+      "stats": [{ "label": "endpoints", "value": 5 }, { "label": "team", "value": "payments" }],
+      "tags": ["payments"]
     },
     {
       "id": "shop/payment-service/domain",
@@ -117,7 +121,8 @@
       "label": "Kafka",
       "summary": "Message broker between the services.",
       "subtitle": "3 brokers",
-      "stats": [{ "label": "topics", "value": 2 }]
+      "stats": [{ "label": "topics", "value": 2 }],
+      "tags": ["messaging"]
     },
     { "id": "shop/kafka/order-events", "parentId": "shop/kafka", "kind": "topic" },
     { "id": "shop/kafka/payment-events", "parentId": "shop/kafka", "kind": "topic" },
@@ -128,7 +133,8 @@
       "label": "Orders DB",
       "summary": "Relational database owned by the order service.",
       "subtitle": "PostgreSQL 16",
-      "stats": [{ "label": "size", "value": "48 GB" }]
+      "stats": [{ "label": "size", "value": "48 GB" }],
+      "tags": ["orders", "storage"]
     },
     { "id": "shop/orders-db/orders", "parentId": "shop/orders-db", "kind": "table" },
     { "id": "shop/orders-db/order_items", "parentId": "shop/orders-db", "kind": "table" },
@@ -139,7 +145,8 @@
       "label": "Payments DB",
       "summary": "Relational database owned by the payment service.",
       "subtitle": "PostgreSQL 16",
-      "stats": [{ "label": "size", "value": "6 GB" }]
+      "stats": [{ "label": "size", "value": "6 GB" }],
+      "tags": ["payments", "storage"]
     },
     { "id": "shop/payments-db/payments", "parentId": "shop/payments-db", "kind": "table" },
     { "id": "customer", "kind": "external", "label": "Customer", "subtitle": "Web and mobile" }

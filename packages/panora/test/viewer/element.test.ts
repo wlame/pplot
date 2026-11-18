@@ -498,7 +498,13 @@ test("the controls are shown only for a ready map and can be hidden", async () =
   const names = [...controlsOf(el).querySelectorAll("button")].map((b) =>
     b.getAttribute("aria-label"),
   );
-  expect(names).toEqual(["Zoom in", "Zoom out", "Go up one level", "Show the whole map"]);
+  expect(names).toEqual([
+    "Zoom in",
+    "Zoom out",
+    "Go up one level",
+    "Show the whole map",
+    "Map key and filters",
+  ]);
 });
 
 test("the control buttons move the view and fire view-change", async () => {
@@ -1163,4 +1169,151 @@ test("only the strongest arrows are drawn until an item is in focus, and the map
   el.select("hub");
   await nextFrame();
   expect(curves() - before).toBe(60); // with the hub in focus, all of its arrows are drawn
+});
+
+// ---- Legend and filters ----------------------------------------------------------
+
+/** A map with two link kinds, a link without a kind, and tags. */
+function filterMap(): CompiledMap {
+  return {
+    version: 1,
+    nodes: [
+      n("a", { tags: ["core"] }),
+      n("b", { tags: ["core", "edge"] }),
+      n("c"),
+      n("d", { kind: "service" }),
+    ],
+    links: [
+      { from: "a", to: "b", kind: "calls" },
+      { from: "b", to: "c", kind: "calls" },
+      { from: "c", to: "d", kind: "reads" },
+      { from: "d", to: "a" },
+    ],
+  };
+}
+
+const legendOf = (el: PanoraMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=legend]")!;
+const chipsOf = (el: PanoraMapElement) => [
+  ...legendOf(el).querySelectorAll<HTMLButtonElement>("button.chip"),
+];
+const chip = (el: PanoraMapElement, text: string) =>
+  chipsOf(el).find((c) => c.textContent!.startsWith(text))!;
+const openLegend = (el: PanoraMapElement) =>
+  el
+    .shadowRoot!.querySelector<HTMLButtonElement>(
+      '[part=controls] button[aria-label="Map key and filters"]',
+    )!
+    .click();
+const curveCount = async (el: PanoraMapElement) => {
+  const before = contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length;
+  await el.zoomBy(1.0001); // any change redraws
+  await nextFrame();
+  return contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length - before;
+};
+
+test("the legend lists link kinds and tags with counts, and a key of the kinds in use", async () => {
+  const el = await ready(filterMap());
+  expect(legendOf(el).hidden).toBe(true);
+  openLegend(el);
+  expect(legendOf(el).hidden).toBe(false);
+  expect([...legendOf(el).querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+    "Links",
+    "Tags",
+    "Kinds",
+  ]);
+  expect(chipsOf(el).map((c) => c.textContent)).toEqual([
+    "calls2",
+    "other1",
+    "reads1",
+    "core2",
+    "edge1",
+  ]);
+  expect(chipsOf(el).map((c) => c.getAttribute("aria-pressed"))).toEqual([
+    "true",
+    "true",
+    "true",
+    "false",
+    "false",
+  ]);
+  expect([...legendOf(el).querySelectorAll(".key > div")].map((d) => d.textContent)).toEqual([
+    "▬note",
+    "■service",
+  ]);
+  openLegend(el);
+  expect(legendOf(el).hidden).toBe(true);
+});
+
+test("switching a link kind off removes its arrows and fires filter-change and view-change", async () => {
+  const el = await ready(filterMap());
+  const filterEvents = listen("filter-change");
+  const viewEvents = listen("view-change");
+  expect(await curveCount(el)).toBe(4);
+  openLegend(el);
+  chip(el, "calls").click();
+  expect(chip(el, "calls").getAttribute("aria-pressed")).toBe("false");
+  expect(await curveCount(el)).toBe(2);
+  expect(filterEvents.map((e) => e.detail)).toEqual([{ hiddenKinds: ["calls"], tag: null }]);
+  expect(viewEvents.length).toBeGreaterThan(0);
+  expect(el.getViewState()!.hiddenKinds).toEqual(["calls"]);
+  chip(el, "other").click(); // links without a kind
+  expect(await curveCount(el)).toBe(1);
+  chip(el, "Show everything").click();
+  expect(el.getFilters()).toEqual({ hiddenKinds: [], tag: null });
+  expect(await curveCount(el)).toBe(4);
+});
+
+test("a tag in focus dims the cards without it, and pressing it again clears it", async () => {
+  const el = await ready(filterMap());
+  const dimmed = async () => {
+    const before = contextOf(el).calls.length;
+    await el.zoomBy(1.0001);
+    await nextFrame();
+    return contextOf(el)
+      .calls.slice(before)
+      .some((c) => c.op === "set globalAlpha" && c.args[0] === 0.35);
+  };
+  expect(await dimmed()).toBe(false);
+  openLegend(el);
+  chip(el, "edge").click();
+  expect(chip(el, "edge").getAttribute("aria-pressed")).toBe("true");
+  expect(el.getFilters().tag).toBe("edge");
+  expect(await dimmed()).toBe(true);
+  chip(el, "edge").click();
+  expect(el.getFilters().tag).toBeNull();
+  expect(await dimmed()).toBe(false);
+});
+
+test("setFilters ignores unknown kinds and tags and fires no event", async () => {
+  const el = await ready(filterMap());
+  const events = listen("filter-change");
+  el.setFilters({ hiddenKinds: ["calls", "nope", ""], tag: "nope" });
+  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tag: null });
+  el.setFilters({ tag: "core" });
+  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tag: "core" });
+  expect(events).toHaveLength(0);
+});
+
+test("filters are part of a saved view and are reset by a new map", async () => {
+  const source = await ready(filterMap());
+  source.setFilters({ hiddenKinds: ["reads"], tag: "core" });
+  const saved = JSON.parse(JSON.stringify(source.getViewState()));
+  expect(saved.hiddenKinds).toEqual(["reads"]);
+  expect(saved.tag).toBe("core");
+  const el = await ready(filterMap());
+  el.setViewState(saved);
+  expect(el.getFilters()).toEqual({ hiddenKinds: ["reads"], tag: "core" });
+  el.data = shopMap();
+  expect(el.getFilters()).toEqual({ hiddenKinds: [], tag: null });
+  expect(legendOf(el).hidden).toBe(true);
+});
+
+test("tag and kind names from the map are shown as text in the legend", async () => {
+  const map = filterMap();
+  map.nodes[2] = n("c", { tags: ["<b>x</b>"] });
+  map.links![2] = { from: "c", to: "d", kind: "<i>k</i>" };
+  const el = await ready(map);
+  openLegend(el);
+  expect(legendOf(el).querySelector("b, i")).toBeNull();
+  expect(chipsOf(el).some((c) => c.textContent === "<b>x</b>1")).toBe(true);
 });
