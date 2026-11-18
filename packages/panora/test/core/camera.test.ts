@@ -109,7 +109,7 @@ test("changing the anchor does not move anything on screen", () => {
 });
 
 test("deep zoom keeps numbers viewport-sized, and zooming out is the reverse", () => {
-  const { index, layout } = setup(deepMap());
+  const { index, layout } = setup(deepMap(18));
   const leaf = index.nodes.length - 1;
   let cam = fitNode(index, layout, ROOT, VP);
   let steps = 0;
@@ -132,7 +132,7 @@ test("deep zoom keeps numbers viewport-sized, and zooming out is the reverse", (
   }
   expect(steps).toBeLessThan(200);
   expect(cam.anchor).toBe(leaf);
-  expect(index.depth[cam.anchor]).toBe(11);
+  expect(index.depth[cam.anchor]).toBe(17);
   // The leaf fills the view and its numbers are small, although the root is wider than a 32-bit float can count pixels (2^24).
   const p = nodePlacement(cam, index, layout, leaf);
   expect(p.width).toBeLessThanOrEqual(MAX_LEAF_VIEW_FACTOR * 1000 + 1e-6);

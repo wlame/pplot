@@ -48,7 +48,7 @@ export function chooseColumnCount(
   return best;
 }
 
-/** Lays children out row by row in equal cells. Each card is centred in its cell. */
+/** Lays children out row by row. Each card is centred in its column and row. */
 export const gridLayout: LayoutStrategy = (request: LayoutRequest): Float64Array => {
   const { children, hints, targetRatio } = request;
   const rects = new Float64Array(children.length * 4);
@@ -70,14 +70,32 @@ export const gridLayout: LayoutStrategy = (request: LayoutRequest): Float64Array
       ? Math.min(hinted, children.length)
       : chooseColumnCount(children.length, cellWidth, cellHeight, gap, targetRatio);
 
+  // Each column is as wide as its widest card, and each row as high as its highest card.
+  // With cards of different sizes this is tighter than giving every card the largest cell.
+  const rows = Math.ceil(children.length / columns);
+  const columnWidth = new Float64Array(columns);
+  const rowHeight = new Float64Array(rows);
+  children.forEach((child, i) => {
+    const scale = scaleForWeight(child.weight);
+    const column = i % columns;
+    const row = Math.floor(i / columns);
+    columnWidth[column] = Math.max(columnWidth[column]!, child.ratio * scale);
+    rowHeight[row] = Math.max(rowHeight[row]!, scale);
+  });
+  const columnLeft = new Float64Array(columns);
+  for (let c = 1; c < columns; c++) columnLeft[c] = columnLeft[c - 1]! + columnWidth[c - 1]! + gap;
+  const rowTop = new Float64Array(rows);
+  for (let r = 1; r < rows; r++) rowTop[r] = rowTop[r - 1]! + rowHeight[r - 1]! + gap;
+
   children.forEach((child, i) => {
     const scale = scaleForWeight(child.weight);
     const width = child.ratio * scale;
     const height = scale;
     const column = i % columns;
     const row = Math.floor(i / columns);
-    rects[i * 4] = column * (cellWidth + gap) + (cellWidth - width) / 2;
-    rects[i * 4 + 1] = row * (cellHeight + gap) + (cellHeight - height) / 2;
+    // Each card is centred in its column and row.
+    rects[i * 4] = columnLeft[column]! + (columnWidth[column]! - width) / 2;
+    rects[i * 4 + 1] = rowTop[row]! + (rowHeight[row]! - height) / 2;
     rects[i * 4 + 2] = width;
     rects[i * 4 + 3] = height;
   });

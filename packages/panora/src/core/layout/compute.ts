@@ -23,9 +23,39 @@ const DEFAULT_STRATEGY = "grid";
 /** Used for a container whose children are linked, unless a hint says otherwise. */
 const LINKED_STRATEGY = "layered";
 
-/** A usable weight: the given one when it is a finite number above 0, otherwise 1. */
-function cleanWeight(weight: unknown): number {
-  return typeof weight === "number" && Number.isFinite(weight) && weight > 0 ? weight : 1;
+/** True for a weight that an author may give: a finite number above 0. */
+function isUsableWeight(weight: unknown): weight is number {
+  return typeof weight === "number" && Number.isFinite(weight) && weight > 0;
+}
+
+/** Each doubling of a container's content adds this much to its default weight. */
+const WEIGHT_PER_DOUBLING = 0.5;
+/** The largest default weight. Weight 4 means twice the width and height of a plain card. */
+const MAX_CONTENT_WEIGHT = 4;
+
+/**
+ * The default weight of a node that has `inside` nodes in it, at any depth.
+ *
+ * A container with more content gets a larger card, so that its preview and, later, its
+ * inner cards have room. The weight grows in steps, one step per doubling of the content:
+ * adding one node somewhere deep inside therefore rarely changes any size, which keeps the
+ * map stable while it is edited.
+ */
+export function contentWeight(inside: number): number {
+  if (!(inside > 0)) return 1;
+  return Math.min(MAX_CONTENT_WEIGHT, 1 + WEIGHT_PER_DOUBLING * Math.floor(Math.log2(1 + inside)));
+}
+
+/** For every node, the number of nodes inside it at any depth. */
+function countInside(index: MapIndex): Int32Array {
+  const inside = new Int32Array(index.nodes.length);
+  // Visit deeper nodes first, so that a node is complete before it is added to its parent.
+  const order = Array.from(index.nodes.keys()).sort((a, b) => index.depth[b]! - index.depth[a]!);
+  for (const ix of order) {
+    const parent = index.parent[ix]!;
+    if (parent !== ROOT) inside[parent] = inside[parent]! + inside[ix]! + 1;
+  }
+  return inside;
 }
 
 /**
@@ -39,6 +69,7 @@ export function computeLayout(
   const rects = new Float64Array(index.nodes.length * 4);
   const problems: Problem[] = [];
   let rootRatio = CARD_RATIO;
+  const inside = countInside(index);
 
   for (let container = ROOT; container < index.nodes.length; container++) {
     const kids = childrenOf(index, container);
@@ -66,10 +97,14 @@ export function computeLayout(
       strategy = getLayout(DEFAULT_STRATEGY)!;
     }
 
-    const children: LayoutChild[] = kids.map((ix) => ({
-      weight: cleanWeight(index.nodes[ix]!.weight),
-      ratio: CARD_RATIO,
-    }));
+    // A weight written by the author wins. Otherwise the size follows the content.
+    const children: LayoutChild[] = kids.map((ix) => {
+      const given = index.nodes[ix]!.weight;
+      return {
+        weight: isUsableWeight(given) ? given : contentWeight(inside[ix]!),
+        ratio: CARD_RATIO,
+      };
+    });
     const raw = strategy({
       targetRatio: container === ROOT ? CARD_RATIO : CONTENT_RATIO,
       children,

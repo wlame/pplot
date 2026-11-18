@@ -11,6 +11,7 @@ import {
   walkDetail,
 } from "../../src/core/detail";
 import { computeLayout } from "../../src/core/layout/compute";
+import { isAncestorOrSelf } from "../../src/core/links";
 import { buildIndex, ROOT } from "../../src/core/tree";
 import type { CompiledMap } from "../../src/core/types";
 import { deepMap, shopMap } from "../fixtures";
@@ -123,11 +124,14 @@ test("hit testing enters a container once it is mostly open", () => {
 
 test("the location is the deepest mostly-open container at the centre", () => {
   const { index, layout, camera } = setup(deepMap());
-  // At the overview no container is mostly open yet, so the reader is "at the top".
-  expect(locationOf(index, layout, camera, VP, DEFAULT_DETAIL)).toBe(ROOT);
+  // At the overview the large top-level container is already open, so the reader is "in" it.
+  expect(locationOf(index, layout, camera, VP, DEFAULT_DETAIL)).toBe(index.ixById.get("c0")!);
   const c3 = index.ixById.get("c0/c1/c2/c3")!;
   const inside = fitNode(index, layout, c3, VP);
-  expect(locationOf(index, layout, inside, VP, DEFAULT_DETAIL)).toBe(c3);
+  // The view shows "c3". The location is "c3" itself, or a container inside it that is
+  // already open at this size.
+  const location = locationOf(index, layout, inside, VP, DEFAULT_DETAIL);
+  expect(isAncestorOrSelf(index, c3, location)).toBe(true);
   const empty = setup({ version: 1, nodes: [] });
   expect(locationOf(empty.index, empty.layout, empty.camera, VP, DEFAULT_DETAIL)).toBe(ROOT);
 });

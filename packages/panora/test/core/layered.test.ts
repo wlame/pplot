@@ -141,3 +141,42 @@ test("a small graph that already fits is left in its plain arrangement", () => {
   ]);
   expect(new Set(r.map((p) => p.y)).size).toBe(1);
 });
+
+test("a long flow wraps into bands, and a short one stays in one line", () => {
+  const chain = (length: number) =>
+    Array.from({ length: length - 1 }, (_, i): [number, number] => [i, i + 1]);
+  const long = run(6, chain(6));
+  // Six steps in a space twice as wide as high: two bands of three.
+  const rowsOfLong = [...new Set(long.map((p) => p.y))].sort((a, b) => a - b);
+  expect(rowsOfLong).toHaveLength(2);
+  expect(long.slice(0, 3).every((p) => p.y === rowsOfLong[0])).toBe(true);
+  expect(long.slice(3).every((p) => p.y === rowsOfLong[1])).toBe(true);
+  expect(long[0]!.x).toBeLessThan(long[1]!.x); // inside a band the flow still runs forward
+  expect(long[3]!.x).toBeLessThan(long[4]!.x);
+  expect(shape(long)).toBeLessThan(shape(run(6, chain(6), { direction: "right" })) + 1e-9);
+  for (let i = 0; i < long.length; i++)
+    for (let j = i + 1; j < long.length; j++) expect(overlaps(long[i]!, long[j]!)).toBe(false);
+  const short = run(4, chain(4));
+  expect(new Set(short.map((p) => p.y)).size).toBe(1);
+});
+
+test("layers take only the room of their own cards", () => {
+  const request: LayoutRequest = {
+    targetRatio: 6,
+    children: [
+      { weight: 4, ratio: 1.6 },
+      { weight: 1, ratio: 1.6 },
+      { weight: 1, ratio: 1.6 },
+    ],
+    links: [
+      { from: 0, to: 1, weight: 1 },
+      { from: 1, to: 2, weight: 1 },
+    ],
+    hints: { direction: "right" },
+  };
+  const r = layeredLayout(request);
+  const gap01 = r[4]! - (r[0]! + r[2]!);
+  const gap12 = r[8]! - (r[4]! + r[6]!);
+  // The space after the large first card is the same as between the two small ones.
+  expect(gap01).toBeCloseTo(gap12, 9);
+});

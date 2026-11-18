@@ -6,8 +6,9 @@
  *   1. break cycles, so that every link has a direction "forward";
  *   2. give each child a layer: one more than the deepest child that links to it;
  *   3. order the children inside each layer to reduce crossings;
- *   4. turn layers and positions into rectangles, splitting layers that are too long and
- *      choosing the flow direction so that the picture fits the space.
+ *   4. turn layers and positions into rectangles. Several arrangements are tried: both flow
+ *      directions, layers split into shorter pieces, and a long flow wrapped into bands.
+ *      The one whose shape fits the space best is kept.
  *
  * Every tie is broken by declared order, so the result is deterministic.
  */
@@ -23,6 +24,14 @@ const CARD_GAP_FRACTION = 0.3;
  */
 const SPLIT_GAIN = 0.1;
 const TURN_GAIN = 0.3;
+/** The same for wrapping a long flow into one more band. */
+const WRAP_GAIN = 0.25;
+/** A flow with fewer layers than this is never wrapped. */
+const MIN_COLUMNS_TO_WRAP = 5;
+/** A flow is wrapped into at most this many bands. */
+const MAX_BANDS = 4;
+/** Space between two bands, as a share of the largest card: wider than the space between cards. */
+const BAND_GAP_FRACTION = 0.9;
 /** How many times the ordering sweeps down and up the layers. */
 const ORDERING_SWEEPS = 6;
 
@@ -150,92 +159,111 @@ export const layeredLayout: LayoutStrategy = (request: LayoutRequest): Float64Ar
   }
   orderLayers(layers, neighbours, count);
 
-  // Step 4. The cell is as large as the largest card.
-  let cellWidth = 0;
-  let cellHeight = 0;
-  for (const child of children) {
+  // Step 4. Try the possible arrangements and keep the one that fits the space best.
+  const sizes = children.map((child) => {
     const scale = scaleForWeight(child.weight);
-    cellWidth = Math.max(cellWidth, child.ratio * scale);
-    cellHeight = Math.max(cellHeight, scale);
+    return { width: child.ratio * scale, height: scale };
+  });
+  let largestWidth = 0;
+  let largestHeight = 0;
+  for (const size of sizes) {
+    largestWidth = Math.max(largestWidth, size.width);
+    largestHeight = Math.max(largestHeight, size.height);
   }
 
-  /** Step sizes along the flow and across it, for a direction. */
-  const steps = (flowRight: boolean) => ({
-    along: flowRight
-      ? cellWidth * (1 + LAYER_GAP_FRACTION)
-      : cellHeight * (1 + LAYER_GAP_FRACTION * 1.6),
-    across: flowRight
-      ? cellHeight * (1 + CARD_GAP_FRACTION)
-      : cellWidth * (1 + CARD_GAP_FRACTION * 0.6),
-  });
-
   /**
-   * How far the picture's shape is from the target shape, for a direction and a largest
-   * allowed layer length. 0 is a perfect fit; the scale is logarithmic.
+   * Places the children for one choice of direction, largest layer length (`cap`), and
+   * number of bands. A band is a run of layers; with several bands a long flow continues in
+   * the next band, the way text continues on the next line.
+   * Returns the rectangles and the width and height of the whole picture.
    */
-  const misfit = (flowRight: boolean, cap: number): number => {
-    const { along, across } = steps(flowRight);
-    let columns = 0;
-    let longest = 0;
+  const arrange = (flowRight: boolean, cap: number, bandCount: number) => {
+    // "Along" is the direction of the flow, "across" is the other one.
+    const alongOf = (node: number) => (flowRight ? sizes[node]!.width : sizes[node]!.height);
+    const acrossOf = (node: number) => (flowRight ? sizes[node]!.height : sizes[node]!.width);
+    const layerGap = (flowRight ? largestWidth : largestHeight) * LAYER_GAP_FRACTION;
+    const cardGap = (flowRight ? largestHeight : largestWidth) * CARD_GAP_FRACTION;
+    const bandGap = (flowRight ? largestHeight : largestWidth) * BAND_GAP_FRACTION;
+
+    // Split layers that are longer than the cap into equal pieces, side by side.
+    const columns: number[][] = [];
     for (const members of layers) {
       const pieces = Math.ceil(members.length / cap);
-      columns += pieces;
-      longest = Math.max(longest, Math.ceil(members.length / pieces));
+      const size = Math.ceil(members.length / pieces);
+      for (let i = 0; i < members.length; i += size) columns.push(members.slice(i, i + size));
     }
-    const alongSize = (columns - 1) * along + (flowRight ? cellWidth : cellHeight);
-    const acrossSize = (longest - 1) * across + (flowRight ? cellHeight : cellWidth);
-    const ratio = flowRight ? alongSize / acrossSize : acrossSize / alongSize;
-    return Math.abs(Math.log(ratio / targetRatio));
+    const perBand = Math.ceil(columns.length / bandCount);
+    const placed = new Float64Array(count * 4);
+    let totalAlong = 0;
+    let bandStart = 0; // position of the current band across the flow
+    for (let first = 0; first < columns.length; first += perBand) {
+      const band = columns.slice(first, first + perBand);
+      // Every column is as thick as its largest card and as long as its cards and gaps.
+      const thickness = band.map((members) => Math.max(...members.map(alongOf)));
+      const lengths = band.map(
+        (members) =>
+          members.reduce((sum, node) => sum + acrossOf(node), 0) + (members.length - 1) * cardGap,
+      );
+      const bandLength = Math.max(...lengths);
+      let along = 0;
+      band.forEach((members, c) => {
+        // Shorter columns are centred against the longest one of the band.
+        let across = bandStart + (bandLength - lengths[c]!) / 2;
+        for (const node of members) {
+          const size = sizes[node]!;
+          const alongPosition = along + (thickness[c]! - alongOf(node)) / 2;
+          placed[node * 4] = flowRight ? alongPosition : across;
+          placed[node * 4 + 1] = flowRight ? across : alongPosition;
+          placed[node * 4 + 2] = size.width;
+          placed[node * 4 + 3] = size.height;
+          across += acrossOf(node) + cardGap;
+        }
+        along += thickness[c]! + layerGap;
+      });
+      totalAlong = Math.max(totalAlong, along - layerGap);
+      bandStart += bandLength + bandGap;
+    }
+    const totalAcross = bandStart - bandGap;
+    return {
+      rects: placed,
+      width: flowRight ? totalAlong : totalAcross,
+      height: flowRight ? totalAcross : totalAlong,
+      columnCount: columns.length,
+    };
   };
 
-  // Choose the direction and the layer length. The plain arrangement (the default direction,
-  // layers not split) is kept unless another one fits the space clearly better: splitting a
-  // layer and turning the flow both make the picture a little harder to read.
+  // The plain arrangement (the default direction, layers not split, one band) is kept unless
+  // another one fits the space clearly better: every change makes the flow a little harder
+  // to follow, so each one must earn its place.
   const tallest = Math.max(...layers.map((members) => members.length));
   const defaultRight = hints.direction ? hints.direction === "right" : targetRatio >= 1;
   const directions = hints.direction ? [defaultRight] : [defaultRight, !defaultRight];
-  let flowRight = defaultRight;
-  let cap = tallest;
-  let best = misfit(flowRight, cap);
-  for (const candidate of directions) {
-    for (let length = tallest; length >= 1; length--) {
-      const needed = candidate === defaultRight ? SPLIT_GAIN : TURN_GAIN;
-      const score = misfit(candidate, length);
-      if (score < best - needed) {
-        best = score;
-        flowRight = candidate;
-        cap = length;
+  let best = arrange(defaultRight, tallest, 1);
+  let bestCost = Math.abs(Math.log(best.width / best.height / targetRatio));
+  for (const flowRight of directions) {
+    for (let cap = tallest; cap >= 1; cap--) {
+      for (let bands = 1; bands <= MAX_BANDS; bands++) {
+        const candidate = arrange(flowRight, cap, bands);
+        // A short flow stays in one line: it is easier to follow than a wrapped one.
+        if (
+          bands > 1 &&
+          (candidate.columnCount < MIN_COLUMNS_TO_WRAP || bands > candidate.columnCount)
+        ) {
+          break;
+        }
+        const cost =
+          Math.abs(Math.log(candidate.width / candidate.height / targetRatio)) +
+          (flowRight === defaultRight ? 0 : TURN_GAIN) +
+          (cap < tallest ? SPLIT_GAIN : 0) +
+          (bands - 1) * WRAP_GAIN;
+        // Strictly better only: on a tie the earlier, plainer arrangement stays.
+        if (cost < bestCost - 1e-9) {
+          best = candidate;
+          bestCost = cost;
+        }
       }
     }
   }
-
-  // Split layers that are longer than the chosen length into equal pieces, side by side.
-  const columns: number[][] = [];
-  for (const members of layers) {
-    const pieces = Math.ceil(members.length / cap);
-    const size = Math.ceil(members.length / pieces);
-    for (let i = 0; i < members.length; i += size) columns.push(members.slice(i, i + size));
-  }
-
-  const { along: alongStep, across: acrossStep } = steps(flowRight);
-  const longestColumn = Math.max(...columns.map((members) => members.length));
-  columns.forEach((members, l) => {
-    // Shorter columns are centred against the longest one.
-    const offset = ((longestColumn - members.length) * acrossStep) / 2;
-    members.forEach((node, i) => {
-      const child = children[node]!;
-      const scale = scaleForWeight(child.weight);
-      const width = child.ratio * scale;
-      const height = scale;
-      const along = l * alongStep;
-      const across = offset + i * acrossStep;
-      const cellX = flowRight ? along : across;
-      const cellY = flowRight ? across : along;
-      rects[node * 4] = cellX + (cellWidth - width) / 2;
-      rects[node * 4 + 1] = cellY + (cellHeight - height) / 2;
-      rects[node * 4 + 2] = width;
-      rects[node * 4 + 3] = height;
-    });
-  });
+  rects.set(best.rects);
   return rects;
 };

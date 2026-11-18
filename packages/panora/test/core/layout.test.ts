@@ -3,6 +3,7 @@ import fc from "fast-check";
 import { CARD_RATIO, CONTENT_BOX, MAX_CHILD_WIDTH_FRACTION } from "../../src/core/geometry";
 import {
   computeLayout,
+  contentWeight,
   type LayoutTable,
   layoutFromJson,
   layoutToJson,
@@ -197,4 +198,56 @@ test("a node with the id __proto__ survives the JSON round trip of a layout", ()
   const json = JSON.parse(JSON.stringify(layoutToJson(index, layout)));
   expect(Object.keys(json.rects).sort()).toEqual(["__proto__", "constructor"]);
   expect(Array.from(layoutFromJson(index, json)!.rects)).toEqual(Array.from(layout.rects));
+});
+
+test("the default weight grows in steps with the content and has a limit", () => {
+  expect(contentWeight(0)).toBe(1);
+  expect(contentWeight(1)).toBe(1.5);
+  expect(contentWeight(2)).toBe(1.5);
+  expect(contentWeight(3)).toBe(2);
+  expect(contentWeight(7)).toBe(2.5);
+  expect(contentWeight(100_000)).toBe(4);
+});
+
+test("a container with content is larger than a plain card beside it, and a written weight wins", () => {
+  const nodes = [
+    n("p"),
+    n("p/big"),
+    ...Array.from({ length: 7 }, (_, i) => n(`p/big/c${i}`)),
+    n("p/small"),
+  ];
+  const index = buildIndex({ version: 1, nodes });
+  const { layout } = computeLayout(index);
+  const big = rect(layout, index.ixById.get("p/big")!)[2]!;
+  const small = rect(layout, index.ixById.get("p/small")!)[2]!;
+  expect(big / small).toBeCloseTo(Math.sqrt(2.5), 9); // seven inner nodes: weight 2.5
+  nodes[1] = n("p/big", { weight: 1 });
+  const fixed = buildIndex({ version: 1, nodes });
+  const again = computeLayout(fixed).layout;
+  expect(rect(again, 1)[2]! / rect(again, fixed.ixById.get("p/small")!)[2]!).toBeCloseTo(1, 9);
+});
+
+test("adding a node leaves the inner layout of every other container unchanged", () => {
+  const base = [n("x"), n("x/1"), n("x/2"), n("y"), n("y/1")];
+  const before = buildIndex({ version: 1, nodes: base });
+  const after = buildIndex({ version: 1, nodes: [...base, n("y/2"), n("y/3"), n("y/4")] });
+  const [l1, l2] = [computeLayout(before).layout, computeLayout(after).layout];
+  for (const id of ["x/1", "x/2"]) {
+    expect(rect(l2, after.ixById.get(id)!)).toEqual(rect(l1, before.ixById.get(id)!));
+  }
+});
+
+test("in a grid, a column is only as wide as its own widest card", () => {
+  // Four cards in two columns: the large card is in the first column only.
+  const kids = [n("p/a", { weight: 4 }), n("p/b"), n("p/c"), n("p/d")];
+  const index = buildIndex({ version: 1, nodes: [n("p", { layout: { columns: 2 } }), ...kids] });
+  const { layout } = computeLayout(index);
+  const [a, b, c, d] = [rect(layout, 1), rect(layout, 2), rect(layout, 3), rect(layout, 4)];
+  const gapTop = b[0]! - (a[0]! + a[2]!); // space between a and b in the first row
+  const gapBottom = d[0]! - (c[0]! + c[2]!);
+  // "c" is centred under the wide "a", so it is further from "d" than "a" is from "b".
+  expect(gapBottom).toBeGreaterThan(gapTop);
+  // The second column is as wide as a plain card: "b" and "d" start at the same position.
+  expect(b[0]).toBeCloseTo(d[0]!, 9);
+  expect(b[2]).toBeCloseTo(a[2]! / 2, 9);
 });
