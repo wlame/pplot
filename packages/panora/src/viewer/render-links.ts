@@ -2,6 +2,8 @@
  * Draws the arrows of one frame, on top of the cards.
  */
 import type { Viewport } from "../core/camera";
+import { inCentre, touchesCentre } from "../core/centre";
+import { clamp } from "../core/geometry";
 import {
   exitPoint,
   pointAlong,
@@ -250,8 +252,37 @@ export function drawLinks(
   // Without a focus only the strongest arrows are drawn. `hidden` counts the rest.
   let hidden = 0;
   const focused = emphasis !== null || frame.hoveredGroup != null;
+  // An arrow is "in the centre" when one of its cards touches the centre of the view, or
+  // the middle of the visible way between its cards lies there. These arrows are what the
+  // reader is looking at: they win places in the budget and get their pills first.
+  const centralKeys = new Set<number>();
+  for (const [key, group] of entries) {
+    const { from: a, to: b } = group;
+    const midX =
+      (clamp(placements.left[a]! + placements.width[a]! / 2, 0, viewport.width) +
+        clamp(placements.left[b]! + placements.width[b]! / 2, 0, viewport.width)) /
+      2;
+    const midY =
+      (clamp(placements.top[a]! + placements.height[a]! / 2, 0, viewport.height) +
+        clamp(placements.top[b]! + placements.height[b]! / 2, 0, viewport.height)) /
+      2;
+    const touches = (ix: number) =>
+      touchesCentre(
+        placements.left[ix]!,
+        placements.top[ix]!,
+        placements.width[ix]!,
+        placements.height[ix]!,
+        viewport,
+      );
+    if (touches(a) || touches(b) || inCentre(midX, midY, viewport)) centralKeys.add(key);
+  }
   if (!focused && entries.length > MAX_QUIET_ARROWS) {
-    entries.sort((a, b) => b[1].weight - a[1].weight || a[0] - b[0]);
+    entries.sort(
+      (a, b) =>
+        Number(centralKeys.has(b[0])) - Number(centralKeys.has(a[0])) ||
+        b[1].weight - a[1].weight ||
+        a[0] - b[0],
+    );
     hidden = entries.length - MAX_QUIET_ARROWS;
     entries = entries.slice(0, MAX_QUIET_ARROWS);
   }
@@ -520,7 +551,18 @@ export function drawLinks(
       ctx.fill();
     }
     drawn++;
+  }
 
+  // Pills are placed in a second pass: first those of the focus, then those of arrows in
+  // the centre, then the rest. An earlier pill keeps its place; a later one must avoid it.
+  const pillRank = (plan: PlannedArrow) =>
+    (plan.related ? 0 : 2) + (centralKeys.has(plan.key) ? 0 : 1);
+  const pillOrder = planned.map((plan, i) => ({ plan, i }));
+  pillOrder.sort((u, v) => pillRank(u.plan) - pillRank(v.plan) || u.i - v.i);
+  for (const { plan } of pillOrder) {
+    const { group, related } = plan;
+    const a = group.from;
+    const b = group.to;
     // The caption. Without a focus only merge counts are shown, to keep the overview calm.
     // The text label of a single link appears when the link belongs to the focus.
     // The pill is placed on the part of the arrow that is on screen, so it stays readable
@@ -561,8 +603,13 @@ export function drawLinks(
       x - pillW / 2 < l + w && x + pillW / 2 > l && y - pillH / 2 < t + h && y + pillH / 2 > t;
     let placedX = Number.NaN;
     let placedY = Number.NaN;
-    for (const t of PILL_POSITIONS) {
-      const [px, py] = pointAlong(visible, t);
+    // Positions inside the centre of the view are tried first.
+    const candidates = PILL_POSITIONS.map((t) => pointAlong(visible, t));
+    const ordered = [
+      ...candidates.filter(([x, y]) => inCentre(x, y, viewport)),
+      ...candidates.filter(([x, y]) => !inCentre(x, y, viewport)),
+    ];
+    for (const [px, py] of ordered) {
       let free = !overlaps(px, py, ...rectOf(a)) && !overlaps(px, py, ...rectOf(b));
       for (let i = 0; free && i < plan.obstacles.length; i += 4) {
         const o = plan.obstacles;

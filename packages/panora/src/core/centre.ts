@@ -27,3 +27,18 @@ export function inCentre(x: number, y: number, viewport: Viewport, inset = CENTR
   const box = centreBox(viewport, inset);
   return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
 }
+
+/** True when the rectangle touches the centre of the view. All values are CSS pixels. */
+export function touchesCentre(
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  viewport: Viewport,
+  inset = CENTRE_INSET,
+): boolean {
+  const box = centreBox(viewport, inset);
+  return (
+    left <= box.x + box.w && left + width >= box.x && top <= box.y + box.h && top + height >= box.y
+  );
+}

@@ -30,9 +30,9 @@ canvas. Read `README.md` first for what a user sees and for the map format.
   steps keep layouts stable under small edits. Adding a node never changes the inner layout
   of another container, but it can change the size of its ancestors when a step is crossed.
 - **The centre of the view.** `core/centre.ts` defines the centre: the view without 15% along
-  each border. Rules that must not react to things near the screen edge use `inCentre`. No
-  rule uses it at the moment; it is kept, with its tests, for rules about what the reader is
-  looking at.
+  each border. Rules that must not react to things near the screen edge use it. Arrows that
+  touch the centre win the places among the arrows drawn without a focus, their pills are
+  placed before those of other arrows, and a pill prefers a position inside the centre.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,
