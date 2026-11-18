@@ -79,6 +79,10 @@ not install one.
   `test/bundle.test.ts` runs the real bundle to catch this class of bug.
 - The coverage threshold applies per file.
 - TypeScript's `tsc` takes `--project <path>` with a space, not `=`.
+- Arrow lines are computed in `core/route.ts`: `routeOrthogonal` (right angles, the default)
+  and `routeControl` (one bowed curve, used for off-screen ends and for `link-style="curved"`).
+  Every drawn arrow is kept as corner points (`ArrowShape.points`) for hit testing and for
+  placing its pill. Most element tests use the curved style, because it is one canvas call.
 - Arrows lie over the frames of open containers and under the cards. Hit testing follows the
   same order (`#thingAt` in `element.ts`): a card wins over an arrow, an arrow over a frame.
   A selected arrow is remembered as its pair of stand-ins, so it survives zooming.
