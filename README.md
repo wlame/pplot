@@ -48,11 +48,10 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
 - Arrows run in horizontal and vertical pieces with rounded corners. Every arrow has its own
   point on a card's side, and arrows that share a corridor run in lanes side by side, so
   you can follow each one. An arrow stays visible while you zoom in, as long as one of its
-  ends is near the view or its line passes through the view. An arrow whose middle is in the
-  centre of the view (the view without 15% along each border) keeps its shape and its pill,
-  however far its two cards are, so you can zoom into a busy area and follow arrows one by
-  one. Other arrows to something far away are curves that end in a label at the edge of the
-  view; click the label to fly there.
+  ends is near the view or its line passes through the view. An arrow keeps its right angles and its pill however far its two cards are, so you can
+  zoom into a busy area and follow arrows one by one. Where an arrow leaves the view towards
+  a card that is off screen, a label names that card; click the label to fly there. Only
+  two cards that almost touch are joined by a short curve.
 - The buttons at the bottom right zoom, go up one level, and show the whole map.
 - The page keeps the map, the view and the selection in the URL.
 

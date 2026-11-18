@@ -30,8 +30,9 @@ canvas. Read `README.md` first for what a user sees and for the map format.
   steps keep layouts stable under small edits. Adding a node never changes the inner layout
   of another container, but it can change the size of its ancestors when a step is crossed.
 - **The centre of the view.** `core/centre.ts` defines the centre: the view without 15% along
-  each border. Rules that must not react to things near the screen edge use `inCentre`. The
-  first such rule: an arrow whose middle is in the centre keeps its right-angle route.
+  each border. Rules that must not react to things near the screen edge use `inCentre`. No
+  rule uses it at the moment; it is kept, with its tests, for rules about what the reader is
+  looking at.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,
@@ -83,7 +84,9 @@ not install one.
 - The coverage threshold applies per file.
 - TypeScript's `tsc` takes `--project <path>` with a space, not `=`.
 - Arrow lines are computed in `core/route.ts`: `routeOrthogonal` (right angles, the default)
-  and `routeControl` (one bowed curve, used for off-screen ends and for `link-style="curved"`).
+  and `routeControl` (one bowed curve, used when two cards are too close for a route and for
+  `link-style="curved"`). A right-angle route is clamped to a box around the view, which
+  changes nothing visible and keeps canvas numbers small at any distance.
   `drawLinks` works in steps: decide the sides (`routeSides`), give every end on a side its
   own point (`spreadPorts`), route, then move clashing middle pieces apart
   (`separateLanes`), then draw. An arrow is kept while an end is within `NEAR_VIEW_MARGIN`

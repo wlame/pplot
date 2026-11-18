@@ -2,8 +2,6 @@
  * Draws the arrows of one frame, on top of the cards.
  */
 import type { Viewport } from "../core/camera";
-import { inCentre } from "../core/centre";
-import { NEAR_VIEW_MARGIN } from "../core/links";
 import {
   exitPoint,
   pointAlong,
@@ -367,18 +365,9 @@ export function drawLinks(
           to: portTo.get(key)!,
         })
       : null;
-    // When does an arrow keep its right angles? While both of its cards are near the view.
-    // And also while the middle of the arrow, where its pill sits, is in the centre of the
-    // view: the reader is looking at that arrow, so it must not change its shape, however far
-    // its cards have moved out of the view.
-    let keepRoute = false;
+    // Every arrow that can be routed keeps its right angles, however far its cards are.
+    // A curve is used only when the two cards are too close for a route, or by choice.
     if (route) {
-      const near =
-        placements.onScreen(a, NEAR_VIEW_MARGIN) && placements.onScreen(b, NEAR_VIEW_MARGIN);
-      const [middleX, middleY] = pointAlong(route, 0.5);
-      keepRoute = near || inCentre(middleX, middleY, viewport);
-    }
-    if (route && keepRoute) {
       plan.points = route;
       plan.rightAngled = true;
     } else {
@@ -461,7 +450,7 @@ export function drawLinks(
   > = [];
   // Ends that are off screen, to be labelled at the edge of the view after all arrows.
   const offScreen: Array<
-    [node: number, x: number, y: number, related: boolean, outgoing: boolean]
+    [node: number, x: number, y: number, related: boolean, outgoing: boolean, exact: boolean]
   > = [];
   for (const plan of planned) {
     const { key, group, points, related, hovered } = plan;
@@ -489,9 +478,28 @@ export function drawLinks(
     }
     ctx.stroke();
     frame.shapes?.push({ key, points });
-    if (!placements.onScreen(b)) offScreen.push([b, points[0]!, points[1]!, related, true]);
-    else if (!placements.onScreen(a)) {
-      offScreen.push([a, points[last]!, points[last + 1]!, related, false]);
+    // An end that is off screen gets a label. For a right-angle route the label goes where
+    // the line leaves the view; for a curve, where the straight way to the card leaves it.
+    const visibleEnd = plan.visible.length - 2;
+    if (!placements.onScreen(b)) {
+      if (plan.rightAngled) {
+        offScreen.push([
+          b,
+          plan.visible[visibleEnd]!,
+          plan.visible[visibleEnd + 1]!,
+          related,
+          true,
+          true,
+        ]);
+      } else {
+        offScreen.push([b, points[0]!, points[1]!, related, true, false]);
+      }
+    } else if (!placements.onScreen(a)) {
+      if (plan.rightAngled) {
+        offScreen.push([a, plan.visible[0]!, plan.visible[1]!, related, false, true]);
+      } else {
+        offScreen.push([a, points[last]!, points[last + 1]!, related, false, false]);
+      }
     }
 
     if (!plan.endCut) {
@@ -602,17 +610,19 @@ export function drawLinks(
   if (emphasis || frame.hoveredGroup != null || wanted.length <= MAX_QUIET_EDGE_LABELS) {
     const seen = new Set<number>();
     ctx.lineWidth = 1;
-    for (const [node, fromX, fromY, related, outgoing] of wanted) {
+    for (const [node, fromX, fromY, related, outgoing, exact] of wanted) {
       if (seen.has(node)) continue; // one label per node, however many arrows go there
-      const at = exitPoint(
-        fromX,
-        fromY,
-        centreX(node),
-        centreY(node),
-        viewport.width,
-        viewport.height,
-        EDGE_LABEL_INSET_PX,
-      );
+      const at: [number, number] | null = exact
+        ? [fromX, fromY]
+        : exitPoint(
+            fromX,
+            fromY,
+            centreX(node),
+            centreY(node),
+            viewport.width,
+            viewport.height,
+            EDGE_LABEL_INSET_PX,
+          );
       if (!at) continue;
       seen.add(node);
       const name = labelOf(frame.index.nodes[node]!);

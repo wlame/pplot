@@ -1411,7 +1411,7 @@ test("an arrow keeps its right angles near the view and becomes a curve far from
   expect(corners()).toBeGreaterThan(cornersBefore);
 });
 
-test("an arrow whose other end is far from the view is a curve", async () => {
+test("an arrow to something far away keeps its right angles and gets a label on its line", async () => {
   // Six cards in one row, linked from the first to the last. Looking at the first card,
   // the last one is several views away.
   const row = Array.from({ length: 6 }, (_, i) => n(`p/c${i}`));
@@ -1422,10 +1422,33 @@ test("an arrow whose other end is far from the view is a curve", async () => {
   });
   await el.flyTo("p/c0");
   await nextFrame();
-  const before = contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length;
+  const count = (op: string) => contextOf(el).calls.filter((c) => c.op === op).length;
+  const before = contextOf(el).calls.length;
   await el.zoomBy(1.0001);
   await nextFrame();
-  expect(contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length).toBe(before + 1);
+  expect(count("bezierCurveTo")).toBe(0); // never a curve
+  const frame = contextOf(el).calls.slice(before);
+  // The line is given to the canvas with numbers near the view, although the card is far away.
+  for (const call of frame.filter((c) => c.op === "lineTo" || c.op === "moveTo")) {
+    for (const value of call.args as number[]) expect(Math.abs(value)).toBeLessThan(2000);
+  }
+  // The far end is named by a label where the line leaves the view: at its right border.
+  const label = frame.find((c) => c.op === "fillText" && c.args[0] === "→ c5")!;
+  expect(label).toBeDefined();
+  expect(label.args[1] as number).toBeGreaterThan(900);
+});
+
+test("two cards that are too close for a route are joined by a curve", async () => {
+  // Twenty cards in one container: at the overview neighbours are less than 14 pixels apart,
+  // which is too little for a route with corners.
+  const cards = Array.from({ length: 20 }, (_, i) => n(`p/c${i}`));
+  const el = await readyDefault({
+    version: 1,
+    nodes: [n("p", { layout: { strategy: "grid", columns: 5 } }), ...cards],
+    links: [{ from: "p/c0", to: "p/c1" }],
+  });
+  await nextFrame();
+  expect(contextOf(el).calls.some((c) => c.op === "bezierCurveTo")).toBe(true);
 });
 
 test("an arrow between two cards that both left the view stays while its line crosses the view", async () => {
