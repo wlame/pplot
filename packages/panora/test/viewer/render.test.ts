@@ -126,3 +126,24 @@ test("an arrow is found near its line and not far from it", () => {
   expect(arrowAt([], 0, 0)).toBeNull();
   expect(arrowAt([{ key: 1, points: [5, 5] }], 5, 5)).toBeNull(); // a single point is no line
 });
+
+test("the frame of a fully open plain container fades, and a tinted area keeps its background", () => {
+  // One container that fills the view: it is fully open.
+  const alphasFor = (kind: string) => {
+    const ctx = fakeContext();
+    const map: CompiledMap = {
+      version: 1,
+      nodes: [
+        { id: "p", kind },
+        { id: "p/a", parentId: "p" },
+      ],
+    };
+    drawFrame(ctx, frameFor(map), createRenderCaches());
+    // The alpha that is set just before the first card is filled.
+    const firstFill = ctx.calls.findIndex((c) => c.op === "fill");
+    const before = ctx.calls.slice(0, firstFill).filter((c) => c.op === "set globalAlpha");
+    return before[before.length - 1]!.args[0] as number;
+  };
+  expect(alphasFor("service")).toBe(0); // the fill of the open container is gone
+  expect(alphasFor("area")).toBe(1); // the tint stays
+});

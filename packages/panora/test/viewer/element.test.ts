@@ -1391,3 +1391,88 @@ test("an arrow to something off screen is still a curve", async () => {
     before,
   );
 });
+
+// ---- Search, Escape for up, and the fading frame ---------------------------------------
+
+const searchOf = (el: PanoraMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=search]")!;
+const searchInput = (el: PanoraMapElement) => searchOf(el).querySelector("input")!;
+const searchResults = (el: PanoraMapElement) => [
+  ...searchOf(el).querySelectorAll<HTMLButtonElement>("li button"),
+];
+
+function typeInSearch(el: PanoraMapElement, text: string) {
+  searchInput(el).value = text;
+  searchInput(el).dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+test("find returns the ids of matching items, best match first", async () => {
+  const el = await ready();
+  expect(el.find("d")).toEqual(["a/b/d"]);
+  expect(el.find("zzz")).toEqual([]);
+  expect(el.find("")).toEqual([]);
+  expect(make().find("a")).toEqual([]);
+});
+
+test("the search box lists matches with their place, and choosing one selects it and flies there", async () => {
+  const el = await ready();
+  expect(searchOf(el).hidden).toBe(false);
+  expect(make().shadowRoot!.querySelector<HTMLElement>("[part=search]")!.hidden).toBe(true);
+  const selections = listen("node-select");
+  const overview = el.getViewState()!;
+  typeInSearch(el, "d");
+  const results = searchResults(el);
+  expect(results.map((r) => r.textContent)).toEqual(["da/b"]); // the label, then where it is
+  results[0]!.click();
+  expect(el.selected).toBe("a/b/d");
+  expect(selections.map((s) => s.detail.id)).toEqual(["a/b/d"]);
+  expect(el.getViewState()!.w).toBeLessThan(overview.w);
+  expect(searchInput(el).value).toBe("");
+  expect(searchResults(el)).toHaveLength(0);
+});
+
+test("the search says when nothing is found, Enter takes the first result, Escape clears", async () => {
+  const el = await ready();
+  typeInSearch(el, "zebra");
+  expect(searchOf(el).querySelector("li")!.textContent).toBe("Nothing found");
+  typeInSearch(el, "c");
+  searchInput(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(el.selected).toBe("a/c");
+  typeInSearch(el, "e");
+  searchInput(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(searchInput(el).value).toBe("");
+  expect(searchOf(el).querySelector("ul")!.hidden).toBe(true);
+});
+
+test("labels from the map are shown as text in the search results", async () => {
+  const map = shopMap();
+  map.nodes[4] = n("e", { label: "<b>E</b>" });
+  const el = await ready(map);
+  typeInSearch(el, "<b>");
+  expect(searchResults(el)[0]!.textContent).toBe("<b>E</b>");
+  expect(searchOf(el).querySelector("b")).toBeNull();
+});
+
+test("the slash key moves the focus from the map into the search box", async () => {
+  const el = await ready();
+  treeOf(el).focus();
+  expect(press(el, "/").defaultPrevented).toBe(true);
+  expect(el.shadowRoot!.activeElement).toBe(searchInput(el));
+});
+
+test("escape goes up one level when nothing is selected", async () => {
+  const el = await ready();
+  const overview = el.getViewState()!;
+  await el.flyTo("a/b");
+  treeOf(el).focus();
+  el.select("a/c");
+  press(el, "Escape"); // first: clears the selection, the view stays
+  expect(el.selected).toBeNull();
+  const inside = el.getViewState()!;
+  expect(inside.w).toBeLessThan(overview.w);
+  press(el, "Escape"); // then: up, one level per press
+  press(el, "Escape");
+  press(el, "Escape");
+  await nextFrame();
+  expect(el.getViewState()!.w).toBeCloseTo(overview.w, 6);
+});

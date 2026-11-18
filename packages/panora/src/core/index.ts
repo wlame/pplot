@@ -12,6 +12,7 @@ export { layeredLayout } from "./layout/layered";
 export * from "./layout/registry";
 export * from "./layout/strategy";
 export * from "./route";
+export * from "./search";
 export * from "./text";
 export * from "./tree";
 export * from "./types";

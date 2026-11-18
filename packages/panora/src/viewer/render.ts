@@ -93,6 +93,10 @@ const TITLE_MOVE_END = 0.5;
 const SUMMARY_FADE_END = 0.35;
 /** Strength of a card that is not related to the node in focus. */
 const DIMMED_NODE_ALPHA = 0.35;
+/** The frame of a plain container starts to fade at this openness and is gone at 1. */
+const FRAME_FADE_FROM = 0.6;
+/** What is left of the border of a fully open plain container. */
+const OPEN_BORDER_ALPHA = 0.35;
 /** From this openness on, a container counts as a frame and is drawn below the arrows. */
 const FRAME_OPENNESS = 0.5;
 const MAX_CORNER_RADIUS = 10;
@@ -497,8 +501,14 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
         height,
         Math.min(MAX_CORNER_RADIUS, width * CORNER_RADIUS_FRACTION),
       );
+      // Once a container is fully open its inner cards stand for it, and its own frame only
+      // adds clutter: the frame of a plain card fades away. A tinted area keeps its background,
+      // because the tint itself carries meaning.
+      const frameFade = kind.surface === "tint" ? 0 : stage(open, FRAME_FADE_FROM, 1);
       ctx.fillStyle = kind.surface === "tint" ? theme.tints[kind.tone] : theme.cardFill;
+      ctx.globalAlpha = shown * (1 - frameFade);
       ctx.fill();
+      ctx.globalAlpha = shown * (1 - frameFade * (1 - OPEN_BORDER_ALPHA));
       if (ix === selected) {
         ctx.strokeStyle = theme.accent;
         ctx.lineWidth = SELECTED_LINE_WIDTH;

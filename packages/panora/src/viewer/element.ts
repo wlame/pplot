@@ -20,6 +20,7 @@ import { DEFAULT_DETAIL, type DetailSettings, hitTest, locationOf } from "../cor
 import { easeInOut, type Flight, flightBetween } from "../core/flight";
 import { keyAction } from "../core/keyboard";
 import { kindOf, resolveKinds } from "../core/kinds";
+import { findNodes } from "../core/search";
 import { type LayoutTable, resolveLayout } from "../core/layout/compute";
 import {
   buildLinks,
@@ -166,6 +167,9 @@ export function formatPayload(payload: unknown): string {
   return text.length > MAX_PAYLOAD_CHARS ? `${text.slice(0, MAX_PAYLOAD_CHARS)}\n… (cut)` : text;
 }
 
+/** At most this many results are listed under the search box. */
+const MAX_SEARCH_RESULTS = 8;
+
 /** Text symbols that stand for the kind marks in the legend. */
 const MARK_SYMBOLS: Readonly<Record<MarkShape, string>> = {
   square: "■",
@@ -212,6 +216,29 @@ canvas.over-node { cursor: pointer; }
   position: absolute; inset-block-end: 12px; inset-inline-end: 12px; display: flex; flex-direction: column;
   border: 1px solid #D8D4CA; border-radius: 8px; overflow: hidden; background: #FFFFFF;
 }
+[part="search"] {
+  position: absolute; inset-block-start: 12px; inset-inline-start: 12px; inline-size: min(260px, calc(100% - 24px));
+  font: 13px/1.4 system-ui, sans-serif; color: #2C2C2A;
+}
+[part="search"][hidden] { display: none; }
+:host([search="none"]) [part="search"] { display: none; }
+[part="search"] input {
+  box-sizing: border-box; inline-size: 100%; padding: 6px 10px; border: 1px solid #D8D4CA; border-radius: 8px;
+  background: #FFFFFF; color: inherit; font: inherit;
+}
+[part="search"] input:focus-visible { outline: 2px solid #378ADD; outline-offset: 1px; }
+[part="search"] ul {
+  margin: 4px 0 0; padding: 4px; list-style: none; border: 1px solid #D8D4CA; border-radius: 8px;
+  background: #FFFFFF; max-block-size: 320px; overflow: auto;
+}
+[part="search"] ul[hidden] { display: none; }
+[part="search"] li button {
+  all: unset; display: block; inline-size: 100%; box-sizing: border-box; padding: 4px 8px; border-radius: 6px;
+  cursor: pointer; overflow-wrap: anywhere;
+}
+[part="search"] li button:hover, [part="search"] li button:focus-visible { background: #F1EFE8; }
+[part="search"] .where { color: #8A877E; font-size: 11px; }
+[part="search"] .none { padding: 4px 8px; color: #5F5E5A; }
 [part="legend"] {
   position: absolute; inset-block-end: 12px; inset-inline-start: 12px; inline-size: min(300px, calc(100% - 80px));
   max-block-size: calc(100% - 24px); overflow: auto; box-sizing: border-box; padding: 10px 12px;
@@ -282,6 +309,10 @@ canvas.over-node { cursor: pointer; }
   [part="status"] { color: #A8A69D; }
   [part="controls"] { background: #2B2A27; border-color: #45433E; }
   [part="panel"], [part="tooltip"], [part="legend"] { background: #2B2A27; border-color: #45433E; color: #ECEAE3; }
+  [part="search"] { color: #ECEAE3; }
+  [part="search"] input, [part="search"] ul { background: #2B2A27; border-color: #45433E; }
+  [part="search"] li button:hover, [part="search"] li button:focus-visible { background: #3A3935; }
+  [part="search"] .where, [part="search"] .none { color: #A8A69D; }
   [part="legend"] h3, [part="legend"] .note, [part="legend"] .count { color: #A8A69D; }
   [part="legend"] button.chip { background: #3A3935; border-color: #55534D; }
   [part="legend"] button.chip[aria-pressed="false"] { background: transparent; color: #8F8C83; }
@@ -317,12 +348,13 @@ const BaseElement: typeof HTMLElement =
  *
  * Attributes: `src` (URL of a map), `no-animation` (camera moves are instant),
  * `controls="none"` (hides the on-screen buttons), `panel="none"` (hides the detail panel),
- * `tooltip="none"` (hides the hover tooltip), `link-style="curved"` (bowed arrows instead of
+ * `tooltip="none"` (hides the hover tooltip), `search="none"` (hides the search box), `link-style="curved"` (bowed arrows instead of
  * right-angle ones).
  *
  * Keyboard: Tab moves the focus onto the map. The arrow keys move a cursor through the
  * items (Down and Up along a level, Right into a container, Left out of it), Enter selects,
- * Escape clears the selection, 0 shows the whole map, plus and minus zoom.
+ * Escape clears the selection or, with nothing selected, goes up one level, 0 shows the
+ * whole map, plus and minus zoom, and "/" moves to the search box.
  *
  * Events (all bubble and cross shadow boundaries): `data-error`, `node-select`,
  * `link-select`, `node-hover`, `view-change`, `filter-change`. They report what the reader did; calling a method or setting
@@ -339,6 +371,9 @@ export class PanoraMapElement extends BaseElement {
   #panel: HTMLElement;
   #tooltip: HTMLElement;
   #legend: HTMLElement;
+  #search: HTMLElement;
+  #searchInput: HTMLInputElement;
+  #searchResults: HTMLElement;
   /** Link kinds that are switched off. "" stands for links without a kind. */
   #hiddenKinds = new Set<string>();
   /** The same filter as one flag per kind, in the form the link grouping reads. */
@@ -418,6 +453,28 @@ export class PanoraMapElement extends BaseElement {
     this.#legend.setAttribute("role", "group");
     this.#legend.setAttribute("aria-label", "Map key and filters");
     this.#legend.hidden = true;
+    this.#search = document.createElement("div");
+    this.#search.setAttribute("part", "search");
+    this.#search.setAttribute("role", "search");
+    this.#search.hidden = true;
+    this.#searchInput = document.createElement("input");
+    this.#searchInput.type = "search";
+    this.#searchInput.placeholder = "Search items";
+    this.#searchInput.setAttribute("aria-label", "Search items on the map");
+    this.#searchInput.autocomplete = "off";
+    this.#searchResults = document.createElement("ul");
+    this.#searchResults.hidden = true;
+    this.#search.append(this.#searchInput, this.#searchResults);
+    this.#searchInput.addEventListener("input", () => this.#renderSearch());
+    this.#searchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        // Enter takes the first result.
+        this.#searchResults.querySelector("button")?.click();
+      } else if (event.key === "Escape") {
+        this.#searchInput.value = "";
+        this.#renderSearch();
+      }
+    });
     // The tree comes first, so that the Tab key reaches the map before its buttons.
     root.append(
       style,
@@ -426,6 +483,7 @@ export class PanoraMapElement extends BaseElement {
       this.#statusElement,
       this.#controls,
       this.#panel,
+      this.#search,
       this.#legend,
       this.#tooltip,
       this.#mirror.live,
@@ -506,6 +564,16 @@ export class PanoraMapElement extends BaseElement {
   select(id: NodeId | null): void {
     const ix = id === null ? null : (this.#scene?.index.ixById.get(id) ?? null);
     this.#setSelected(ix);
+  }
+
+  /**
+   * Finds items by text: ids of the nodes whose label or id contains it, best matches first.
+   * @example for (const id of map.find("order")) console.log(id);
+   */
+  find(text: string, limit?: number): NodeId[] {
+    const scene = this.#scene;
+    if (!scene || typeof text !== "string") return [];
+    return findNodes(scene.index, text, limit).map((ix) => scene.index.nodes[ix]!.id);
   }
 
   /** The current filters: hidden link kinds and the tag in focus. */
@@ -731,6 +799,7 @@ export class PanoraMapElement extends BaseElement {
     this.#statusElement.hidden = status === "ready";
     this.#controls.hidden = status !== "ready";
     if (status !== "ready") this.#legend.hidden = true;
+    this.#search.hidden = status !== "ready";
     if (status === "ready") {
       this.#statusElement.textContent = "";
       return;
@@ -1131,6 +1200,49 @@ export class PanoraMapElement extends BaseElement {
     }
   }
 
+  // ---- Search ---------------------------------------------------------------------
+
+  /** Shows the results for the text in the search box, or hides the list when it is empty. */
+  #renderSearch(): void {
+    const list = this.#searchResults;
+    const scene = this.#scene;
+    list.replaceChildren();
+    const text = this.#searchInput.value;
+    if (!scene || text.trim() === "") {
+      list.hidden = true;
+      return;
+    }
+    list.hidden = false;
+    const found = findNodes(scene.index, text, MAX_SEARCH_RESULTS);
+    if (found.length === 0) {
+      this.#add(list, "li", "Nothing found", "none");
+      return;
+    }
+    for (const ix of found) {
+      const node = scene.index.nodes[ix]!;
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      this.#add(button, "div", labelOf(node));
+      // Where the item is: the path of the containers around it.
+      const parent = scene.index.parent[ix]!;
+      if (parent !== ROOT) this.#add(button, "div", scene.index.nodes[parent]!.id, "where");
+      // Choosing a result is a reader action: it selects the item, flies to it and fires events.
+      button.addEventListener("click", () => {
+        const hadLink = this.#selectedLink !== null;
+        this.#placeCursor(ix);
+        this.#setSelected(ix);
+        if (hadLink) this.#emit("link-select", this.#linkDetail(null));
+        this.#emit("node-select", this.#nodeDetail(ix));
+        void this.#flyToNode(ix, true);
+        this.#searchInput.value = "";
+        this.#renderSearch();
+      });
+      item.append(button);
+      list.append(item);
+    }
+  }
+
   // ---- Filters and the legend ---------------------------------------------------
 
   /** The nodes that carry a tag. */
@@ -1308,6 +1420,12 @@ export class PanoraMapElement extends BaseElement {
     const scene = this.#scene;
     // Keys with Ctrl, Alt or Cmd belong to the browser or the page.
     if (!scene || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === "/" && !this.#search.hidden) {
+      // The usual key for "search": move the focus into the search box.
+      event.preventDefault();
+      this.#searchInput.focus();
+      return;
+    }
     const action = keyAction(scene.index, this.#cursor, event.key);
     if (!action) return;
     event.preventDefault(); // otherwise arrow keys and Space would scroll the page
@@ -1329,7 +1447,11 @@ export class PanoraMapElement extends BaseElement {
     } else if (action.kind === "clear") {
       const hadLink = this.#selectedLink !== null;
       const hadNode = this.#selected !== null;
-      if (!hadLink && !hadNode) return;
+      if (!hadLink && !hadNode) {
+        // With nothing selected, Escape steps out: one level up.
+        void this.#up(true);
+        return;
+      }
       this.#setSelected(null);
       if (hadLink) this.#emit("link-select", this.#linkDetail(null));
       if (hadNode) this.#emit("node-select", this.#nodeDetail(null));
@@ -1506,6 +1628,8 @@ export class PanoraMapElement extends BaseElement {
     this.#hiddenKindFlags = undefined;
     this.#tag = null;
     this.#legend.hidden = true;
+    this.#searchInput.value = "";
+    this.#renderSearch();
     this.#canvas.classList.remove("over-node");
   }
 
