@@ -138,6 +138,8 @@ const MIN_ARROW_LENGTH_PX = 6;
 /** An arrow shorter than this carries no pill. Neighbouring cards are often this close. */
 const MIN_CAPTION_LENGTH_PX = 56;
 const CAPTION_FONT_PX = 11;
+/** A caption may take up to this share of its arrow's length. */
+const CAPTION_SHARE = 0.85;
 /** Positions along an arrow (0 = start, 1 = end) that a pill tries, in this order. */
 const PILL_POSITIONS = [0.5, 0.38, 0.62, 0.27, 0.73] as const;
 /** Free space kept around a pill when looking for a place. */
@@ -490,7 +492,13 @@ export function drawLinks(
         : kindName;
     const caption = group.count === 1 && related && own !== "" ? own : summary;
     if (caption === "") continue;
-    const textWidth = Math.min(measure(caption), pathLength * 0.6);
+    // A caption that is too long for its arrow is never squeezed. A merged arrow falls back
+    // to its bare count, which is the part that matters most; other text is cut with an ellipsis.
+    const room = pathLength * CAPTION_SHARE;
+    const fitting = measure(caption) > room && group.count > 1 ? `${group.count}` : caption;
+    const shown = truncateToWidth(fitting, room, measure);
+    if (shown === "") continue;
+    const textWidth = measure(shown);
     // Find a free place for the pill along the arrow: the middle first, then towards the
     // ends. A place is free when the pill covers no card and no pill placed before it.
     const pillW = textWidth + 12 + PILL_SPACING_PX;
@@ -524,7 +532,7 @@ export function drawLinks(
       if (!related) continue;
       [placedX, placedY] = pointAlong(points, 0.5);
     }
-    captions.push([caption, placedX, placedY, textWidth, group.strength, related]);
+    captions.push([shown, placedX, placedY, textWidth, group.strength, related]);
   }
 
   ctx.lineWidth = 1;

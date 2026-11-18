@@ -170,6 +170,8 @@ Rules:
 - Sizes follow content. A container with more inside gets a larger card, up to twice the
   width of a plain card. The size grows in steps (one per doubling of the content), so a
   small edit rarely changes it. A `weight` you write always wins.
+- Cards sit close together. The space between two layers depends on how many arrows run
+  through it: a quiet gap is narrow, a busy one is wider, so its arrows can run side by side.
 - A long flow (five or more layers) may continue in a second band, like text on a new line,
   when that fits the container better.
 - A container keeps a normal size among its neighbours. Its content is drawn smaller inside

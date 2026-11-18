@@ -1143,19 +1143,29 @@ test("pointing at an arrow shows what it stands for", async () => {
   expect(lines[2]).toBe("calls 1");
 });
 
-test("an arrow's pill names the kind and the number of links", async () => {
+test("an arrow's pill names the kind and the number of links when there is room", async () => {
   const map = shopMap();
   map.links = [
     { from: "a/b", to: "e", kind: "calls" },
     { from: "a/c", to: "e", kind: "calls" },
   ];
-  const el = await ready(map);
-  await el.zoomBy(0.5); // "a" closes, so both links merge into one arrow from "a" to "e"
+  const pills = (el: PanoraMapElement) =>
+    contextOf(el)
+      .calls.filter((c) => c.op === "fillText")
+      .map((c) => String(c.args[0]));
+  // In a large view the arrow between the two closed cards is long enough for the full pill.
+  const large = await ready(map);
+  triggerResize(large, 3000, 1800);
+  await large.fit();
+  await large.zoomBy(0.5); // "a" closes, so both links merge into one arrow from "a" to "e"
   await nextFrame();
-  const drawn = contextOf(el)
-    .calls.filter((c) => c.op === "fillText")
-    .map((c) => String(c.args[0]));
-  expect(drawn).toContain("calls 2");
+  expect(pills(large)).toContain("calls 2");
+  // In a small view the same arrow is too short for the full text. The text is never
+  // squeezed: the pill shows less, or is left out.
+  const small = await ready(map);
+  await small.zoomBy(0.5);
+  await nextFrame();
+  expect(pills(small)).not.toContain("calls 2");
 });
 
 test("only the strongest arrows are drawn until an item is in focus, and the map says so", async () => {
