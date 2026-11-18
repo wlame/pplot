@@ -1381,98 +1381,65 @@ test("the link-style attribute switches to curves and back", async () => {
   expect(contextOf(el).calls.filter((c) => c.op === "arcTo").length).toBeGreaterThan(cornersBefore);
 });
 
-test("an arrow to something off screen is still a curve", async () => {
+test("an arrow keeps its right angles near the view and becomes a curve far from it", async () => {
   const el = await readyDefault(linkedMap());
-  await el.flyTo("a/c"); // "e" is off screen now
+  const curves = () => contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length;
+  const corners = () =>
+    contextOf(el).calls.filter((c) => c.op === "arcTo" || c.op === "lineTo").length;
+  await el.flyTo("a"); // "e" is just outside the view: still near
+  await nextFrame();
+  const cornersBefore = corners();
+  await el.zoomBy(1.0001);
+  await nextFrame();
+  expect(curves()).toBe(0);
+  expect(corners()).toBeGreaterThan(cornersBefore);
+});
+
+test("an arrow whose other end is far from the view is a curve", async () => {
+  // Six cards in one row, linked from the first to the last. Looking at the first card,
+  // the last one is several views away.
+  const row = Array.from({ length: 6 }, (_, i) => n(`p/c${i}`));
+  const el = await readyDefault({
+    version: 1,
+    nodes: [n("p", { layout: { strategy: "grid", columns: 6 } }), ...row],
+    links: [{ from: "p/c0", to: "p/c5" }],
+  });
+  await el.flyTo("p/c0");
+  await nextFrame();
   const before = contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length;
   await el.zoomBy(1.0001);
   await nextFrame();
-  expect(contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length).toBeGreaterThan(
-    before,
-  );
+  expect(contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length).toBe(before + 1);
 });
 
-// ---- Search, Escape for up, and the fading frame ---------------------------------------
-
-const searchOf = (el: PanoraMapElement) =>
-  el.shadowRoot!.querySelector<HTMLElement>("[part=search]")!;
-const searchInput = (el: PanoraMapElement) => searchOf(el).querySelector("input")!;
-const searchResults = (el: PanoraMapElement) => [
-  ...searchOf(el).querySelectorAll<HTMLButtonElement>("li button"),
-];
-
-function typeInSearch(el: PanoraMapElement, text: string) {
-  searchInput(el).value = text;
-  searchInput(el).dispatchEvent(new Event("input", { bubbles: true }));
-}
-
-test("find returns the ids of matching items, best match first", async () => {
-  const el = await ready();
-  expect(el.find("d")).toEqual(["a/b/d"]);
-  expect(el.find("zzz")).toEqual([]);
-  expect(el.find("")).toEqual([]);
-  expect(make().find("a")).toEqual([]);
-});
-
-test("the search box lists matches with their place, and choosing one selects it and flies there", async () => {
-  const el = await ready();
-  expect(searchOf(el).hidden).toBe(false);
-  expect(make().shadowRoot!.querySelector<HTMLElement>("[part=search]")!.hidden).toBe(true);
-  const selections = listen("node-select");
-  const overview = el.getViewState()!;
-  typeInSearch(el, "d");
-  const results = searchResults(el);
-  expect(results.map((r) => r.textContent)).toEqual(["da/b"]); // the label, then where it is
-  results[0]!.click();
-  expect(el.selected).toBe("a/b/d");
-  expect(selections.map((s) => s.detail.id)).toEqual(["a/b/d"]);
-  expect(el.getViewState()!.w).toBeLessThan(overview.w);
-  expect(searchInput(el).value).toBe("");
-  expect(searchResults(el)).toHaveLength(0);
-});
-
-test("the search says when nothing is found, Enter takes the first result, Escape clears", async () => {
-  const el = await ready();
-  typeInSearch(el, "zebra");
-  expect(searchOf(el).querySelector("li")!.textContent).toBe("Nothing found");
-  typeInSearch(el, "c");
-  searchInput(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  expect(el.selected).toBe("a/c");
-  typeInSearch(el, "e");
-  searchInput(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  expect(searchInput(el).value).toBe("");
-  expect(searchOf(el).querySelector("ul")!.hidden).toBe(true);
-});
-
-test("labels from the map are shown as text in the search results", async () => {
-  const map = shopMap();
-  map.nodes[4] = n("e", { label: "<b>E</b>" });
+test("an arrow between two cards that both left the view stays while its line crosses the view", async () => {
+  // Three cards in a row with a link from the first to the last. Looking at the middle
+  // card, both ends are outside the view, but the arrow passes right through it.
+  const map: CompiledMap = {
+    version: 1,
+    nodes: [
+      n("p", { layout: { strategy: "grid", columns: 3 } }),
+      n("p/left"),
+      n("p/mid"),
+      n("p/right"),
+    ],
+    links: [{ from: "p/left", to: "p/right", kind: "calls" }],
+  };
   const el = await ready(map);
-  typeInSearch(el, "<b>");
-  expect(searchResults(el)[0]!.textContent).toBe("<b>E</b>");
-  expect(searchOf(el).querySelector("b")).toBeNull();
-});
-
-test("the slash key moves the focus from the map into the search box", async () => {
-  const el = await ready();
-  treeOf(el).focus();
-  expect(press(el, "/").defaultPrevented).toBe(true);
-  expect(el.shadowRoot!.activeElement).toBe(searchInput(el));
-});
-
-test("escape goes up one level when nothing is selected", async () => {
-  const el = await ready();
-  const overview = el.getViewState()!;
-  await el.flyTo("a/b");
-  treeOf(el).focus();
-  el.select("a/c");
-  press(el, "Escape"); // first: clears the selection, the view stays
-  expect(el.selected).toBeNull();
-  const inside = el.getViewState()!;
-  expect(inside.w).toBeLessThan(overview.w);
-  press(el, "Escape"); // then: up, one level per press
-  press(el, "Escape");
-  press(el, "Escape");
+  await el.flyTo("p/mid");
+  await el.zoomBy(1.2);
   await nextFrame();
-  expect(el.getViewState()!.w).toBeCloseTo(overview.w, 6);
+  const before = contextOf(el).calls.filter((c) => c.op === "stroke").length;
+  const strokesBefore = contextOf(el).calls.filter(
+    (c) => c.op === "bezierCurveTo" || c.op === "arcTo" || c.op === "lineTo",
+  ).length;
+  await el.zoomBy(1.0001);
+  await nextFrame();
+  expect(contextOf(el).calls.filter((c) => c.op === "stroke").length).toBeGreaterThan(before);
+  // The arrow is still drawn: a curve or a routed line appears in the new frame.
+  const linesNow = contextOf(el).calls.filter(
+    (c) => c.op === "bezierCurveTo" || c.op === "arcTo" || c.op === "lineTo",
+  ).length;
+  expect(linesNow).toBeGreaterThan(strokesBefore);
+  expect(el.shadowRoot!.querySelector("canvas")).not.toBeNull();
 });

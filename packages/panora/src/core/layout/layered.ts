@@ -16,8 +16,8 @@ import { scaleForWeight } from "./grid";
 import type { LayoutRequest, LayoutStrategy } from "./strategy";
 
 /** Space between layers and between cards in a layer, as shares of the cell size. */
-const LAYER_GAP_FRACTION = 0.55;
-const CARD_GAP_FRACTION = 0.3;
+const LAYER_GAP_FRACTION = 0.42;
+const CARD_GAP_FRACTION = 0.24;
 /**
  * How much better (on the logarithmic misfit scale) an arrangement must fit the space before
  * a layer is split into several columns, or before the flow is turned by 90 degrees.
@@ -31,7 +31,7 @@ const MIN_COLUMNS_TO_WRAP = 5;
 /** A flow is wrapped into at most this many bands. */
 const MAX_BANDS = 4;
 /** Space between two bands, as a share of the largest card: wider than the space between cards. */
-const BAND_GAP_FRACTION = 0.9;
+const BAND_GAP_FRACTION = 0.7;
 /** How many times the ordering sweeps down and up the layers. */
 const ORDERING_SWEEPS = 6;
 

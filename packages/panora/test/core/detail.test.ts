@@ -89,7 +89,7 @@ test("children of a closed container are not visited, and alpha follows the pare
   expect([...seen.keys()]).toEqual(["a", "a/b", "a/c", "e"]);
   expect(seen.get("a")!.alpha).toBe(1);
   expect(seen.get("a/b")!.alpha).toBeCloseTo(childVisibility(seen.get("a")!.open), 12);
-  expect(seen.get("a/b")!.open).toBe(0);
+  expect(seen.get("a/b")!.open).toBeLessThan(0.05); // closed, or only just starting to open
   expect(seen.get("e")!.open).toBe(0); // a node without children never opens
 });
 

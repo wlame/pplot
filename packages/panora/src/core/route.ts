@@ -146,6 +146,8 @@ function pieceCrosses(
  * @param a,b The two cards as left, top, width, height.
  * @param obstacles Other cards, four numbers each. `count` says how many to use.
  * @param lane A sideways shift in pixels, so that A→B and B→A do not lie on each other.
+ * @param ports Fixed positions of the two ends along their sides (x for a top or bottom
+ *   side, y for a left or right side). When given, they replace the automatic positions.
  * @returns The corner points as x, y pairs, or null when the cards overlap or nearly touch.
  */
 export function routeOrthogonal(
@@ -154,6 +156,7 @@ export function routeOrthogonal(
   obstacles: ArrayLike<number>,
   count: number,
   lane = 0,
+  ports?: { from: number; to: number },
 ): number[] | null {
   const [al, at, aw, ah] = a;
   const [bl, bt, bw, bh] = b;
@@ -189,8 +192,12 @@ export function routeOrthogonal(
   const highA = aCross + aCrossSize - marginA;
   const lowB = bCross + marginB;
   const highB = bCross + bCrossSize - marginB;
-  let from = clampTo(aCentre + (bCentre - aCentre) * PORT_SPREAD + lane, lowA, highA);
-  let to = clampTo(bCentre + (aCentre - bCentre) * PORT_SPREAD + lane, lowB, highB);
+  let from = ports
+    ? clampTo(ports.from, lowA, highA)
+    : clampTo(aCentre + (bCentre - aCentre) * PORT_SPREAD + lane, lowA, highA);
+  let to = ports
+    ? clampTo(ports.to, lowB, highB)
+    : clampTo(bCentre + (aCentre - bCentre) * PORT_SPREAD + lane, lowB, highB);
 
   const point = (main: number, cross: number): [number, number] =>
     horizontal ? [main, cross] : [cross, main];
@@ -199,9 +206,16 @@ export function routeOrthogonal(
   const sharedLow = Math.max(lowA, lowB);
   const sharedHigh = Math.min(highA, highB);
   if (sharedLow <= sharedHigh) {
-    from = clampTo((from + to) / 2, sharedLow, sharedHigh);
-    to = from;
-    return [...point(start, from), ...point(end, to)];
+    if (ports) {
+      // With fixed ends, stay straight only when one of them fits both cards. The end on A
+      // is preferred, so that arrows leaving one card stay apart.
+      const common = from >= lowB && from <= highB ? from : to >= lowA && to <= highA ? to : null;
+      if (common !== null) return [...point(start, common), ...point(end, common)];
+    } else {
+      from = clampTo((from + to) / 2, sharedLow, sharedHigh);
+      to = from;
+      return [...point(start, from), ...point(end, to)];
+    }
   }
 
   // Three pieces. Try a few positions for the middle one and keep the one that crosses the
@@ -269,4 +283,121 @@ export function pointAlong(points: readonly number[], t: number): [number, numbe
     walked += piece;
   }
   return [points[points.length - 2] ?? 0, points[points.length - 1] ?? 0];
+}
+
+/** The four sides of a card. */
+export type Side = "right" | "left" | "bottom" | "top";
+
+/**
+ * Which side of card A a right-angle route to card B leaves from, and which side of B it
+ * enters. Returns null when the cards are too close for such a route. The rule is the same
+ * one `routeOrthogonal` uses, so both always agree.
+ */
+export function routeSides(
+  a: readonly [number, number, number, number],
+  b: readonly [number, number, number, number],
+): { from: Side; to: Side } | null {
+  const gapRight = b[0] - (a[0] + a[2]);
+  const gapLeft = a[0] - (b[0] + b[2]);
+  const gapDown = b[1] - (a[1] + a[3]);
+  const gapUp = a[1] - (b[1] + b[3]);
+  const gapX = Math.max(gapRight, gapLeft);
+  const gapY = Math.max(gapDown, gapUp);
+  const horizontal = gapX >= MIN_ROUTE_GAP_PX && (gapX >= gapY || gapY < MIN_ROUTE_GAP_PX);
+  if (!horizontal && gapY < MIN_ROUTE_GAP_PX) return null;
+  if (horizontal) {
+    return gapRight >= gapLeft ? { from: "right", to: "left" } : { from: "left", to: "right" };
+  }
+  return gapDown >= gapUp ? { from: "bottom", to: "top" } : { from: "top", to: "bottom" };
+}
+
+/** Distance kept between two arrow ends on the same side of a card, when there is room. */
+export const PORT_SPACING_PX = 9;
+
+/**
+ * Positions for `count` arrow ends along one side of a card, which starts at `start` and is
+ * `size` long. The ends are spread around the middle, a fixed distance apart, and squeezed
+ * evenly when the side is too short for that. Position `i` is for the i-th end in order.
+ */
+export function spreadPorts(start: number, size: number, count: number): number[] {
+  if (count <= 0) return [];
+  const margin = Math.min(10, size * 0.2);
+  const room = Math.max(0, size - 2 * margin);
+  const spacing = count > 1 ? Math.min(PORT_SPACING_PX, room / (count - 1)) : 0;
+  const first = start + size / 2 - (spacing * (count - 1)) / 2;
+  return Array.from({ length: count }, (_, i) => first + i * spacing);
+}
+
+/** Distance between two lanes of parallel arrow pieces. */
+export const LANE_SPACING_PX = 6;
+
+/**
+ * Moves the middle pieces of three-piece routes apart, so that no two of them lie on each
+ * other. Each route is given as its corner points (x, y pairs). A route with four points has
+ * a middle piece from point 2 to point 3; it is vertical for a route that starts sideways.
+ *
+ * Pieces are handled in a fixed order. Each one is moved, a lane at a time and alternating
+ * to both sides, until it is clear of the pieces placed before it. A piece never moves past
+ * the ends of its own route.
+ */
+export function separateLanes(routes: readonly (number[] | null)[]): void {
+  interface Piece {
+    route: number[];
+    vertical: boolean;
+    low: number; // extent of the piece along its own direction
+    high: number;
+    position: number; // its coordinate across that direction
+    min: number; // how far it may move
+    max: number;
+  }
+  const placed: Piece[] = [];
+  for (const route of routes) {
+    if (route?.length !== 8) continue;
+    const vertical = route[2] === route[4];
+    const position = vertical ? route[2]! : route[3]!;
+    const a = vertical ? route[3]! : route[2]!;
+    const b = vertical ? route[5]! : route[4]!;
+    const startMain = vertical ? route[0]! : route[1]!;
+    const endMain = vertical ? route[6]! : route[7]!;
+    const piece: Piece = {
+      route,
+      vertical,
+      low: Math.min(a, b),
+      high: Math.max(a, b),
+      position,
+      min: Math.min(startMain, endMain) + LANE_SPACING_PX,
+      max: Math.max(startMain, endMain) - LANE_SPACING_PX,
+    };
+    const clashes = (at: number) =>
+      placed.some(
+        (other) =>
+          other.vertical === piece.vertical &&
+          Math.abs(other.position - at) < LANE_SPACING_PX - 0.01 &&
+          other.low < piece.high &&
+          piece.low < other.high,
+      );
+    if (clashes(piece.position)) {
+      // Try lanes on both sides, nearest first: +1, -1, +2, -2, ...
+      for (let step = 1; step <= 12; step++) {
+        const up = position + step * LANE_SPACING_PX;
+        const down = position - step * LANE_SPACING_PX;
+        if (up <= piece.max && !clashes(up)) {
+          piece.position = up;
+          break;
+        }
+        if (down >= piece.min && !clashes(down)) {
+          piece.position = down;
+          break;
+        }
+      }
+      if (vertical) {
+        route[2] = piece.position;
+        route[4] = piece.position;
+      } else {
+        route[3] = piece.position;
+        route[5] = piece.position;
+      }
+    }
+    placed.push(piece);
+  }
 }

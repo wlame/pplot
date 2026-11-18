@@ -2,7 +2,17 @@
  * Draws the arrows of one frame, on top of the cards.
  */
 import type { Viewport } from "../core/camera";
-import { exitPoint, pointAlong, routeControl, routeOrthogonal } from "../core/route";
+import { NEAR_VIEW_MARGIN } from "../core/links";
+import {
+  exitPoint,
+  pointAlong,
+  routeControl,
+  routeOrthogonal,
+  routeSides,
+  type Side,
+  separateLanes,
+  spreadPorts,
+} from "../core/route";
 import { truncateToWidth } from "../core/text";
 import { labelOf, type MapIndex, ROOT } from "../core/tree";
 import type { Emphasis, FramePlacements, LinkGroup, LinkTable } from "../core/links";
@@ -81,8 +91,6 @@ export const ARROW_HIT_PX = 7;
 const CURVE_PIECES = 16;
 /** Radius of the rounded corners of a right-angle arrow. */
 const CORNER_RADIUS_PX = 8;
-/** Sideways shift that separates an arrow from the arrow in the opposite direction. */
-const LANE_SHIFT_PX = 4;
 
 /**
  * The arrow nearest to a point, if one is within {@link ARROW_HIT_PX}. Returns its key.
@@ -127,7 +135,8 @@ const DIMMED_ALPHA = 0.12;
 /** How far the curve bows away from the straight line, as a share of its length. */
 const BOW_FRACTION = 0.08;
 const MIN_ARROW_LENGTH_PX = 6;
-const MIN_CAPTION_LENGTH_PX = 90;
+/** An arrow shorter than this carries no pill. Neighbouring cards are often this close. */
+const MIN_CAPTION_LENGTH_PX = 56;
 const CAPTION_FONT_PX = 11;
 /** Positions along an arrow (0 = start, 1 = end) that a pill tries, in this order. */
 const PILL_POSITIONS = [0.5, 0.38, 0.62, 0.27, 0.73] as const;
@@ -183,8 +192,35 @@ function clipToView(
   return [ox + dx * t, oy + dy * t, true];
 }
 
+/** Everything worked out for one arrow before it is drawn. */
+interface PlannedArrow {
+  key: number;
+  group: LinkGroup;
+  /** Corner points of the line. */
+  points: number[];
+  /** True for a right-angle route, false for a curve. */
+  rightAngled: boolean;
+  /** For a curve: its control point. */
+  cx: number;
+  cy: number;
+  startCut: boolean;
+  endCut: boolean;
+  /** The cards near the arrow, four numbers each, used to keep its pill off them. */
+  obstacles: Float64Array;
+  related: boolean;
+  hovered: boolean;
+}
+
+const SIDE_NUMBER: Readonly<Record<Side, number>> = { right: 0, left: 1, bottom: 2, top: 3 };
+
 /**
  * Draws the arrows. Arrows related to the focus are drawn last, so they lie on top.
+ *
+ * The work is done in three steps. First every arrow is planned: which sides of its two
+ * cards it uses. Then the ends on each side are spread out and the routes are computed, and
+ * middle pieces that would lie on each other are moved into separate lanes. Only then is
+ * everything drawn. This order is what lets parallel arrows run side by side.
+ *
  * @returns How many arrows were drawn and how many were left out by the budget.
  */
 export function drawLinks(
@@ -217,20 +253,159 @@ export function drawLinks(
     entries = entries.slice(0, MAX_QUIET_ARROWS);
   }
   const total = groups.size;
-  if (emphasis)
+  if (emphasis) {
     entries.sort((a, b) => Number(emphasis.groups.has(a[0])) - Number(emphasis.groups.has(b[0])));
+  }
 
+  const rectOf = (ix: number): [number, number, number, number] => [
+    placements.left[ix]!,
+    placements.top[ix]!,
+    placements.width[ix]!,
+    placements.height[ix]!,
+  ];
+  const centreX = (ix: number) => placements.left[ix]! + placements.width[ix]! / 2;
+  const centreY = (ix: number) => placements.top[ix]! + placements.height[ix]! / 2;
+  const useRightAngles = frame.style !== "curved";
+
+  // ---- Step 1: which side of which card each arrow uses ----
+  // An arrow gets a right-angle route when both of its cards are near the view. Farther
+  // away the numbers become too large for the canvas, and a curve cut at the view is used.
+  const sidesOf = new Map<number, { from: Side; to: Side }>();
+  /** For each used side of a card (key: node * 4 + side), the arrows that end there. */
+  const usersOfSide = new Map<number, Array<{ key: number; isFrom: boolean; order: number }>>();
+  if (useRightAngles) {
+    for (const [key, group] of entries) {
+      const { from: a, to: b } = group;
+      if (!placements.onScreen(a, NEAR_VIEW_MARGIN) || !placements.onScreen(b, NEAR_VIEW_MARGIN))
+        continue;
+      const sides = routeSides(rectOf(a), rectOf(b));
+      if (!sides) continue;
+      sidesOf.set(key, sides);
+      const register = (node: number, side: Side, isFrom: boolean, other: number) => {
+        const sideKey = node * 4 + SIDE_NUMBER[side];
+        let users = usersOfSide.get(sideKey);
+        if (!users) {
+          users = [];
+          usersOfSide.set(sideKey, users);
+        }
+        // Ends are ordered by where the other card lies, so that arrows do not cross each
+        // other right at the card.
+        const horizontalSide = side === "left" || side === "right";
+        users.push({ key, isFrom, order: horizontalSide ? centreY(other) : centreX(other) });
+      };
+      register(a, sides.from, true, b);
+      register(b, sides.to, false, a);
+    }
+  }
+  // ---- Step 2: a separate point for every arrow end on a side ----
+  const portFrom = new Map<number, number>();
+  const portTo = new Map<number, number>();
+  for (const [sideKey, users] of usersOfSide) {
+    const node = Math.floor(sideKey / 4);
+    const side = sideKey % 4;
+    const horizontalSide = side < 2;
+    users.sort((u, v) => u.order - v.order || u.key - v.key || Number(u.isFrom) - Number(v.isFrom));
+    const positions = spreadPorts(
+      horizontalSide ? placements.top[node]! : placements.left[node]!,
+      horizontalSide ? placements.height[node]! : placements.width[node]!,
+      users.length,
+    );
+    users.forEach((user, i) => {
+      (user.isFrom ? portFrom : portTo).set(user.key, positions[i]!);
+    });
+  }
+
+  // ---- Step 3: the line of every arrow ----
+  const planned: PlannedArrow[] = [];
+  let scratch = new Float64Array(64);
+  for (const [key, group] of entries) {
+    const a = group.from;
+    const b = group.to;
+    // The cards in the way are the other visible children of the two ends' containers.
+    let obstacleCount = 0;
+    const parentA = frame.index.parent[a]!;
+    const parentB = frame.index.parent[b]!;
+    for (const parent of parentA === parentB ? [parentA] : [parentA, parentB]) {
+      const siblings = parent === ROOT ? frame.index.topLevel : frame.index.children[parent]!;
+      for (const other of siblings) {
+        if (other === a || other === b) continue;
+        placements.ensure(other);
+        if (placements.presence[other]! < 0.5 || !placements.onScreen(other)) continue;
+        if (obstacleCount * 4 + 4 > scratch.length) {
+          const larger = new Float64Array(scratch.length * 2);
+          larger.set(scratch);
+          scratch = larger;
+        }
+        scratch.set(rectOf(other), obstacleCount * 4);
+        obstacleCount++;
+      }
+    }
+    const hovered = frame.hoveredGroup === key;
+    const related = hovered || (emphasis?.groups.has(key) ?? false);
+    const plan: PlannedArrow = {
+      key,
+      group,
+      points: [],
+      rightAngled: false,
+      cx: 0,
+      cy: 0,
+      startCut: false,
+      endCut: false,
+      obstacles: scratch.slice(0, obstacleCount * 4),
+      related,
+      hovered,
+    };
+
+    const sides = sidesOf.get(key);
+    const route = sides
+      ? routeOrthogonal(rectOf(a), rectOf(b), scratch, obstacleCount, 0, {
+          from: portFrom.get(key)!,
+          to: portTo.get(key)!,
+        })
+      : null;
+    if (route) {
+      plan.points = route;
+      plan.rightAngled = true;
+    } else {
+      // A curve between the borders of the two cards, cut where it leaves the view by far.
+      let [x0, y0] = borderPoint(...rectOf(a), centreX(b), centreY(b));
+      let [x1, y1] = borderPoint(...rectOf(b), centreX(a), centreY(a));
+      [x0, y0, plan.startCut] = clipToView(x0, y0, x1, y1, viewport);
+      [x1, y1, plan.endCut] = clipToView(x1, y1, x0, y0, viewport);
+      if (Math.hypot(x1 - x0, y1 - y0) < MIN_ARROW_LENGTH_PX) continue;
+      // The curve bows a little to one side, so A→B and B→A do not lie on each other, and
+      // further when a card is in its way.
+      const [cx, cy] = routeControl(x0, y0, x1, y1, scratch, obstacleCount, BOW_FRACTION);
+      plan.cx = cx;
+      plan.cy = cy;
+      // Keep the curve as short straight pieces, for hit testing and for placing the pill.
+      plan.points = [x0, y0];
+      for (let i = 1; i <= CURVE_PIECES; i++) {
+        const t = i / CURVE_PIECES;
+        const u = 1 - t;
+        plan.points.push(
+          u * u * u * x0 + 3 * u * t * cx + t * t * t * x1,
+          u * u * u * y0 + 3 * u * t * cy + t * t * t * y1,
+        );
+      }
+    }
+    planned.push(plan);
+  }
+  // Middle pieces that would lie on each other move into lanes side by side.
+  separateLanes(planned.map((plan) => (plan.rightAngled ? plan.points : null)));
+
+  // ---- Drawing ----
   ctx.setLineDash([]);
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
   const font = `500 ${CAPTION_FONT_PX}px ${theme.font}`;
   ctx.font = font;
   const measure = (text: string): number => {
-    const key = `${font}\n${text}`;
-    let width = caches.textWidths.get(key);
+    const cacheKey = `${font}\n${text}`;
+    let width = caches.textWidths.get(cacheKey);
     if (width === undefined) {
       width = ctx.measureText(text).width;
-      caches.textWidths.set(key, width);
+      caches.textWidths.set(cacheKey, width);
     }
     return width;
   };
@@ -244,120 +419,43 @@ export function drawLinks(
   const offScreen: Array<
     [node: number, x: number, y: number, related: boolean, outgoing: boolean]
   > = [];
-  // The cards an arrow should go around: reused between arrows, four numbers per card.
-  let obstacles = new Float64Array(64);
-  for (const [key, group] of entries) {
+  for (const plan of planned) {
+    const { key, group, points, related, hovered } = plan;
     const a = group.from;
     const b = group.to;
-    const ax = placements.left[a]! + placements.width[a]! / 2;
-    const ay = placements.top[a]! + placements.height[a]! / 2;
-    const bx = placements.left[b]! + placements.width[b]! / 2;
-    const by = placements.top[b]! + placements.height[b]! / 2;
-    let [x0, y0] = borderPoint(
-      placements.left[a]!,
-      placements.top[a]!,
-      placements.width[a]!,
-      placements.height[a]!,
-      bx,
-      by,
-    );
-    let [x1, y1] = borderPoint(
-      placements.left[b]!,
-      placements.top[b]!,
-      placements.width[b]!,
-      placements.height[b]!,
-      ax,
-      ay,
-    );
-    let startCut = false;
-    let endCut = false;
-    [x0, y0, startCut] = clipToView(x0, y0, x1, y1, viewport);
-    [x1, y1, endCut] = clipToView(x1, y1, x0, y0, viewport);
-    const length = Math.hypot(x1 - x0, y1 - y0);
-    if (length < MIN_ARROW_LENGTH_PX) continue;
-
-    const hovered = frame.hoveredGroup === key;
-    const related = hovered || (emphasis?.groups.has(key) ?? false);
     const base = emphasis ? (related ? 1 : DIMMED_ALPHA) : QUIET_ALPHA;
     const color = related ? theme.accent : theme.link;
     const lineWidth = Math.min(4, 1 + Math.log2(group.count) * 0.6) + (hovered ? 1 : 0);
-    // The cards in the way are the other visible children of the two ends' containers.
-    let obstacleCount = 0;
-    const parentA = frame.index.parent[a]!;
-    const parentB = frame.index.parent[b]!;
-    for (const parent of parentA === parentB ? [parentA] : [parentA, parentB]) {
-      const siblings = parent === ROOT ? frame.index.topLevel : frame.index.children[parent]!;
-      for (const other of siblings) {
-        if (other === a || other === b) continue;
-        placements.ensure(other);
-        if (placements.presence[other]! < 0.5 || !placements.onScreen(other)) continue;
-        if (obstacleCount * 4 + 4 > obstacles.length) {
-          const larger = new Float64Array(obstacles.length * 2);
-          larger.set(obstacles);
-          obstacles = larger;
-        }
-        obstacles[obstacleCount * 4] = placements.left[other]!;
-        obstacles[obstacleCount * 4 + 1] = placements.top[other]!;
-        obstacles[obstacleCount * 4 + 2] = placements.width[other]!;
-        obstacles[obstacleCount * 4 + 3] = placements.height[other]!;
-        obstacleCount++;
-      }
-    }
-    // The line of the arrow, as corner points. A right-angle route is used when both ends are
-    // on screen; otherwise, or when the cards are too close for one, a bowed curve.
-    let points: number[] | null = null;
-    let rounded = false;
-    if (frame.style !== "curved" && !startCut && !endCut) {
-      points = routeOrthogonal(
-        [placements.left[a]!, placements.top[a]!, placements.width[a]!, placements.height[a]!],
-        [placements.left[b]!, placements.top[b]!, placements.width[b]!, placements.height[b]!],
-        obstacles,
-        obstacleCount,
-        a < b ? LANE_SHIFT_PX : -LANE_SHIFT_PX,
-      );
-      rounded = points !== null;
-    }
+    const last = points.length - 2;
+
     ctx.globalAlpha = group.strength * base;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = lineWidth;
     ctx.beginPath();
-    if (points) {
-      ctx.moveTo(points[0]!, points[1]!);
+    ctx.moveTo(points[0]!, points[1]!);
+    if (plan.rightAngled) {
       // Each inner corner is rounded: arcTo draws to the corner and bends towards the next point.
-      for (let i = 2; i < points.length - 2; i += 2) {
+      for (let i = 2; i < last; i += 2) {
         ctx.arcTo(points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!, CORNER_RADIUS_PX);
       }
-      ctx.lineTo(points[points.length - 2]!, points[points.length - 1]!);
+      ctx.lineTo(points[last]!, points[last + 1]!);
     } else {
-      // The curve bows a little to one side, so A→B and B→A do not lie on each other, and
-      // further when a card is in its way.
-      const [cx, cy] = routeControl(x0, y0, x1, y1, obstacles, obstacleCount, BOW_FRACTION);
-      ctx.moveTo(x0, y0);
-      ctx.bezierCurveTo(cx, cy, cx, cy, x1, y1);
-      // Keep the curve as short straight pieces, for hit testing and for placing the pill.
-      points = [x0, y0];
-      for (let i = 1; i <= CURVE_PIECES; i++) {
-        const t = i / CURVE_PIECES;
-        const u = 1 - t;
-        points.push(
-          u * u * u * x0 + 3 * u * t * cx + t * t * t * x1,
-          u * u * u * y0 + 3 * u * t * cy + t * t * t * y1,
-        );
-      }
+      ctx.bezierCurveTo(plan.cx, plan.cy, plan.cx, plan.cy, points[last]!, points[last + 1]!);
     }
     ctx.stroke();
     frame.shapes?.push({ key, points });
-    if (!placements.onScreen(b)) offScreen.push([b, x0, y0, related, true]);
-    else if (!placements.onScreen(a)) offScreen.push([a, x1, y1, related, false]);
+    if (!placements.onScreen(b)) offScreen.push([b, points[0]!, points[1]!, related, true]);
+    else if (!placements.onScreen(a)) {
+      offScreen.push([a, points[last]!, points[last + 1]!, related, false]);
+    }
 
-    if (!endCut) {
+    if (!plan.endCut) {
       // The head points along the last piece of the line.
-      const n = points.length;
-      const tipX = points[n - 2]!;
-      const tipY = points[n - 1]!;
-      const hx = tipX - points[n - 4]!;
-      const hy = tipY - points[n - 3]!;
+      const tipX = points[last]!;
+      const tipY = points[last + 1]!;
+      const hx = tipX - points[last - 2]!;
+      const hy = tipY - points[last - 1]!;
       const hl = Math.hypot(hx, hy) || 1;
       const ux = hx / hl;
       const uy = hy / hl;
@@ -369,19 +467,15 @@ export function drawLinks(
       ctx.closePath();
       ctx.fill();
     }
-    // A right-angle route may be much longer than the straight distance between its ends.
-    const pathLength = rounded
-      ? Math.max(
-          length,
-          Math.abs(points[points.length - 2]! - points[0]!) +
-            Math.abs(points[points.length - 1]! - points[1]!),
-        )
-      : length;
     drawn++;
 
     // The caption. Without a focus only merge counts are shown, to keep the overview calm.
     // The text label of a single link appears when the link belongs to the focus.
-    if (pathLength < MIN_CAPTION_LENGTH_PX || startCut || endCut) continue;
+    let pathLength = 0;
+    for (let i = 2; i < points.length; i += 2) {
+      pathLength += Math.hypot(points[i]! - points[i - 2]!, points[i + 1]! - points[i - 1]!);
+    }
+    if (pathLength < MIN_CAPTION_LENGTH_PX || plan.startCut || plan.endCut) continue;
     if (emphasis && !related) continue;
     const single = frame.source[frame.links.original[group.firstLink]!];
     // A single link in focus shows its own label. Otherwise the pill says what kind of
@@ -401,56 +495,21 @@ export function drawLinks(
     // ends. A place is free when the pill covers no card and no pill placed before it.
     const pillW = textWidth + 12 + PILL_SPACING_PX;
     const pillH = CAPTION_FONT_PX + 7 + PILL_SPACING_PX;
-    const overlaps = (cx0: number, cy0: number, l: number, t: number, w: number, h: number) =>
-      cx0 - pillW / 2 < l + w &&
-      cx0 + pillW / 2 > l &&
-      cy0 - pillH / 2 < t + h &&
-      cy0 + pillH / 2 > t;
+    const overlaps = (x: number, y: number, l: number, t: number, w: number, h: number) =>
+      x - pillW / 2 < l + w && x + pillW / 2 > l && y - pillH / 2 < t + h && y + pillH / 2 > t;
     let placedX = Number.NaN;
     let placedY = Number.NaN;
     for (const t of PILL_POSITIONS) {
       const [px, py] = pointAlong(points, t);
-      let free = true;
-      for (const end of [a, b]) {
-        if (
-          overlaps(
-            px,
-            py,
-            placements.left[end]!,
-            placements.top[end]!,
-            placements.width[end]!,
-            placements.height[end]!,
-          )
-        ) {
-          free = false;
-        }
-      }
-      for (let i = 0; free && i < obstacleCount; i++) {
-        if (
-          overlaps(
-            px,
-            py,
-            obstacles[i * 4]!,
-            obstacles[i * 4 + 1]!,
-            obstacles[i * 4 + 2]!,
-            obstacles[i * 4 + 3]!,
-          )
-        ) {
-          free = false;
-        }
+      let free = !overlaps(px, py, ...rectOf(a)) && !overlaps(px, py, ...rectOf(b));
+      for (let i = 0; free && i < plan.obstacles.length; i += 4) {
+        const o = plan.obstacles;
+        if (overlaps(px, py, o[i]!, o[i + 1]!, o[i + 2]!, o[i + 3]!)) free = false;
       }
       for (let i = 0; free && i < captions.length; i++) {
         const other = captions[i]!;
-        if (
-          overlaps(
-            px,
-            py,
-            other[1] - (other[3] + 12) / 2,
-            other[2] - pillH / 2,
-            other[3] + 12,
-            pillH,
-          )
-        ) {
+        const otherWidth = other[3] + 12;
+        if (overlaps(px, py, other[1] - otherWidth / 2, other[2] - pillH / 2, otherWidth, pillH)) {
           free = false;
         }
       }
@@ -491,13 +550,11 @@ export function drawLinks(
     ctx.lineWidth = 1;
     for (const [node, fromX, fromY, related, outgoing] of wanted) {
       if (seen.has(node)) continue; // one label per node, however many arrows go there
-      const targetX = placements.left[node]! + placements.width[node]! / 2;
-      const targetY = placements.top[node]! + placements.height[node]! / 2;
       const at = exitPoint(
         fromX,
         fromY,
-        targetX,
-        targetY,
+        centreX(node),
+        centreY(node),
         viewport.width,
         viewport.height,
         EDGE_LABEL_INSET_PX,
@@ -531,11 +588,11 @@ export function drawLinks(
     }
   }
 
+  ctx.globalAlpha = 1;
+  ctx.textAlign = "left";
+  ctx.fillStyle = theme.textMuted;
   if (hidden > 0 && omitted === 0) {
     // Never drop links silently: say that only the strongest are shown, and how to see the rest.
-    ctx.globalAlpha = 1;
-    ctx.textAlign = "left";
-    ctx.fillStyle = theme.textMuted;
     ctx.fillText(
       `Showing the strongest ${MAX_QUIET_ARROWS} of ${total} links. Point at an item to see all of its links.`,
       12,
@@ -543,13 +600,8 @@ export function drawLinks(
     );
   }
   if (omitted > 0) {
-    // Never drop links silently: say how many arrows are not shown.
-    ctx.globalAlpha = 1;
-    ctx.textAlign = "left";
-    ctx.fillStyle = theme.textMuted;
     ctx.fillText(`+${omitted} more links not shown`, 12, viewport.height - 14);
   }
-  ctx.globalAlpha = 1;
   ctx.lineWidth = 1;
   return { drawn, omitted };
 }

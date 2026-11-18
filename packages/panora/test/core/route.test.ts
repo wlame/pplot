@@ -1,10 +1,15 @@
 import { expect, test } from "bun:test";
 import {
   exitPoint,
+  LANE_SPACING_PX,
+  PORT_SPACING_PX,
   pointAlong,
   polylineLength,
   routeControl,
   routeOrthogonal,
+  routeSides,
+  separateLanes,
+  spreadPorts,
 } from "../../src/core/route";
 
 /** Point of the curve at position t, for a control point used twice (as the renderer does). */
@@ -163,4 +168,74 @@ test("a point along a line through corners", () => {
   expect(pointAlong(line, 0.8)).toEqual([100, 20]);
   expect(pointAlong(line, 1)).toEqual([100, 50]);
   expect(pointAlong([5, 5], 0.5)).toEqual([5, 5]);
+});
+
+// ---- Ports and lanes ---------------------------------------------------------------
+
+test("the sides of a route follow the position of the cards", () => {
+  expect(routeSides([0, 0, 100, 60], [300, 20, 100, 60])).toEqual({ from: "right", to: "left" });
+  expect(routeSides([300, 0, 100, 60], [0, 20, 100, 60])).toEqual({ from: "left", to: "right" });
+  expect(routeSides([0, 0, 100, 60], [20, 200, 100, 60])).toEqual({ from: "bottom", to: "top" });
+  expect(routeSides([0, 200, 100, 60], [20, 0, 100, 60])).toEqual({ from: "top", to: "bottom" });
+  expect(routeSides([0, 0, 100, 60], [50, 30, 100, 60])).toBeNull();
+});
+
+test("ends on one side are spread around the middle, a fixed distance apart", () => {
+  expect(spreadPorts(0, 100, 1)).toEqual([50]);
+  expect(spreadPorts(0, 100, 3)).toEqual([50 - PORT_SPACING_PX, 50, 50 + PORT_SPACING_PX]);
+  expect(spreadPorts(0, 100, 0)).toEqual([]);
+  // Too many ends for the side: they are squeezed evenly and stay inside the margins.
+  const many = spreadPorts(0, 60, 20);
+  expect(many[0]).toBeCloseTo(10, 9);
+  expect(many[19]).toBeCloseTo(50, 9);
+});
+
+test("fixed ports are used as given, so two arrows from one side leave at different points", () => {
+  const a: [number, number, number, number] = [0, 0, 100, 100];
+  const upper = routeOrthogonal(a, [300, -200, 100, 60], [], 0, 0, { from: 40, to: -170 })!;
+  const lower = routeOrthogonal(a, [300, 240, 100, 60], [], 0, 0, { from: 60, to: 270 })!;
+  expect(upper[1]).toBe(40);
+  expect(lower[1]).toBe(60);
+  expect(upper[upper.length - 1]).toBe(-170);
+});
+
+test("middle pieces that would lie on each other are moved into lanes side by side", () => {
+  // Two routes with the same vertical middle piece at x = 200, over the same stretch.
+  const first = [100, 40, 200, 40, 200, 200, 300, 200];
+  const second = [100, 60, 200, 60, 200, 220, 300, 220];
+  // A third one at the same x but over a different stretch: it does not clash.
+  const third = [100, 400, 200, 400, 200, 500, 300, 500];
+  separateLanes([first, second, null, third]);
+  expect(first[2]).toBe(200);
+  expect(second[2]).toBe(200 + LANE_SPACING_PX);
+  expect(second[4]).toBe(second[2]); // the piece stays vertical
+  expect(third[2]).toBe(200);
+});
+
+test("lanes alternate to both sides and never leave the route's own span", () => {
+  const routes = Array.from({ length: 5 }, (_, i) => [
+    100,
+    40 + i,
+    200,
+    40 + i,
+    200,
+    200 + i,
+    300,
+    200 + i,
+  ]);
+  separateLanes(routes);
+  const positions = routes.map((r) => r[2]!);
+  expect(new Set(positions).size).toBe(5);
+  expect(positions).toEqual([200, 206, 194, 212, 188]);
+  for (const x of positions) {
+    expect(x).toBeGreaterThan(100);
+    expect(x).toBeLessThan(300);
+  }
+  // Horizontal middle pieces are separated the same way.
+  const flat = [
+    [40, 100, 40, 200, 200, 200, 200, 300],
+    [60, 100, 60, 200, 220, 200, 220, 300],
+  ];
+  separateLanes(flat);
+  expect(flat[1]![3]).toBe(200 + LANE_SPACING_PX);
 });

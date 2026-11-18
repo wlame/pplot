@@ -202,14 +202,53 @@ export class FramePlacements {
     }
   }
 
-  /** True when the node's rectangle touches the view. Call `ensure` first. */
-  onScreen(ix: number): boolean {
+  /**
+   * True when the node's rectangle touches the view. Call `ensure` first.
+   * @param margin Extra space around the view that still counts, as a share of the view's
+   *   size. With 1, a node up to one view away on any side counts as "near".
+   */
+  onScreen(ix: number, margin = 0): boolean {
+    const extraX = this.#viewport.width * margin;
+    const extraY = this.#viewport.height * margin;
     return (
-      this.left[ix]! < this.#viewport.width &&
-      this.top[ix]! < this.#viewport.height &&
-      this.left[ix]! + this.width[ix]! > 0 &&
-      this.top[ix]! + this.height[ix]! > 0
+      this.left[ix]! < this.#viewport.width + extraX &&
+      this.top[ix]! < this.#viewport.height + extraY &&
+      this.left[ix]! + this.width[ix]! > -extraX &&
+      this.top[ix]! + this.height[ix]! > -extraY
     );
+  }
+
+  /**
+   * True when the straight line between the centres of two nodes passes through the view.
+   * An arrow between two nodes that are both off screen is still worth drawing then: the
+   * reader is looking at its middle.
+   */
+  lineCrossesView(a: number, b: number): boolean {
+    const x0 = this.left[a]! + this.width[a]! / 2;
+    const y0 = this.top[a]! + this.height[a]! / 2;
+    const x1 = this.left[b]! + this.width[b]! / 2;
+    const y1 = this.top[b]! + this.height[b]! / 2;
+    // Clip the line against the view, one border after the other (Liang-Barsky).
+    let enter = 0;
+    let leave = 1;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const borders: Array<[number, number]> = [
+      [-dx, x0],
+      [dx, this.#viewport.width - x0],
+      [-dy, y0],
+      [dy, this.#viewport.height - y0],
+    ];
+    for (const [p, q] of borders) {
+      if (p === 0) {
+        if (q < 0) return false; // parallel to this border and outside it
+      } else if (p < 0) {
+        enter = Math.max(enter, q / p);
+      } else {
+        leave = Math.min(leave, q / p);
+      }
+    }
+    return enter <= leave;
   }
 }
 
@@ -232,6 +271,9 @@ export interface LinkGroup {
 /** Value of `LinkGroup.kind` for an arrow whose links have different kinds. */
 export const MIXED_KINDS = -2;
 
+/** A node up to this many view sizes outside the view still counts as "near" it. */
+export const NEAR_VIEW_MARGIN = 0.5;
+
 /** A stand-in narrower than this cannot carry an arrow end. */
 const MIN_END_PX = 6;
 
@@ -240,7 +282,8 @@ const MIN_END_PX = 6;
  *
  * For each link, every visible ancestor of each end is a candidate stand-in, weighted by its
  * presence. In a still picture exactly one candidate per side has presence; during an
- * opening two do. Pairs where both stand-ins are off screen are left out.
+ * opening two do. A pair is left out only when both stand-ins are far from the view and
+ * the line between them does not pass through it.
  *
  * @param hiddenKinds Optional filter: one flag per link kind (at position `kind + 1`; position
  *   0 is for links without a kind). Links whose flag is set are left out.
@@ -277,7 +320,15 @@ export function groupLinks(
       for (const b of sideB) {
         // Both ends inside the same closed container: there is nothing to draw between them.
         if (isAncestorOrSelf(index, a, b) || isAncestorOrSelf(index, b, a)) continue;
-        if (!placements.onScreen(a) && !placements.onScreen(b)) continue;
+        // Keep the arrow while either end is near the view or its line passes through it.
+        // Dropping it the moment both ends leave would make arrows vanish while zooming in.
+        if (
+          !placements.onScreen(a, NEAR_VIEW_MARGIN) &&
+          !placements.onScreen(b, NEAR_VIEW_MARGIN) &&
+          !placements.lineCrossesView(a, b)
+        ) {
+          continue;
+        }
         const strength = placements.presence[a]! * placements.presence[b]!;
         if (strength < MIN_VISIBLE_ALPHA) continue;
         const key = a * n + b;
