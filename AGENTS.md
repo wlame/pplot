@@ -29,6 +29,9 @@ canvas. Read `README.md` first for what a user sees and for the map format.
   (`core/layout/compute.ts`): it grows by 0.5 per doubling of the nodes inside, up to 4. The
   steps keep layouts stable under small edits. Adding a node never changes the inner layout
   of another container, but it can change the size of its ancestors when a step is crossed.
+- **The centre of the view.** `core/centre.ts` defines the centre: the view without 15% along
+  each border. Rules that must not react to things near the screen edge use `inCentre`. The
+  first such rule: an arrow whose middle is in the centre keeps its right-angle route.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,
