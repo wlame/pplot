@@ -10,7 +10,7 @@ const MIN_SCALE = 0.5;
 const MAX_SCALE = 2;
 
 /** Space between cells, as a share of the cell height. */
-const GAP_FRACTION = 0.2;
+const GAP_FRACTION = 0.12;
 
 /** Side scale of a card for a weight: weight 4 doubles the width and the height. */
 export function scaleForWeight(weight: number): number {

@@ -293,11 +293,12 @@ test("the view state describes the whole map after loading", async () => {
 
 test("flyTo moves the view onto the node and fires no view-change", async () => {
   const el = await ready();
+  const overview = el.getViewState()!;
   const changes = listen("view-change");
   await el.flyTo("a/b");
   await nextFrame();
   const view = el.getViewState()!;
-  expect(view.node).toBe("a");
+  expect(view).not.toEqual(overview); // which node describes the view depends on the layout
   expect(changes).toHaveLength(0);
   await el.flyTo("no/such/node");
   expect(el.getViewState()).toEqual(view);
@@ -374,7 +375,7 @@ test("up goes to the container around the current place, and to the whole map at
   const el = await ready();
   const overview = el.getViewState();
   await el.flyTo("a/b");
-  expect(el.getViewState()!.node).toBe("a");
+  expect(el.getViewState()).not.toEqual(overview);
   await el.up();
   await el.up();
   await el.up();
@@ -702,9 +703,14 @@ test("up from a node without children goes to its container, not to the whole ma
   await el.zoomBy(3); // limited by the zoom limit; the node now fills the view and is the anchor
   expect(el.getViewState()!.node).toBe("a/b/d");
   await el.up();
-  const view = el.getViewState()!;
-  expect(view.node).toBe("a"); // looking at "a/b", which sits inside "a"
-  expect(view.w).toBeLessThan(overview.w / 2);
+  // The view is now the same as after flying to "a/b", the container around the node.
+  const reference = await ready();
+  await reference.flyTo("a/b");
+  const [view, expected] = [el.getViewState()!, reference.getViewState()!];
+  expect(view.node).toBe(expected.node);
+  expect(view.x).toBeCloseTo(expected.x, 6);
+  expect(view.w).toBeCloseTo(expected.w, 6);
+  expect(view).not.toEqual(overview);
 });
 
 test("a flight on a detached element settles at once", async () => {

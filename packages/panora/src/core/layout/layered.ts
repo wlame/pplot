@@ -16,8 +16,15 @@ import { scaleForWeight } from "./grid";
 import type { LayoutRequest, LayoutStrategy } from "./strategy";
 
 /** Space between layers and between cards in a layer, as shares of the cell size. */
-const LAYER_GAP_FRACTION = 0.42;
-const CARD_GAP_FRACTION = 0.24;
+const CARD_GAP_FRACTION = 0.16;
+/**
+ * The space between two layers depends on how many arrows run through it: a quiet gap is
+ * narrow, a busy one is wide enough for its arrows to run side by side. All three values
+ * are shares of the largest card's size along the flow.
+ */
+const LAYER_GAP_BASE = 0.22;
+const LAYER_GAP_PER_ARROW = 0.045;
+const LAYER_GAP_MAX = 0.45;
 /**
  * How much better (on the logarithmic misfit scale) an arrangement must fit the space before
  * a layer is split into several columns, or before the flow is turned by 90 degrees.
@@ -31,7 +38,7 @@ const MIN_COLUMNS_TO_WRAP = 5;
 /** A flow is wrapped into at most this many bands. */
 const MAX_BANDS = 4;
 /** Space between two bands, as a share of the largest card: wider than the space between cards. */
-const BAND_GAP_FRACTION = 0.7;
+const BAND_GAP_FRACTION = 0.5;
 /** How many times the ordering sweeps down and up the layers. */
 const ORDERING_SWEEPS = 6;
 
@@ -181,7 +188,7 @@ export const layeredLayout: LayoutStrategy = (request: LayoutRequest): Float64Ar
     // "Along" is the direction of the flow, "across" is the other one.
     const alongOf = (node: number) => (flowRight ? sizes[node]!.width : sizes[node]!.height);
     const acrossOf = (node: number) => (flowRight ? sizes[node]!.height : sizes[node]!.width);
-    const layerGap = (flowRight ? largestWidth : largestHeight) * LAYER_GAP_FRACTION;
+    const alongUnit = flowRight ? largestWidth : largestHeight;
     const cardGap = (flowRight ? largestHeight : largestWidth) * CARD_GAP_FRACTION;
     const bandGap = (flowRight ? largestHeight : largestWidth) * BAND_GAP_FRACTION;
 
@@ -192,6 +199,24 @@ export const layeredLayout: LayoutStrategy = (request: LayoutRequest): Float64Ar
       const size = Math.ceil(members.length / pieces);
       for (let i = 0; i < members.length; i += size) columns.push(members.slice(i, i + size));
     }
+    // Count the arrows that run through the gap after each column. A link between columns
+    // i and j passes every gap between them.
+    const columnOf = new Int32Array(count).fill(-1);
+    columns.forEach((members, c) => {
+      for (const node of members) columnOf[node] = c;
+    });
+    const arrowsThrough = new Int32Array(columns.length);
+    for (const link of links) {
+      const from = columnOf[link.from];
+      const to = columnOf[link.to];
+      if (from === undefined || to === undefined || from < 0 || to < 0) continue;
+      for (let c = Math.min(from, to); c < Math.max(from, to); c++) {
+        arrowsThrough[c] = arrowsThrough[c]! + 1;
+      }
+    }
+    const gapAfter = (column: number) =>
+      alongUnit *
+      Math.min(LAYER_GAP_MAX, LAYER_GAP_BASE + LAYER_GAP_PER_ARROW * arrowsThrough[column]!);
     const perBand = Math.ceil(columns.length / bandCount);
     const placed = new Float64Array(count * 4);
     let totalAlong = 0;
@@ -218,9 +243,10 @@ export const layeredLayout: LayoutStrategy = (request: LayoutRequest): Float64Ar
           placed[node * 4 + 3] = size.height;
           across += acrossOf(node) + cardGap;
         }
-        along += thickness[c]! + layerGap;
+        // No gap after the last column of a band.
+        along += thickness[c]! + (c < band.length - 1 ? gapAfter(first + c) : 0);
       });
-      totalAlong = Math.max(totalAlong, along - layerGap);
+      totalAlong = Math.max(totalAlong, along);
       bandStart += bandLength + bandGap;
     }
     const totalAcross = bandStart - bandGap;

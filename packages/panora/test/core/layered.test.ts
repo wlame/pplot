@@ -180,3 +180,51 @@ test("layers take only the room of their own cards", () => {
   // The space after the large first card is the same as between the two small ones.
   expect(gap01).toBeCloseTo(gap12, 9);
 });
+
+test("the gap between two layers grows with the number of arrows through it, up to a limit", () => {
+  // Three layers in a row: one arrow from the first to the second layer, four from the
+  // second to the third.
+  const request = (linkPairs: Array<[number, number]>): LayoutRequest => ({
+    targetRatio: 10,
+    children: Array.from({ length: 6 }, () => ({ weight: 1, ratio: 1.6 })),
+    links: linkPairs.map(([from, to]): SiblingLink => ({ from, to, weight: 1 })),
+    hints: { direction: "right" },
+  });
+  const r = layeredLayout(
+    request([
+      [0, 1],
+      [1, 2],
+      [1, 3],
+      [1, 4],
+      [1, 5],
+    ]),
+  );
+  const quietGap = r[1 * 4]! - (r[0]! + r[2]!); // between layer one and layer two
+  const busyGap = r[2 * 4]! - (r[1 * 4]! + r[1 * 4 + 2]!); // between layer two and layer three
+  expect(quietGap).toBeCloseTo(1.6 * (0.22 + 0.045), 9);
+  expect(busyGap).toBeCloseTo(1.6 * (0.22 + 4 * 0.045), 9);
+  expect(busyGap).toBeGreaterThan(quietGap);
+  // Twenty arrows through one gap: the gap stops at the limit.
+  const many = Array.from({ length: 20 }, (_, i): [number, number] => [0, 1 + (i % 5)]);
+  const wide = layeredLayout(request(many));
+  const widest = wide[1 * 4]! - (wide[0]! + wide[2]!);
+  expect(widest).toBeCloseTo(1.6 * 0.45, 9);
+});
+
+test("an arrow that skips a layer widens every gap it passes", () => {
+  const request: LayoutRequest = {
+    targetRatio: 10,
+    children: Array.from({ length: 3 }, () => ({ weight: 1, ratio: 1.6 })),
+    links: [
+      { from: 0, to: 1, weight: 1 },
+      { from: 1, to: 2, weight: 1 },
+      { from: 0, to: 2, weight: 1 }, // passes both gaps
+    ],
+    hints: { direction: "right" },
+  };
+  const r = layeredLayout(request);
+  const first = r[1 * 4]! - (r[0]! + r[2]!);
+  const second = r[2 * 4]! - (r[1 * 4]! + r[1 * 4 + 2]!);
+  expect(first).toBeCloseTo(1.6 * (0.22 + 2 * 0.045), 9);
+  expect(second).toBeCloseTo(first, 9);
+});
