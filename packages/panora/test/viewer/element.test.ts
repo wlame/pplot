@@ -244,6 +244,9 @@ test("zoomBy and fit resolve, and input does nothing after removal", async () =>
 async function ready(map: CompiledMap = shopMap()) {
   const el = make();
   el.setAttribute("no-animation", "");
+  // Most tests locate and count arrows by the single curve call of the curved style. The
+  // right-angle default has its own tests further down.
+  el.setAttribute("link-style", "curved");
   el.data = map;
   triggerResize(el, 1000, 600);
   await nextFrame();
@@ -1316,4 +1319,75 @@ test("tag and kind names from the map are shown as text in the legend", async ()
   openLegend(el);
   expect(legendOf(el).querySelector("b, i")).toBeNull();
   expect(chipsOf(el).some((c) => c.textContent === "<b>x</b>1")).toBe(true);
+});
+
+// ---- Right-angle arrows (the default style) ------------------------------------------
+
+/** A sized, ready element with the default arrow style. */
+async function readyDefault(map: CompiledMap) {
+  const el = make();
+  el.setAttribute("no-animation", "");
+  el.data = map;
+  triggerResize(el, 1000, 600);
+  await nextFrame();
+  await nextFrame();
+  return el;
+}
+
+/** Two cards at different heights with one link: the arrow needs corners. */
+function stairMap(): CompiledMap {
+  return {
+    version: 1,
+    nodes: [
+      n("p", { layout: { strategy: "grid", columns: 2 } }),
+      n("p/a"),
+      n("p/b"),
+      n("p/c"),
+      n("p/d"),
+    ],
+    links: [{ from: "p/a", to: "p/d", kind: "calls" }],
+  };
+}
+
+test("by default an arrow is drawn with right angles and rounded corners", async () => {
+  const el = await readyDefault(stairMap());
+  const ops = contextOf(el).calls.map((c) => c.op);
+  expect(ops).toContain("arcTo");
+  expect(ops).not.toContain("bezierCurveTo");
+  const corner = contextOf(el).calls.find((c) => c.op === "arcTo")!.args as number[];
+  expect(corner[4]).toBe(8); // the corner radius
+});
+
+test("a right-angle arrow can be clicked on any of its pieces", async () => {
+  const el = await readyDefault(stairMap());
+  const selections = listen("link-select");
+  // The first corner of the route lies on the arrow (the rounding moves it by a few pixels).
+  const corner = contextOf(el).calls.find((c) => c.op === "arcTo")!.args as number[];
+  click(el, corner[0]!, corner[1]!);
+  expect(selections).toHaveLength(1);
+  expect(selections[0]!.detail.from).toBe("p/a");
+  expect(selections[0]!.detail.to).toBe("p/d");
+});
+
+test("the link-style attribute switches to curves and back", async () => {
+  const el = await readyDefault(stairMap());
+  const curvesBefore = contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length;
+  el.setAttribute("link-style", "curved");
+  await nextFrame();
+  expect(contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length).toBe(curvesBefore + 1);
+  const cornersBefore = contextOf(el).calls.filter((c) => c.op === "arcTo").length;
+  el.removeAttribute("link-style");
+  await nextFrame();
+  expect(contextOf(el).calls.filter((c) => c.op === "arcTo").length).toBeGreaterThan(cornersBefore);
+});
+
+test("an arrow to something off screen is still a curve", async () => {
+  const el = await readyDefault(linkedMap());
+  await el.flyTo("a/c"); // "e" is off screen now
+  const before = contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length;
+  await el.zoomBy(1.0001);
+  await nextFrame();
+  expect(contextOf(el).calls.filter((c) => c.op === "bezierCurveTo").length).toBeGreaterThan(
+    before,
+  );
 });

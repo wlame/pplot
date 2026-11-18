@@ -317,7 +317,8 @@ const BaseElement: typeof HTMLElement =
  *
  * Attributes: `src` (URL of a map), `no-animation` (camera moves are instant),
  * `controls="none"` (hides the on-screen buttons), `panel="none"` (hides the detail panel),
- * `tooltip="none"` (hides the hover tooltip).
+ * `tooltip="none"` (hides the hover tooltip), `link-style="curved"` (bowed arrows instead of
+ * right-angle ones).
  *
  * Keyboard: Tab moves the focus onto the map. The arrow keys move a cursor through the
  * items (Down and Up along a level, Right into a container, Left out of it), Enter selects,
@@ -329,7 +330,7 @@ const BaseElement: typeof HTMLElement =
  */
 export class PanoraMapElement extends BaseElement {
   /** The attributes whose changes the browser reports to `attributeChangedCallback`. */
-  static observedAttributes = ["src"];
+  static observedAttributes = ["src", "link-style"];
 
   // `#name` fields are private to this class.
   #canvas: HTMLCanvasElement;
@@ -594,6 +595,10 @@ export class PanoraMapElement extends BaseElement {
   }
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
+    if (name === "link-style") {
+      this.#schedule(); // only the look of the arrows changes
+      return;
+    }
     if (name !== "src" || oldValue === newValue) return;
     if (newValue === null) this.#cancelLoad();
     else if (this.isConnected) this.#load(newValue);
@@ -1589,6 +1594,7 @@ export class PanoraMapElement extends BaseElement {
         emphasis,
         hoveredGroup: this.#hoveredArrow,
         shapes: this.#arrowShapes,
+        style: this.getAttribute("link-style") === "curved" ? "curved" : "orthogonal",
         edgeLabels: this.#edgeLabels,
         index: scene.index,
       },

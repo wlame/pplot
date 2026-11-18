@@ -33,6 +33,7 @@ export type Ctx2D = Pick<
   | "moveTo"
   | "lineTo"
   | "bezierCurveTo"
+  | "arcTo"
   | "fill"
   | "stroke"
   | "fillText"

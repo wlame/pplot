@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { exitPoint, routeControl } from "../../src/core/route";
+import {
+  exitPoint,
+  pointAlong,
+  polylineLength,
+  routeControl,
+  routeOrthogonal,
+} from "../../src/core/route";
 
 /** Point of the curve at position t, for a control point used twice (as the renderer does). */
 function curveAt(
@@ -82,4 +88,79 @@ test("the exit point lies on the inset border, towards the outside point", () =>
   expect(corner[1]).toBeCloseTo(580, 9); // the bottom border is reached first
   expect(corner[0]).toBeCloseTo(500 + (280 * 5000) / 3000, 9);
   expect(exitPoint(-10, 300, 5000, 300, 1000, 600, 20)).toBeNull();
+});
+
+// ---- Right-angle routes ----------------------------------------------------------
+
+/** True when every piece of the route is horizontal or vertical. */
+function isRightAngled(points: number[]): boolean {
+  for (let i = 2; i < points.length; i += 2) {
+    if (points[i] !== points[i - 2] && points[i + 1] !== points[i - 1]) return false;
+  }
+  return true;
+}
+
+test("two cards side by side at the same height are joined by one straight piece", () => {
+  const route = routeOrthogonal([0, 0, 100, 60], [200, 0, 100, 60], [], 0)!;
+  expect(route).toEqual([100, 30, 200, 30]);
+});
+
+test("cards at different heights get three pieces that leave and enter on the facing sides", () => {
+  const route = routeOrthogonal([0, 0, 100, 60], [300, 200, 100, 60], [], 0)!;
+  expect(route).toHaveLength(8);
+  expect(isRightAngled(route)).toBe(true);
+  expect(route[0]).toBe(100); // leaves A on its right side
+  expect(route[6]).toBe(300); // enters B on its left side
+  expect(route[2]).toBe(200); // the middle piece is halfway
+  // The ends sit towards the other card, not in the middle of the side.
+  expect(route[1]).toBeGreaterThan(30);
+  expect(route[1]).toBeLessThanOrEqual(50);
+  expect(route[7]).toBeLessThan(230);
+});
+
+test("cards above each other are routed vertically, and backwards routes work", () => {
+  const down = routeOrthogonal([0, 0, 100, 60], [40, 200, 100, 60], [], 0)!;
+  expect(isRightAngled(down)).toBe(true);
+  expect(down[1]).toBe(60); // leaves A at the bottom
+  expect(down[down.length - 1]).toBe(200); // enters B at the top
+  const left = routeOrthogonal([300, 0, 100, 60], [0, 150, 100, 60], [], 0)!;
+  expect(left[0]).toBe(300); // leaves A on its left side
+  expect(left[left.length - 2]).toBe(100); // enters B on its right side
+});
+
+test("the middle piece moves away from a card in its way", () => {
+  const card = [180, 60, 40, 140]; // exactly where the middle piece would go
+  const route = routeOrthogonal([0, 0, 100, 60], [300, 200, 100, 60], card, 1)!;
+  expect(route[2]).not.toBe(200);
+  for (let i = 2; i < route.length; i += 2) {
+    const [x0, y0, x1, y1] = [route[i - 2]!, route[i - 1]!, route[i]!, route[i + 1]!];
+    const crosses =
+      Math.min(x0, x1) < 220 &&
+      Math.max(x0, x1) > 180 &&
+      Math.min(y0, y1) < 200 &&
+      Math.max(y0, y1) > 60;
+    expect(crosses).toBe(false);
+  }
+});
+
+test("a lane shifts the route sideways, so opposite arrows do not lie on each other", () => {
+  const there = routeOrthogonal([0, 0, 100, 60], [200, 0, 100, 60], [], 0, 4)!;
+  const back = routeOrthogonal([200, 0, 100, 60], [0, 0, 100, 60], [], 0, -4)!;
+  expect(there[1]).toBe(34);
+  expect(back[1]).toBe(26);
+});
+
+test("cards that overlap or nearly touch have no right-angle route", () => {
+  expect(routeOrthogonal([0, 0, 100, 60], [50, 30, 100, 60], [], 0)).toBeNull();
+  expect(routeOrthogonal([0, 0, 100, 60], [105, 0, 100, 60], [], 0)).toBeNull();
+});
+
+test("a point along a line through corners", () => {
+  const line = [0, 0, 100, 0, 100, 50];
+  expect(polylineLength(line)).toBe(150);
+  expect(pointAlong(line, 0)).toEqual([0, 0]);
+  expect(pointAlong(line, 0.5)).toEqual([75, 0]);
+  expect(pointAlong(line, 0.8)).toEqual([100, 20]);
+  expect(pointAlong(line, 1)).toEqual([100, 50]);
+  expect(pointAlong([5, 5], 0.5)).toEqual([5, 5]);
 });

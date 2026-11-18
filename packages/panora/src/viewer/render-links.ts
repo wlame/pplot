@@ -2,7 +2,7 @@
  * Draws the arrows of one frame, on top of the cards.
  */
 import type { Viewport } from "../core/camera";
-import { exitPoint, routeControl } from "../core/route";
+import { exitPoint, pointAlong, routeControl, routeOrthogonal } from "../core/route";
 import { truncateToWidth } from "../core/text";
 import { labelOf, type MapIndex, ROOT } from "../core/tree";
 import type { Emphasis, FramePlacements, LinkGroup, LinkTable } from "../core/links";
@@ -28,6 +28,12 @@ export interface LinkFrame {
   shapes?: ArrowShape[];
   /** When given, it is emptied and then filled with the labels drawn for off-screen ends. */
   edgeLabels?: EdgeLabel[];
+  /**
+   * How arrows are drawn. "orthogonal" (the default) uses horizontal and vertical pieces with
+   * rounded corners; "curved" uses one bowed line. An arrow to something off screen is
+   * always curved.
+   */
+  style?: "orthogonal" | "curved";
 }
 
 /** A label at the edge of the view that names an arrow end which is off screen. */
@@ -61,41 +67,38 @@ const EDGE_LABEL_MAX_TEXT_PX = 150;
 /** Without a focus, edge labels are drawn only when there are at most this many. */
 const MAX_QUIET_EDGE_LABELS = 10;
 
-/** The curve of one drawn arrow: start, control point and end, in CSS pixels. */
+/** The line of one drawn arrow, as corner points in CSS pixels. A curve is stored as short pieces. */
 export interface ArrowShape {
   /** Key of the arrow in the group map. */
   key: number;
-  x0: number;
-  y0: number;
-  cx: number;
-  cy: number;
-  x1: number;
-  y1: number;
+  /** x, y pairs along the arrow, from its start to its end. */
+  points: number[];
 }
 
 /** How close, in pixels, the pointer must be to an arrow to count as "on" it. */
 export const ARROW_HIT_PX = 7;
-const HIT_SAMPLES = 16;
+/** A curve is stored as this many short straight pieces. */
+const CURVE_PIECES = 16;
+/** Radius of the rounded corners of a right-angle arrow. */
+const CORNER_RADIUS_PX = 8;
+/** Sideways shift that separates an arrow from the arrow in the opposite direction. */
+const LANE_SHIFT_PX = 4;
 
 /**
  * The arrow nearest to a point, if one is within {@link ARROW_HIT_PX}. Returns its key.
- * Each curve is checked as a chain of short straight pieces.
+ * Every arrow is stored as a chain of straight pieces, so one check serves curves and corners.
  */
 export function arrowAt(shapes: readonly ArrowShape[], px: number, py: number): number | null {
   let best: number | null = null;
   let bestDistance = ARROW_HIT_PX;
   for (const shape of shapes) {
-    let ax = shape.x0;
-    let ay = shape.y0;
-    for (let i = 1; i <= HIT_SAMPLES; i++) {
-      const t = i / HIT_SAMPLES;
-      const u = 1 - t;
-      // A cubic curve whose two control points are the same point.
-      const bx = u * u * u * shape.x0 + 3 * u * t * shape.cx + t * t * t * shape.x1;
-      const by = u * u * u * shape.y0 + 3 * u * t * shape.cy + t * t * t * shape.y1;
-      // Distance from the point to the piece from (ax, ay) to (bx, by).
-      const dx = bx - ax;
-      const dy = by - ay;
+    const points = shape.points;
+    for (let i = 2; i < points.length; i += 2) {
+      // Distance from the point to the piece between two neighbouring corner points.
+      const ax = points[i - 2]!;
+      const ay = points[i - 1]!;
+      const dx = points[i]! - ax;
+      const dy = points[i + 1]! - ay;
       const lengthSquared = dx * dx + dy * dy;
       const along =
         lengthSquared === 0
@@ -106,8 +109,6 @@ export function arrowAt(shapes: readonly ArrowShape[], px: number, py: number): 
         bestDistance = distance;
         best = shape.key;
       }
-      ax = bx;
-      ay = by;
     }
   }
   return best;
@@ -302,42 +303,85 @@ export function drawLinks(
         obstacleCount++;
       }
     }
-    // The curve bows a little to one side, so A→B and B→A do not lie on each other, and
-    // further when a card is in its way.
-    const [cx, cy] = routeControl(x0, y0, x1, y1, obstacles, obstacleCount, BOW_FRACTION);
-
+    // The line of the arrow, as corner points. A right-angle route is used when both ends are
+    // on screen; otherwise, or when the cards are too close for one, a bowed curve.
+    let points: number[] | null = null;
+    let rounded = false;
+    if (frame.style !== "curved" && !startCut && !endCut) {
+      points = routeOrthogonal(
+        [placements.left[a]!, placements.top[a]!, placements.width[a]!, placements.height[a]!],
+        [placements.left[b]!, placements.top[b]!, placements.width[b]!, placements.height[b]!],
+        obstacles,
+        obstacleCount,
+        a < b ? LANE_SHIFT_PX : -LANE_SHIFT_PX,
+      );
+      rounded = points !== null;
+    }
     ctx.globalAlpha = group.strength * base;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = lineWidth;
     ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.bezierCurveTo(cx, cy, cx, cy, x1, y1);
-    frame.shapes?.push({ key, x0, y0, cx, cy, x1, y1 });
+    if (points) {
+      ctx.moveTo(points[0]!, points[1]!);
+      // Each inner corner is rounded: arcTo draws to the corner and bends towards the next point.
+      for (let i = 2; i < points.length - 2; i += 2) {
+        ctx.arcTo(points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!, CORNER_RADIUS_PX);
+      }
+      ctx.lineTo(points[points.length - 2]!, points[points.length - 1]!);
+    } else {
+      // The curve bows a little to one side, so A→B and B→A do not lie on each other, and
+      // further when a card is in its way.
+      const [cx, cy] = routeControl(x0, y0, x1, y1, obstacles, obstacleCount, BOW_FRACTION);
+      ctx.moveTo(x0, y0);
+      ctx.bezierCurveTo(cx, cy, cx, cy, x1, y1);
+      // Keep the curve as short straight pieces, for hit testing and for placing the pill.
+      points = [x0, y0];
+      for (let i = 1; i <= CURVE_PIECES; i++) {
+        const t = i / CURVE_PIECES;
+        const u = 1 - t;
+        points.push(
+          u * u * u * x0 + 3 * u * t * cx + t * t * t * x1,
+          u * u * u * y0 + 3 * u * t * cy + t * t * t * y1,
+        );
+      }
+    }
+    ctx.stroke();
+    frame.shapes?.push({ key, points });
     if (!placements.onScreen(b)) offScreen.push([b, x0, y0, related, true]);
     else if (!placements.onScreen(a)) offScreen.push([a, x1, y1, related, false]);
-    ctx.stroke();
 
     if (!endCut) {
-      // The head points along the end of the curve, which comes from the control point.
-      const hx = x1 - cx;
-      const hy = y1 - cy;
+      // The head points along the last piece of the line.
+      const n = points.length;
+      const tipX = points[n - 2]!;
+      const tipY = points[n - 1]!;
+      const hx = tipX - points[n - 4]!;
+      const hy = tipY - points[n - 3]!;
       const hl = Math.hypot(hx, hy) || 1;
       const ux = hx / hl;
       const uy = hy / hl;
       const size = 6 + lineWidth * 1.5;
       ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x1 - ux * size - uy * size * 0.45, y1 - uy * size + ux * size * 0.45);
-      ctx.lineTo(x1 - ux * size + uy * size * 0.45, y1 - uy * size - ux * size * 0.45);
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(tipX - ux * size - uy * size * 0.45, tipY - uy * size + ux * size * 0.45);
+      ctx.lineTo(tipX - ux * size + uy * size * 0.45, tipY - uy * size - ux * size * 0.45);
       ctx.closePath();
       ctx.fill();
     }
+    // A right-angle route may be much longer than the straight distance between its ends.
+    const pathLength = rounded
+      ? Math.max(
+          length,
+          Math.abs(points[points.length - 2]! - points[0]!) +
+            Math.abs(points[points.length - 1]! - points[1]!),
+        )
+      : length;
     drawn++;
 
     // The caption. Without a focus only merge counts are shown, to keep the overview calm.
     // The text label of a single link appears when the link belongs to the focus.
-    if (length < MIN_CAPTION_LENGTH_PX || startCut || endCut) continue;
+    if (pathLength < MIN_CAPTION_LENGTH_PX || startCut || endCut) continue;
     if (emphasis && !related) continue;
     const single = frame.source[frame.links.original[group.firstLink]!];
     // A single link in focus shows its own label. Otherwise the pill says what kind of
@@ -352,7 +396,7 @@ export function drawLinks(
         : kindName;
     const caption = group.count === 1 && related && own !== "" ? own : summary;
     if (caption === "") continue;
-    const textWidth = Math.min(measure(caption), length * 0.6);
+    const textWidth = Math.min(measure(caption), pathLength * 0.6);
     // Find a free place for the pill along the arrow: the middle first, then towards the
     // ends. A place is free when the pill covers no card and no pill placed before it.
     const pillW = textWidth + 12 + PILL_SPACING_PX;
@@ -365,9 +409,7 @@ export function drawLinks(
     let placedX = Number.NaN;
     let placedY = Number.NaN;
     for (const t of PILL_POSITIONS) {
-      const u = 1 - t;
-      const px = u * u * u * x0 + 3 * u * t * cx + t * t * t * x1;
-      const py = u * u * u * y0 + 3 * u * t * cy + t * t * t * y1;
+      const [px, py] = pointAlong(points, t);
       let free = true;
       for (const end of [a, b]) {
         if (
@@ -421,8 +463,7 @@ export function drawLinks(
     if (Number.isNaN(placedX)) {
       // No free place. A pill of the focus is shown all the same, in the middle; others are left out.
       if (!related) continue;
-      placedX = 0.125 * x0 + 0.75 * cx + 0.125 * x1;
-      placedY = 0.125 * y0 + 0.75 * cy + 0.125 * y1;
+      [placedX, placedY] = pointAlong(points, 0.5);
     }
     captions.push([caption, placedX, placedY, textWidth, group.strength, related]);
   }

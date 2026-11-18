@@ -103,3 +103,170 @@ export function exitPoint(
   if (dy < 0) t = Math.min(t, (minY - insideY) / dy);
   return [insideX + dx * t, insideY + dy * t];
 }
+
+/** A right-angle route needs at least this much free space between the two cards. */
+const MIN_ROUTE_GAP_PX = 14;
+/** How far an arrow's end moves along a card's side towards the other card (0 = always the middle). */
+const PORT_SPREAD = 0.3;
+/** Positions that the middle piece of a route tries, as shares of the way between the cards. */
+const MIDDLE_POSITIONS = [0.5, 0.3, 0.7, 0.15, 0.85] as const;
+
+function clampTo(value: number, low: number, high: number): number {
+  return Math.min(high, Math.max(low, value));
+}
+
+/** True when the straight piece from (x0, y0) to (x1, y1), horizontal or vertical, crosses the rectangle. */
+function pieceCrosses(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): boolean {
+  return (
+    Math.min(x0, x1) < left + width &&
+    Math.max(x0, x1) > left &&
+    Math.min(y0, y1) < top + height &&
+    Math.max(y0, y1) > top
+  );
+}
+
+/**
+ * A right-angle route from card A to card B: horizontal and vertical pieces only.
+ *
+ * The route leaves A on the side that faces B and enters B on the side that faces A. Each
+ * end sits a little towards the other card instead of in the middle of the side, so that
+ * arrows to different cards use different points. With cards beside each other the route is
+ * "across, along, across"; when the two sides overlap enough it is one straight piece. The
+ * middle piece is moved when it would run through another card.
+ *
+ * @param a,b The two cards as left, top, width, height.
+ * @param obstacles Other cards, four numbers each. `count` says how many to use.
+ * @param lane A sideways shift in pixels, so that A→B and B→A do not lie on each other.
+ * @returns The corner points as x, y pairs, or null when the cards overlap or nearly touch.
+ */
+export function routeOrthogonal(
+  a: readonly [number, number, number, number],
+  b: readonly [number, number, number, number],
+  obstacles: ArrayLike<number>,
+  count: number,
+  lane = 0,
+): number[] | null {
+  const [al, at, aw, ah] = a;
+  const [bl, bt, bw, bh] = b;
+  const gapRight = bl - (al + aw); // B lies to the right of A by this much
+  const gapLeft = al - (bl + bw);
+  const gapDown = bt - (at + ah);
+  const gapUp = at - (bt + bh);
+  const gapX = Math.max(gapRight, gapLeft);
+  const gapY = Math.max(gapDown, gapUp);
+  const horizontal = gapX >= MIN_ROUTE_GAP_PX && (gapX >= gapY || gapY < MIN_ROUTE_GAP_PX);
+  if (!horizontal && gapY < MIN_ROUTE_GAP_PX) return null;
+
+  // Work in "main" and "cross" directions, so one piece of code serves both orientations.
+  // For a horizontal route main is x; for a vertical one main is y.
+  const aMain = horizontal ? al : at;
+  const aMainSize = horizontal ? aw : ah;
+  const aCross = horizontal ? at : al;
+  const aCrossSize = horizontal ? ah : aw;
+  const bMain = horizontal ? bl : bt;
+  const bMainSize = horizontal ? bw : bh;
+  const bCross = horizontal ? bt : bl;
+  const bCrossSize = horizontal ? bh : bw;
+  const forward = horizontal ? gapRight >= gapLeft : gapDown >= gapUp;
+  const start = forward ? aMain + aMainSize : aMain;
+  const end = forward ? bMain : bMain + bMainSize;
+
+  // The points where the route leaves A and enters B, measured across the main direction.
+  const aCentre = aCross + aCrossSize / 2;
+  const bCentre = bCross + bCrossSize / 2;
+  const marginA = Math.min(10, aCrossSize * 0.2);
+  const marginB = Math.min(10, bCrossSize * 0.2);
+  const lowA = aCross + marginA;
+  const highA = aCross + aCrossSize - marginA;
+  const lowB = bCross + marginB;
+  const highB = bCross + bCrossSize - marginB;
+  let from = clampTo(aCentre + (bCentre - aCentre) * PORT_SPREAD + lane, lowA, highA);
+  let to = clampTo(bCentre + (aCentre - bCentre) * PORT_SPREAD + lane, lowB, highB);
+
+  const point = (main: number, cross: number): [number, number] =>
+    horizontal ? [main, cross] : [cross, main];
+
+  // When the two sides face each other over a shared stretch, one straight piece is enough.
+  const sharedLow = Math.max(lowA, lowB);
+  const sharedHigh = Math.min(highA, highB);
+  if (sharedLow <= sharedHigh) {
+    from = clampTo((from + to) / 2, sharedLow, sharedHigh);
+    to = from;
+    return [...point(start, from), ...point(end, to)];
+  }
+
+  // Three pieces. Try a few positions for the middle one and keep the one that crosses the
+  // fewest cards; on a tie the earlier position (nearer the middle) wins.
+  let best: number[] = [];
+  let bestCrossings = Number.POSITIVE_INFINITY;
+  for (const share of MIDDLE_POSITIONS) {
+    const middle = start + (end - start) * share;
+    const points = [
+      ...point(start, from),
+      ...point(middle, from),
+      ...point(middle, to),
+      ...point(end, to),
+    ];
+    let crossings = 0;
+    for (let i = 0; i < count; i++) {
+      for (let p = 0; p < 3; p++) {
+        if (
+          pieceCrosses(
+            points[p * 2]!,
+            points[p * 2 + 1]!,
+            points[p * 2 + 2]!,
+            points[p * 2 + 3]!,
+            obstacles[i * 4]!,
+            obstacles[i * 4 + 1]!,
+            obstacles[i * 4 + 2]!,
+            obstacles[i * 4 + 3]!,
+          )
+        ) {
+          crossings++;
+          break;
+        }
+      }
+    }
+    if (crossings < bestCrossings) {
+      best = points;
+      bestCrossings = crossings;
+      if (crossings === 0) break;
+    }
+  }
+  return best;
+}
+
+/** Total length of a line through the given points (x, y pairs). */
+export function polylineLength(points: readonly number[]): number {
+  let length = 0;
+  for (let i = 2; i < points.length; i += 2) {
+    length += Math.hypot(points[i]! - points[i - 2]!, points[i + 1]! - points[i - 1]!);
+  }
+  return length;
+}
+
+/** The point at share `t` (0 = start, 1 = end) of the way along a line through the given points. */
+export function pointAlong(points: readonly number[], t: number): [number, number] {
+  const target = polylineLength(points) * clampTo(t, 0, 1);
+  let walked = 0;
+  for (let i = 2; i < points.length; i += 2) {
+    const dx = points[i]! - points[i - 2]!;
+    const dy = points[i + 1]! - points[i - 1]!;
+    const piece = Math.hypot(dx, dy);
+    if (walked + piece >= target && piece > 0) {
+      const share = (target - walked) / piece;
+      return [points[i - 2]! + dx * share, points[i - 1]! + dy * share];
+    }
+    walked += piece;
+  }
+  return [points[points.length - 2] ?? 0, points[points.length - 1] ?? 0];
+}
