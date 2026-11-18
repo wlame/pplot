@@ -45,10 +45,11 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
   tag. The key shows which mark stands for which kind. Filters are kept in the URL.
 - Hover an arrow to see its label. Click an arrow to see every link behind it, with its
   protocol, comments and example payload (try the arrows of the online shop map).
-- Arrows run in horizontal and vertical pieces with rounded corners. Each arrow leaves and
-  enters a card at its own point on the side, and its middle piece moves aside when a card
-  is in the way. An arrow to something off screen is a curve that ends in a label at the
-  edge of the view; click the label to fly there.
+- Arrows run in horizontal and vertical pieces with rounded corners. Every arrow has its own
+  point on a card's side, and arrows that share a corridor run in lanes side by side, so
+  you can follow each one. An arrow stays visible while you zoom in, as long as one of its
+  ends is near the view or its line passes through the view. An arrow to something far
+  away is a curve that ends in a label at the edge of the view; click the label to fly there.
 - The buttons at the bottom right zoom, go up one level, and show the whole map.
 - The page keeps the map, the view and the selection in the URL.
 

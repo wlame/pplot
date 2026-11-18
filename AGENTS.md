@@ -81,6 +81,10 @@ not install one.
 - TypeScript's `tsc` takes `--project <path>` with a space, not `=`.
 - Arrow lines are computed in `core/route.ts`: `routeOrthogonal` (right angles, the default)
   and `routeControl` (one bowed curve, used for off-screen ends and for `link-style="curved"`).
+  `drawLinks` works in steps: decide the sides (`routeSides`), give every end on a side its
+  own point (`spreadPorts`), route, then move clashing middle pieces apart
+  (`separateLanes`), then draw. An arrow is kept while an end is within `NEAR_VIEW_MARGIN`
+  of the view or its line crosses the view (`groupLinks`).
   Every drawn arrow is kept as corner points (`ArrowShape.points`) for hit testing and for
   placing its pill. Most element tests use the curved style, because it is one canvas call.
 - Arrows lie over the frames of open containers and under the cards. Hit testing follows the
