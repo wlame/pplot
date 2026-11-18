@@ -162,6 +162,11 @@ Rules:
   chosen so that the picture fits the container. Hints, per container:
   `layout: { direction: right | down }`, `layout: { strategy: grid, columns: 3 }`. The order
   in which you write the children is the order used for ties.
+- Sizes follow content. A container with more inside gets a larger card, up to twice the
+  width of a plain card. The size grows in steps (one per doubling of the content), so a
+  small edit rarely changes it. A `weight` you write always wins.
+- A long flow (five or more layers) may continue in a second band, like text on a new line,
+  when that fits the container better.
 - A container keeps a normal size among its neighbours. Its content is drawn smaller inside
   it, and zooming provides the room.
 

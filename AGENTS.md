@@ -25,6 +25,10 @@ canvas. Read `README.md` first for what a user sees and for the map format.
   it is what the reader sees at its place. A link is drawn between the present ancestors of
   its two ends, with the product of the presences as its strength. Links with the same pair
   of stand-ins merge into one arrow with a count.
+- **Size by content.** Without a written `weight`, a node's weight is `contentWeight(inside)`
+  (`core/layout/compute.ts`): it grows by 0.5 per doubling of the nodes inside, up to 4. The
+  steps keep layouts stable under small edits. Adding a node never changes the inner layout
+  of another container, but it can change the size of its ancestors when a step is crossed.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,
