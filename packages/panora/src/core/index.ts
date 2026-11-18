@@ -1,5 +1,6 @@
 /** The pure core: everything here works without a browser. */
 export * from "./camera";
+export * from "./centre";
 export * from "./detail";
 export * from "./flight";
 export * from "./geometry";

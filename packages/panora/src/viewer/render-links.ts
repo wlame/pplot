@@ -2,6 +2,7 @@
  * Draws the arrows of one frame, on top of the cards.
  */
 import type { Viewport } from "../core/camera";
+import { inCentre } from "../core/centre";
 import { NEAR_VIEW_MARGIN } from "../core/links";
 import {
   exitPoint,
@@ -202,6 +203,8 @@ interface PlannedArrow {
   points: number[];
   /** True for a right-angle route, false for a curve. */
   rightAngled: boolean;
+  /** The part of the line that is on screen, for placing the pill. Same as `points` for a curve. */
+  visible: number[];
   /** For a curve: its control point. */
   cx: number;
   cy: number;
@@ -270,16 +273,14 @@ export function drawLinks(
   const useRightAngles = frame.style !== "curved";
 
   // ---- Step 1: which side of which card each arrow uses ----
-  // An arrow gets a right-angle route when both of its cards are near the view. Farther
-  // away the numbers become too large for the canvas, and a curve cut at the view is used.
+  // Sides and entry points are worked out for every arrow, near or far, so that an arrow
+  // keeps the same points when its cards move out of the view.
   const sidesOf = new Map<number, { from: Side; to: Side }>();
   /** For each used side of a card (key: node * 4 + side), the arrows that end there. */
   const usersOfSide = new Map<number, Array<{ key: number; isFrom: boolean; order: number }>>();
   if (useRightAngles) {
     for (const [key, group] of entries) {
       const { from: a, to: b } = group;
-      if (!placements.onScreen(a, NEAR_VIEW_MARGIN) || !placements.onScreen(b, NEAR_VIEW_MARGIN))
-        continue;
       const sides = routeSides(rectOf(a), rectOf(b));
       if (!sides) continue;
       sidesOf.set(key, sides);
@@ -348,6 +349,7 @@ export function drawLinks(
       key,
       group,
       points: [],
+      visible: [],
       rightAngled: false,
       cx: 0,
       cy: 0,
@@ -365,7 +367,18 @@ export function drawLinks(
           to: portTo.get(key)!,
         })
       : null;
+    // When does an arrow keep its right angles? While both of its cards are near the view.
+    // And also while the middle of the arrow, where its pill sits, is in the centre of the
+    // view: the reader is looking at that arrow, so it must not change its shape, however far
+    // its cards have moved out of the view.
+    let keepRoute = false;
     if (route) {
+      const near =
+        placements.onScreen(a, NEAR_VIEW_MARGIN) && placements.onScreen(b, NEAR_VIEW_MARGIN);
+      const [middleX, middleY] = pointAlong(route, 0.5);
+      keepRoute = near || inCentre(middleX, middleY, viewport);
+    }
+    if (route && keepRoute) {
       plan.points = route;
       plan.rightAngled = true;
     } else {
@@ -395,6 +408,35 @@ export function drawLinks(
   }
   // Middle pieces that would lie on each other move into lanes side by side.
   separateLanes(planned.map((plan) => (plan.rightAngled ? plan.points : null)));
+
+  // A right-angle route may reach far outside the view. Its points are pulled onto a box
+  // around the view. Because every piece is horizontal or vertical, this changes nothing
+  // of what is visible, and it keeps the numbers given to the canvas small.
+  for (const plan of planned) {
+    if (!plan.rightAngled) {
+      plan.visible = plan.points;
+      continue;
+    }
+    const points = plan.points;
+    const last = points.length - 2;
+    const tipX = points[last]!;
+    const tipY = points[last + 1]!;
+    const startX = points[0]!;
+    const startY = points[1]!;
+    plan.visible = points.slice();
+    for (let i = 0; i < points.length; i += 2) {
+      plan.visible[i] = Math.min(viewport.width, Math.max(0, points[i]!));
+      plan.visible[i + 1] = Math.min(viewport.height, Math.max(0, points[i + 1]!));
+      points[i] = Math.min(viewport.width + CLIP_MARGIN_PX, Math.max(-CLIP_MARGIN_PX, points[i]!));
+      points[i + 1] = Math.min(
+        viewport.height + CLIP_MARGIN_PX,
+        Math.max(-CLIP_MARGIN_PX, points[i + 1]!),
+      );
+    }
+    // An end that was pulled in is not the real end: no arrow head is drawn there.
+    plan.endCut = points[last] !== tipX || points[last + 1] !== tipY;
+    plan.startCut = points[0] !== startX || points[1] !== startY;
+  }
 
   // ---- Drawing ----
   ctx.setLineDash([]);
@@ -473,11 +515,15 @@ export function drawLinks(
 
     // The caption. Without a focus only merge counts are shown, to keep the overview calm.
     // The text label of a single link appears when the link belongs to the focus.
+    // The pill is placed on the part of the arrow that is on screen, so it stays readable
+    // while the arrow's cards are outside the view.
+    const visible = plan.visible;
     let pathLength = 0;
-    for (let i = 2; i < points.length; i += 2) {
-      pathLength += Math.hypot(points[i]! - points[i - 2]!, points[i + 1]! - points[i - 1]!);
+    for (let i = 2; i < visible.length; i += 2) {
+      pathLength += Math.hypot(visible[i]! - visible[i - 2]!, visible[i + 1]! - visible[i - 1]!);
     }
-    if (pathLength < MIN_CAPTION_LENGTH_PX || plan.startCut || plan.endCut) continue;
+    if (pathLength < MIN_CAPTION_LENGTH_PX) continue;
+    if (!plan.rightAngled && (plan.startCut || plan.endCut)) continue;
     if (emphasis && !related) continue;
     const single = frame.source[frame.links.original[group.firstLink]!];
     // A single link in focus shows its own label. Otherwise the pill says what kind of
@@ -508,7 +554,7 @@ export function drawLinks(
     let placedX = Number.NaN;
     let placedY = Number.NaN;
     for (const t of PILL_POSITIONS) {
-      const [px, py] = pointAlong(points, t);
+      const [px, py] = pointAlong(visible, t);
       let free = !overlaps(px, py, ...rectOf(a)) && !overlaps(px, py, ...rectOf(b));
       for (let i = 0; free && i < plan.obstacles.length; i += 4) {
         const o = plan.obstacles;
@@ -530,7 +576,7 @@ export function drawLinks(
     if (Number.isNaN(placedX)) {
       // No free place. A pill of the focus is shown all the same, in the middle; others are left out.
       if (!related) continue;
-      [placedX, placedY] = pointAlong(points, 0.5);
+      [placedX, placedY] = pointAlong(visible, 0.5);
     }
     captions.push([shown, placedX, placedY, textWidth, group.strength, related]);
   }

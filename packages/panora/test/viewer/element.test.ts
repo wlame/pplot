@@ -1459,3 +1459,36 @@ test("an arrow between two cards that both left the view stays while its line cr
   expect(linesNow).toBeGreaterThan(strokesBefore);
   expect(el.shadowRoot!.querySelector("canvas")).not.toBeNull();
 });
+
+test("an arrow whose middle is in the centre of the view keeps its right angles, however far its cards are", async () => {
+  // Six cards in one row, linked from the first to the last. Looking at the third card,
+  // both ends are far outside the view, but the middle of the arrow is in the centre.
+  const row = Array.from({ length: 6 }, (_, i) => n(`p/c${i}`));
+  const el = await readyDefault({
+    version: 1,
+    nodes: [n("p", { layout: { strategy: "grid", columns: 6 } }), ...row],
+    links: [{ from: "p/c0", to: "p/c5", kind: "calls" }],
+  });
+  await el.flyTo("p/c2");
+  await nextFrame();
+  const count = (op: string) => contextOf(el).calls.filter((c) => c.op === op).length;
+  const [curvesBefore, strokesBefore] = [count("bezierCurveTo"), count("stroke")];
+  await el.zoomBy(1.0001);
+  await nextFrame();
+  expect(count("bezierCurveTo")).toBe(curvesBefore); // still not a curve
+  expect(count("stroke")).toBeGreaterThan(strokesBefore); // and still drawn
+  // Every coordinate given to the canvas stays near the view, although the cards are far away.
+  const lines = contextOf(el).calls.filter((c) => c.op === "lineTo" || c.op === "moveTo");
+  for (const call of lines) {
+    for (const value of call.args as number[]) expect(Math.abs(value)).toBeLessThan(2000);
+  }
+  // With the arrow in focus its pill is always shown: it sits on the visible part of the arrow.
+  el.select("p/c0");
+  await nextFrame();
+  const pill = [...contextOf(el).calls]
+    .reverse()
+    .find((c) => c.op === "fillText" && c.args[0] === "calls");
+  expect(pill).toBeDefined();
+  expect(pill!.args[1] as number).toBeGreaterThanOrEqual(0);
+  expect(pill!.args[1] as number).toBeLessThanOrEqual(1000);
+});
