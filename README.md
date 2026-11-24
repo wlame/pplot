@@ -81,7 +81,12 @@ just ci         # format check, lint, type-check, tests, build
 just check      # ci plus the coverage gate
 just build      # bundle the viewer into packages/panora/dist with type declarations
 just samples    # compile every map in samples/ into out/ (JSON and one HTML page each)
+just pack       # build, then make the package tarball in out/package
 ```
+
+A release is a git tag of the form `vX.Y.Z`; no version number is kept in source.
+`just release 1.2.0` (or `just bump patch`) checks the tree, runs the gates, makes the tag
+and the tarball, and prints the commands that publish. It sends nothing anywhere itself.
 
 Compile your own map:
 

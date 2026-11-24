@@ -96,6 +96,63 @@ dev:
     docker rm --force panora-dev >/dev/null 2>&1 || true
     exec docker run --rm --init --name=panora-dev -p 127.0.0.1:{{port}}:{{port}} -v "$PWD:/app" -w /app {{bun_image}} bun --watch scripts/dev-server.ts
 
+# ---- Release --------------------------------------------------------------
+
+# Build the package and make the tarball that would be published, in out/package
+pack: build
+    just _bun run scripts/pack.ts {{version}}
+
+# Tag a release, for example: just release 1.2.0 (prints the publish commands, runs none)
+release new_version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! [[ "{{new_version}}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        echo "Not a version of the form X.Y.Z: {{new_version}}" >&2
+        exit 1
+    fi
+    if [ "$(git branch --show-current)" != "main" ]; then
+        echo "A release is made from the main branch." >&2
+        exit 1
+    fi
+    if [ -n "$(git status --porcelain)" ]; then
+        echo "The working tree has uncommitted changes." >&2
+        exit 1
+    fi
+    if git rev-parse --verify --quiet "refs/tags/v{{new_version}}" >/dev/null; then
+        echo "The tag v{{new_version}} exists already." >&2
+        exit 1
+    fi
+    just ci
+    git tag --annotate "v{{new_version}}" --message="Release {{new_version}}"
+    just pack
+    echo
+    echo "Tagged v{{new_version}}. Nothing was sent anywhere. To publish, run:"
+    if git remote get-url origin >/dev/null 2>&1; then
+        echo "  git push origin v{{new_version}}"
+        if git remote get-url origin | grep --quiet "github.com" && command -v gh >/dev/null; then
+            echo "  gh release create v{{new_version}} --generate-notes"
+        fi
+    else
+        echo "  (no remote named origin is set; add one, then: git push origin v{{new_version}})"
+    fi
+    echo "  docker run --rm -it -v \"\$PWD:/app\" -w /app {{bun_image}} bun publish out/package/panora-{{new_version}}.tgz"
+
+# Tag the next release: just bump patch, just bump minor or just bump major
+bump part:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    current="$(git describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)"
+    IFS=. read -r major minor patch <<< "${current#v}"
+    case "{{part}}" in
+        major) major=$((major + 1)); minor=0; patch=0 ;;
+        minor) minor=$((minor + 1)); patch=0 ;;
+        patch) patch=$((patch + 1)) ;;
+        *) echo "Use patch, minor or major, not: {{part}}" >&2; exit 1 ;;
+    esac
+    just release "$major.$minor.$patch"
+
+# ---- Housekeeping ---------------------------------------------------------
+
 # Remove build and coverage output
 clean:
     rm -rf packages/panora/dist coverage out

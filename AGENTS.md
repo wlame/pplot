@@ -59,6 +59,9 @@ not install one.
 - `just deps`, `just dev` (demo at http://localhost:5173), `just test [path]`, `just ci`,
   `just check` (adds coverage), `just panora compile <root.yaml> --out=<file>`.
 - `just fmt` before `just ci`: the formatter is a gate.
+- `just pack` makes the tarball; `just release X.Y.Z` and `just bump patch|minor|major` tag a
+  release and print the publish commands. The version comes from the git tag
+  (`scripts/pack.ts`); `.github/workflows/ci.yml` runs the same `just` recipes.
 - The dev server compiles `samples/<name>/panora.yaml` on each request for
   `/samples/<name>.json`. Restart `just dev` after changing `scripts/dev-server.ts`; file
   watching through the Docker mount is unreliable on macOS.
