@@ -1,9 +1,18 @@
 /**
- * Themes: the colours and fonts the renderer uses. The renderer never contains a colour
- * itself; it always asks the theme.
+ * Themes: the colours and fonts of the map.
+ *
+ * Every colour is a token: one row of the table below, with a CSS custom property that a
+ * host page can set, a light default and a dark default. Two things are made from the table:
+ *
+ * - the stylesheet rules that give the panels their colours (`themeCss`);
+ * - the `Theme` object that the canvas drawing code uses (`readTheme`).
+ *
+ * So the canvas and the panels always agree, and a colour is changed in one place.
+ * The drawing code never contains a colour itself; it always asks the theme.
  */
 import type { Tone } from "../core/types";
 
+/** The colours and fonts that the canvas drawing code uses. */
 export interface Theme {
   /** Colour behind the whole map. */
   background: string;
@@ -25,55 +34,126 @@ export interface Theme {
   tints: Record<Tone, string>;
 }
 
-const TONES: Record<Tone, string> = {
-  teal: "#1D9E75",
-  amber: "#EF9F27",
-  purple: "#7F77DD",
-  blue: "#378ADD",
-  coral: "#D85A30",
-  gray: "#888780",
-};
+/** The two built-in looks. */
+export type ThemeMode = "light" | "dark";
 
+/** One token: a colour or font that a host page can set. */
+export interface ThemeToken {
+  /** The default in the light look and in the dark look. */
+  light: string;
+  dark: string;
+  /** One line for a reader: what the token colours. */
+  doc: string;
+}
+
+const token = (light: string, dark: string, doc: string): ThemeToken => ({ light, dark, doc });
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const TONE_NAMES: readonly Tone[] = ["teal", "amber", "purple", "blue", "coral", "gray"];
 
-export const LIGHT_THEME: Theme = Object.freeze({
-  background: "#F6F4EF",
-  cardFill: "#FFFFFF",
-  cardBorder: "#D8D4CA",
-  cardBorderHover: "#A8A59B",
-  accent: "#2F6FD0",
-  text: "#2C2C2A",
-  textMuted: "#5F5E5A",
-  link: "#77736A",
-  font: FONT,
-  tones: TONES,
-  tints: {
-    teal: "#E1F5EE",
-    amber: "#FAEEDA",
-    purple: "#EEEDFE",
-    blue: "#E6F1FB",
-    coral: "#FAECE7",
-    gray: "#EFEDE6",
-  },
-});
+/**
+ * Every token by its name. The CSS custom property of a token is `--panora-<name>`.
+ * This table is the single source of the defaults.
+ */
+export const THEME_TOKENS = {
+  background: token("#F6F4EF", "#1F1E1C", "Behind the map and behind the sequence view."),
+  surface: token("#FFFFFF", "#2B2A27", "Cards, panels, menus and pills."),
+  border: token("#D8D4CA", "#45433E", "Borders of cards, panels and buttons."),
+  "border-strong": token("#A8A59B", "#7A776E", "Border of the card under the pointer."),
+  text: token("#2C2C2A", "#ECEAE3", "Titles and main text."),
+  "text-muted": token("#5F5E5A", "#A8A69D", "Summaries, captions and secondary text."),
+  "text-faint": token("#8A877E", "#8F8C83", "Counts and switched-off filters."),
+  accent: token("#2F6FD0", "#6FA8F5", "Selection, highlighted arrows and links in the panel."),
+  "accent-soft": token("#E6F1FB", "#10263B", "Background of a tag that is in focus."),
+  link: token("#77736A", "#9A978E", "Arrows that are not highlighted."),
+  hover: token("#F1EFE8", "#3A3935", "Hovered list entries, filter chips and code blocks."),
+  focus: token("#378ADD", "#378ADD", "The outline of the element that has the keyboard focus."),
+  font: token(FONT, FONT, "The font family of all text."),
+  "tone-teal": token("#1D9E75", "#1D9E75", "Kind marks with the tone teal (services)."),
+  "tone-amber": token("#EF9F27", "#EF9F27", "Kind marks with the tone amber (queues, topics)."),
+  "tone-purple": token("#7F77DD", "#7F77DD", "Kind marks with the tone purple (databases)."),
+  "tone-blue": token("#378ADD", "#378ADD", "Kind marks with the tone blue (code)."),
+  "tone-coral": token("#D85A30", "#D85A30", "Kind marks with the tone coral (files, hosts)."),
+  "tone-gray": token("#888780", "#888780", "Kind marks with the tone gray (groups, notes)."),
+  "tint-teal": token("#E1F5EE", "#0B2B24", "Tinted areas and bands with the tone teal."),
+  "tint-amber": token("#FAEEDA", "#33240C", "Tinted areas and bands with the tone amber."),
+  "tint-purple": token("#EEEDFE", "#24223F", "Tinted areas and bands with the tone purple."),
+  "tint-blue": token("#E6F1FB", "#10263B", "Tinted areas and bands with the tone blue."),
+  "tint-coral": token("#FAECE7", "#38190F", "Tinted areas and bands with the tone coral."),
+  "tint-gray": token("#EFEDE6", "#262523", "Tinted areas, lane bands and plain areas."),
+} as const satisfies Record<string, ThemeToken>;
 
-export const DARK_THEME: Theme = Object.freeze({
-  background: "#1F1E1C",
-  cardFill: "#2B2A27",
-  cardBorder: "#45433E",
-  cardBorderHover: "#7A776E",
-  accent: "#6FA8F5",
-  text: "#ECEAE3",
-  textMuted: "#A8A69D",
-  link: "#9A978E",
-  font: FONT,
-  tones: TONES,
-  tints: {
-    teal: "#0B2B24",
-    amber: "#33240C",
-    purple: "#24223F",
-    blue: "#10263B",
-    coral: "#38190F",
-    gray: "#262523",
-  },
-});
+/** The name of a token. */
+export type ThemeTokenName = keyof typeof THEME_TOKENS;
+
+const TOKEN_NAMES = Object.keys(THEME_TOKENS) as ThemeTokenName[];
+
+/** The CSS custom property that a host page sets for a token: `--panora-accent`. */
+export function tokenProperty(name: ThemeTokenName): string {
+  return `--panora-${name}`;
+}
+
+/**
+ * The value of a token inside the element's own stylesheet: `var(--_accent)`.
+ * The inner property holds the host page's value when there is one, else the default of the
+ * look in force.
+ */
+export function tokenVar(name: ThemeTokenName): string {
+  return `var(--_${name})`;
+}
+
+/** The declarations that give every inner property its value for one look. */
+function declarations(mode: ThemeMode): string {
+  const lines = TOKEN_NAMES.map(
+    (name) => `--_${name}: var(${tokenProperty(name)}, ${THEME_TOKENS[name][mode]});`,
+  );
+  // `color-scheme` makes the browser's own parts (menus, scroll bars) follow the look.
+  return `color-scheme: ${mode}; ${lines.join(" ")}`;
+}
+
+/**
+ * The stylesheet rules that set the tokens on the element.
+ *
+ * The look is light by default. It is dark when the element has `theme="dark"`, or when the
+ * system asks for dark and the element does not have `theme="light"`.
+ */
+export function themeCss(): string {
+  return [
+    `:host { ${declarations("light")} }`,
+    `:host([theme="dark"]) { ${declarations("dark")} }`,
+    `@media (prefers-color-scheme: dark) { :host(:not([theme="light"])) { ${declarations("dark")} } }`,
+  ].join("\n");
+}
+
+/**
+ * Builds the theme for the canvas.
+ *
+ * @param mode The look whose defaults are used.
+ * @param lookup Returns the value that the host page set for a CSS custom property, or ""
+ *   when it set none. The default lookup sets nothing, which gives the built-in look.
+ */
+export function readTheme(mode: ThemeMode, lookup: (property: string) => string = () => ""): Theme {
+  const value = (name: ThemeTokenName): string =>
+    lookup(tokenProperty(name)).trim() || THEME_TOKENS[name][mode];
+  const perTone = (prefix: "tone" | "tint") =>
+    Object.fromEntries(TONE_NAMES.map((tone) => [tone, value(`${prefix}-${tone}`)])) as Record<
+      Tone,
+      string
+    >;
+  return Object.freeze({
+    background: value("background"),
+    cardFill: value("surface"),
+    cardBorder: value("border"),
+    cardBorderHover: value("border-strong"),
+    accent: value("accent"),
+    text: value("text"),
+    textMuted: value("text-muted"),
+    link: value("link"),
+    font: value("font"),
+    tones: perTone("tone"),
+    tints: perTone("tint"),
+  });
+}
+
+/** The built-in light and dark looks, with no changes by a host page. */
+export const LIGHT_THEME: Theme = readTheme("light");
+export const DARK_THEME: Theme = readTheme("dark");

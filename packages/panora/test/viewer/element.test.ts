@@ -5,6 +5,7 @@ import { computeLayout } from "../../src/core/layout/compute";
 import { buildIndex, ROOT } from "../../src/core/tree";
 import type { CompiledMap, Problem } from "../../src/core/types";
 import { formatPayload, type PanoraMapElement, safeHref } from "../../src/viewer/element";
+import { DARK_THEME, LIGHT_THEME, themeCss } from "../../src/viewer/theme";
 import { n, shopMap } from "../fixtures";
 import { contextOf, observersFor, triggerResize } from "../setup-dom";
 
@@ -1708,6 +1709,67 @@ test("a saved view keeps the perspective; a view with only its name takes its fi
   expect(short.sequenceOpen).toBe(true);
   short.setViewState({ node: null, x: 0.5, y: 0.5, w: 1, perspective: "gone" });
   expect(short.perspective).toBeNull();
+});
+
+// ---- Colours and themes ----------------------------------------------------------
+
+test("the theme attribute chooses the look, whatever the system asks for", async () => {
+  const el = await ready();
+  expect(el.getTheme()).toEqual(LIGHT_THEME);
+  el.setAttribute("theme", "dark");
+  expect(el.getTheme()).toEqual(DARK_THEME);
+  await nextFrame();
+  // The canvas is cleared with the background of the look in force.
+  const fills = contextOf(el)
+    .calls.filter((c) => c.op === "set fillStyle")
+    .map((c) => c.args[0]);
+  expect(fills).toContain(DARK_THEME.background);
+  el.setAttribute("theme", "light");
+  expect(el.getTheme()).toEqual(LIGHT_THEME);
+  el.removeAttribute("theme");
+  expect(el.getTheme()).toEqual(LIGHT_THEME); // the test system asks for light
+});
+
+test("colour variables set by the page are used for drawing", async () => {
+  const el = await ready();
+  // The simulated DOM does not compute custom properties, so the answer of the browser is
+  // given here: it says what the page set on the element.
+  const realGetComputedStyle = globalThis.getComputedStyle;
+  const set: Record<string, string> = { "--panora-accent": "#FF0000", "--panora-font": "Georgia" };
+  globalThis.getComputedStyle = ((element: Element) => ({
+    getPropertyValue: (property: string) => (element === el ? (set[property] ?? "") : ""),
+  })) as unknown as typeof getComputedStyle;
+  try {
+    el.refreshTheme();
+    expect(el.getTheme().accent).toBe("#FF0000");
+    expect(el.getTheme().font).toBe("Georgia");
+    expect(el.getTheme().text).toBe(LIGHT_THEME.text);
+    // A change of the class or the style attribute makes the element read the colours again.
+    set["--panora-accent"] = "#00FF00";
+    el.setAttribute("class", "brand");
+    expect(el.getTheme().accent).toBe("#00FF00");
+    set["--panora-accent"] = "#0000FF";
+    el.setAttribute("style", "--panora-accent: #0000FF");
+    expect(el.getTheme().accent).toBe("#0000FF");
+    el.select("e");
+    await nextFrame();
+    const strokes = contextOf(el)
+      .calls.filter((c) => c.op === "set strokeStyle")
+      .map((c) => c.args[0]);
+    expect(strokes).toContain("#0000FF"); // the border of the selected card
+  } finally {
+    globalThis.getComputedStyle = realGetComputedStyle;
+  }
+});
+
+test("the stylesheet of the element has no colour outside the tokens", async () => {
+  const el = await ready();
+  const css = el.shadowRoot!.querySelector("style")!.textContent!;
+  expect(css).toContain(themeCss());
+  const own = css.replace(themeCss(), "");
+  expect(own.match(/#[0-9A-Fa-f]{3,8}\b/g)).toBeNull();
+  expect(own).not.toContain("prefers-color-scheme");
+  expect(own).toContain("var(--_surface)");
 });
 
 // ---- Right-angle arrows (the default style) ------------------------------------------

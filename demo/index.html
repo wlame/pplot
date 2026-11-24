@@ -26,6 +26,25 @@
       header p { margin: 0; color: #5f5e5a; }
       select { font: inherit; padding: 3px 6px; }
       panora-map { flex: 1; block-size: auto; min-height: 0; }
+      /* Two example themes. A theme is nothing but values for the --panora-* variables. */
+      panora-map.blueprint {
+        --panora-background: #0B2540; --panora-surface: #103358; --panora-border: #3F6FA3;
+        --panora-border-strong: #8DBBEC; --panora-text: #EAF3FC; --panora-text-muted: #B4CDE8;
+        --panora-text-faint: #8FAFD1; --panora-accent: #FFD166; --panora-accent-soft: #4A4320;
+        --panora-link: #7FA8D6; --panora-hover: #1A4472; --panora-focus: #FFD166;
+        --panora-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        --panora-tone-gray: #9DB6D3; --panora-tint-teal: #0F3D4A; --panora-tint-amber: #3B3520;
+        --panora-tint-purple: #26306B; --panora-tint-blue: #123A66; --panora-tint-coral: #472C33;
+        --panora-tint-gray: #0F2E50;
+      }
+      panora-map.contrast {
+        --panora-background: #FFFFFF; --panora-surface: #FFFFFF; --panora-border: #1A1A1A;
+        --panora-border-strong: #000000; --panora-text: #000000; --panora-text-muted: #222222;
+        --panora-text-faint: #444444; --panora-accent: #0037B3; --panora-accent-soft: #DCE6FF;
+        --panora-link: #333333; --panora-hover: #E8E8E8; --panora-focus: #B30000;
+        --panora-tint-teal: #E3F3EE; --panora-tint-amber: #F6ECD8; --panora-tint-purple: #EAE8FA;
+        --panora-tint-blue: #E3EEFA; --panora-tint-coral: #F7E6E0; --panora-tint-gray: #EFEFEF;
+      }
       @media (prefers-color-scheme: dark) {
         body { background: #1f1e1c; color: #eceae3; }
         header { border-color: #45433e; }
@@ -38,6 +57,7 @@
     <header>
       <h1>Panora</h1>
       <label>Map <select id="maps"></select></label>
+      <label>Theme <select id="themes"></select></label>
       <p>Scroll to zoom. Drag to move. Double-click to fly into an item. Click to see its links.</p>
     </header>
     <panora-map id="map"></panora-map>
@@ -45,7 +65,7 @@
       // This page shows how a host keeps the view in the URL. The element never touches the
       // URL itself: it reports changes with events, and the page decides what to store.
       //
-      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&seq=1&p=<perspective>
+      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&seq=1&p=<perspective>&theme=<theme>
       //
       // Reload, Back and a pasted link all rebuild the same view.
 
@@ -54,11 +74,33 @@
         { file: "samples/ftgo.json", name: "FTGO application (294 items)" },
         { file: "samples/shop.json", name: "Online shop (25 items)" },
       ];
+      /**
+       * The themes this page offers. `look` is the element's "theme" attribute; `style` is a
+       * class of this page that sets the --panora-* variables (see the stylesheet above).
+       */
+      const THEMES = [
+        { id: "auto", name: "Auto (system)", look: null, style: null },
+        { id: "light", name: "Light", look: "light", style: null },
+        { id: "dark", name: "Dark", look: "dark", style: null },
+        { id: "blueprint", name: "Blueprint", look: "dark", style: "blueprint" },
+        { id: "contrast", name: "High contrast", look: "light", style: "contrast" },
+      ];
       const URL_WRITE_DELAY_MS = 250;
 
       const map = document.getElementById("map");
       const picker = document.getElementById("maps");
       for (const entry of MAPS) picker.append(new Option(entry.name, entry.file));
+      const themePicker = document.getElementById("themes");
+      for (const entry of THEMES) themePicker.append(new Option(entry.name, entry.id));
+
+      /** Gives the map the look and the variables of a theme. An unknown id means "auto". */
+      function applyTheme(id) {
+        const theme = THEMES.find((entry) => entry.id === id) ?? THEMES[0];
+        themePicker.value = theme.id;
+        if (theme.look) map.setAttribute("theme", theme.look);
+        else map.removeAttribute("theme");
+        map.className = theme.style ?? "";
+      }
 
       /** Reads the page state from the URL. Unknown or malformed values fall back to defaults. */
       function readUrl() {
@@ -82,12 +124,13 @@
                 perspective: params.get("p") || undefined,
               }
             : null;
-        return { file, view, perspective: params.get("p") };
+        return { file, view, perspective: params.get("p"), theme: params.get("theme") };
       }
 
       /** Builds the URL for a map file and an optional view. */
       function urlFor(file, view) {
         const params = new URLSearchParams({ map: file });
+        if (themePicker.value !== THEMES[0].id) params.set("theme", themePicker.value);
         if (view) {
           if (view.node) params.set("at", view.node);
           params.set("view", [view.x, view.y, view.w].map((v) => Number(v.toPrecision(6))).join(","));
@@ -102,8 +145,9 @@
 
       /** Makes the page show what the URL says. Used on load and on Back and Forward. */
       function applyUrl() {
-        const { file, view, perspective } = readUrl();
+        const { file, view, perspective, theme } = readUrl();
         picker.value = file;
+        applyTheme(theme);
         // A short link may name only a perspective (?map=…&p=data): the map starts with it.
         if (!view && perspective) map.setAttribute("perspective", perspective);
         else map.removeAttribute("perspective");
@@ -130,6 +174,11 @@
         clearTimeout(writeTimer);
         history.pushState(null, "", urlFor(picker.value, null));
         applyUrl();
+      });
+      // The theme is a small change: it replaces the current history entry.
+      themePicker.addEventListener("change", () => {
+        applyTheme(themePicker.value);
+        history.replaceState(null, "", urlFor(picker.value, map.getViewState()));
       });
       addEventListener("popstate", applyUrl);
 

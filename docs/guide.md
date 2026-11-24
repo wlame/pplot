@@ -557,17 +557,18 @@ search box), open the map key (☰) to filter link kinds and pick tags, use the 
 Enter selects, Escape clears the selection or goes up one level, "+" and "-" zoom, "0"
 shows the whole map).
 
-| Attribute             | Meaning                                                                    |
-| --------------------- | -------------------------------------------------------------------------- |
-| `src`                 | URL of a compiled map.                                                     |
-| `no-animation`        | Camera moves are instant.                                                  |
-| `controls="none"`     | Hides the zoom buttons.                                                    |
-| `panel="none"`        | Hides the detail panel.                                                    |
-| `tooltip="none"`      | Hides the tooltip.                                                         |
-| `search="none"`       | Hides the search box.                                                      |
-| `link-style="curved"` | Draws curves, not right-angle arrows.                                      |
-| `perspective="<id>"`  | The perspective the map starts with. Changing it switches the perspective. |
-| `perspectives="none"` | Hides the menu of perspectives.                                            |
+| Attribute                   | Meaning                                                                    |
+| --------------------------- | -------------------------------------------------------------------------- |
+| `src`                       | URL of a compiled map.                                                     |
+| `no-animation`              | Camera moves are instant.                                                  |
+| `controls="none"`           | Hides the zoom buttons.                                                    |
+| `panel="none"`              | Hides the detail panel.                                                    |
+| `tooltip="none"`            | Hides the tooltip.                                                         |
+| `search="none"`             | Hides the search box.                                                      |
+| `link-style="curved"`       | Draws curves, not right-angle arrows.                                      |
+| `perspective="<id>"`        | The perspective the map starts with. Changing it switches the perspective. |
+| `perspectives="none"`       | Hides the menu of perspectives.                                            |
+| `theme="light"` or `"dark"` | Fixes the look. Without it, the map follows the system.                    |
 
 | Property or method                  | Meaning                                                          |
 | ----------------------------------- | ---------------------------------------------------------------- |
@@ -585,6 +586,10 @@ shows the whole map).
 | `sequenceOpen`                      | True while the sequence is shown.                                |
 | `perspectives`, `perspective`       | The perspectives of the map; the id of the one in use, or null.  |
 | `showPerspective(id)`               | Switches to a perspective: filters, sequence and start view.     |
+
+Colours are CSS variables of the host page (`--panora-accent`, `--panora-background` and
+others; the README lists all). They belong to the page that shows the map, not to the map
+file: a map carries no colours of its own beyond the tones of its kinds.
 
 Events: `data-error`, `node-select`, `link-select`, `node-hover`, `view-change`, `perspective-change`,
 `filter-change`. To link to a scenario from documentation, store the view state in the

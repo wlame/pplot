@@ -246,6 +246,77 @@ When the reader picks tags in the map key:
 Tags are one tree for the whole map. A file that is included under a node keeps its tag
 names as they are written; only node references follow the mount point.
 
+## Colours and themes
+
+Every colour of the map and of its panels is a CSS variable. Set the ones you want on the
+element, or on any element around it:
+
+```css
+panora-map {
+  --panora-accent: #d6336c;
+  --panora-background: #fffdf8;
+  --panora-font: "Inter", sans-serif;
+}
+```
+
+The map has a light and a dark look. By default it follows the system. The `theme`
+attribute fixes it: `<panora-map theme="dark">` or `theme="light"`. A variable that you do
+not set keeps the default of the look in force, so a theme of your own is a choice of the
+look plus the variables that differ:
+
+```css
+panora-map.blueprint {
+  --panora-background: #0b2540;
+  --panora-surface: #103358;
+  --panora-border: #3f6fa3;
+  --panora-text: #eaf3fc;
+  --panora-accent: #ffd166;
+  --panora-font: ui-monospace, Menlo, monospace;
+}
+```
+
+```html
+<panora-map class="blueprint" theme="dark" src="map.json"></panora-map>
+```
+
+| Variable                 | Light       | Dark        | What it colours                                         |
+| ------------------------ | ----------- | ----------- | ------------------------------------------------------- |
+| `--panora-background`    | `#F6F4EF`   | `#1F1E1C`   | Behind the map and behind the sequence view.            |
+| `--panora-surface`       | `#FFFFFF`   | `#2B2A27`   | Cards, panels, menus and pills.                         |
+| `--panora-border`        | `#D8D4CA`   | `#45433E`   | Borders of cards, panels and buttons.                   |
+| `--panora-border-strong` | `#A8A59B`   | `#7A776E`   | Border of the card under the pointer.                   |
+| `--panora-text`          | `#2C2C2A`   | `#ECEAE3`   | Titles and main text.                                   |
+| `--panora-text-muted`    | `#5F5E5A`   | `#A8A69D`   | Summaries, captions and secondary text.                 |
+| `--panora-text-faint`    | `#8A877E`   | `#8F8C83`   | Counts and switched-off filters.                        |
+| `--panora-accent`        | `#2F6FD0`   | `#6FA8F5`   | Selection, highlighted arrows and links in the panel.   |
+| `--panora-accent-soft`   | `#E6F1FB`   | `#10263B`   | Background of a tag that is in focus.                   |
+| `--panora-link`          | `#77736A`   | `#9A978E`   | Arrows that are not highlighted.                        |
+| `--panora-hover`         | `#F1EFE8`   | `#3A3935`   | Hovered list entries, filter chips and code blocks.     |
+| `--panora-focus`         | `#378ADD`   | `#378ADD`   | The outline of the element that has the keyboard focus. |
+| `--panora-font`          | system font | system font | The font family of all text.                            |
+| `--panora-tone-teal`     | `#1D9E75`   | `#1D9E75`   | Kind marks with the tone teal (services).               |
+| `--panora-tone-amber`    | `#EF9F27`   | `#EF9F27`   | Kind marks with the tone amber (queues, topics).        |
+| `--panora-tone-purple`   | `#7F77DD`   | `#7F77DD`   | Kind marks with the tone purple (databases).            |
+| `--panora-tone-blue`     | `#378ADD`   | `#378ADD`   | Kind marks with the tone blue (code).                   |
+| `--panora-tone-coral`    | `#D85A30`   | `#D85A30`   | Kind marks with the tone coral (files, hosts).          |
+| `--panora-tone-gray`     | `#888780`   | `#888780`   | Kind marks with the tone gray (groups, notes).          |
+| `--panora-tint-teal`     | `#E1F5EE`   | `#0B2B24`   | Tinted areas and bands with the tone teal.              |
+| `--panora-tint-amber`    | `#FAEEDA`   | `#33240C`   | Tinted areas and bands with the tone amber.             |
+| `--panora-tint-purple`   | `#EEEDFE`   | `#24223F`   | Tinted areas and bands with the tone purple.            |
+| `--panora-tint-blue`     | `#E6F1FB`   | `#10263B`   | Tinted areas and bands with the tone blue.              |
+| `--panora-tint-coral`    | `#FAECE7`   | `#38190F`   | Tinted areas and bands with the tone coral.             |
+| `--panora-tint-gray`     | `#EFEDE6`   | `#262523`   | Tinted areas, lane bands and plain areas.               |
+
+The element reads the variables when it is connected, when the system switches between
+light and dark, and when its `theme`, `class` or `style` attribute changes. After any other
+change (for example a stylesheet that is added later), call `map.refreshTheme()`.
+`map.getTheme()` returns the colours in force. The demo page has a theme menu with two
+example themes ("Blueprint" and "High contrast"); they are made only of these variables.
+
+The panels can also be styled as parts: `panora-map::part(panel)`, `::part(legend)`,
+`::part(search)`, `::part(perspectives)`, `::part(controls)`, `::part(tooltip)`,
+`::part(sequence)`.
+
 ## Perspectives
 
 A perspective is a prepared way to look at the map: tags in focus, link kinds shown, the

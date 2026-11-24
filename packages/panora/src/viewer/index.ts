@@ -22,4 +22,15 @@ export {
   edgeLabelAt,
   type LinkFrame,
 } from "./render-links";
-export { DARK_THEME, LIGHT_THEME, type Theme } from "./theme";
+export {
+  DARK_THEME,
+  LIGHT_THEME,
+  readTheme,
+  THEME_TOKENS,
+  type Theme,
+  type ThemeMode,
+  type ThemeToken,
+  type ThemeTokenName,
+  themeCss,
+  tokenProperty,
+} from "./theme";

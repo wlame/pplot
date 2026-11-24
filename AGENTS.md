@@ -66,6 +66,12 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   of a map into checked records. Using one sets the same state a reader can set by hand:
   the filters, the sequence, and the node the view starts on. The element only remembers
   its id (`perspective`), and forgets it when a filter is changed by hand.
+- **Colours are tokens.** `viewer/theme.ts` has one table (`THEME_TOKENS`): each token has a
+  CSS custom property (`--panora-accent`), a light and a dark default. `themeCss()` turns the
+  table into the rules that feed the panels' stylesheet (as inner properties `--_accent`),
+  and `readTheme()` into the `Theme` object for the canvas, which reads the page's values
+  with `getComputedStyle`. Never write a colour in `element.ts` or in drawing code; add a
+  token. A test fails when the stylesheet contains a colour outside the tokens.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,
