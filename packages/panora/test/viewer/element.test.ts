@@ -1440,6 +1440,116 @@ test("a scenario in focus highlights only its links and lists its steps in order
   expect(legendOf(el).querySelector("ol.steps")).toBeNull();
 });
 
+const sequenceOf = (el: PanoraMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=sequence]")!;
+const participantsOf = (el: PanoraMapElement) =>
+  [...sequenceOf(el).querySelectorAll(".participant .name")].map((text) => text.textContent);
+
+/** The scenario map with the calls inside a service, so that the level of detail matters. */
+function deepScenarioMap(): CompiledMap {
+  return {
+    version: 1,
+    tags: [{ id: "scenario/pay", label: "Customer pays" }],
+    nodes: [n("web"), n("api"), n("api/Controller"), n("api/Service"), n("bank")],
+    links: [
+      { from: "web", to: "api/Controller", label: "POST /pay", tags: ["scenario/pay"], step: 1 },
+      { from: "api/Controller", to: "api/Service", tags: ["scenario/pay"], step: 2 },
+      {
+        from: "api/Service",
+        to: "bank",
+        label: "<b>charge</b>",
+        description: "Returns a code.",
+        tags: ["scenario/pay"],
+        step: 3,
+      },
+    ],
+  };
+}
+
+test("a scenario is shown as a sequence, with its participants and numbered steps", async () => {
+  const el = await ready(deepScenarioMap());
+  expect(el.showSequence()).toBe(false); // no scenario is in focus yet
+  expect(sequenceOf(el).hidden).toBe(true);
+  el.setFilters({ tags: ["scenario/pay"] });
+  expect(el.showSequence()).toBe(true);
+  expect(el.sequenceOpen).toBe(true);
+  expect(sequenceOf(el).querySelector("h2")!.textContent).toBe("Customer pays");
+  expect(participantsOf(el)).toEqual(["web", "Controller", "Service", "bank"]);
+  const captions = [...sequenceOf(el).querySelectorAll(".step .caption")].map((t) => t.textContent);
+  expect(captions).toEqual(["1. POST /pay", "2", "3. <b>charge</b>"]);
+  // Text from the map is never read as markup.
+  expect(sequenceOf(el).querySelector("b")).toBeNull();
+  expect(sequenceOf(el).querySelectorAll(".step title")[2]!.textContent).toBe(
+    "Service → bank: <b>charge</b>. Returns a code.",
+  );
+  expect(el.getViewState()!.sequence).toBe(true);
+});
+
+test("the sequence can show fewer participants, down to the level that still says something", async () => {
+  const el = await ready(deepScenarioMap());
+  el.setFilters({ tags: ["scenario/pay"] });
+  el.showSequence();
+  const button = (name: string) =>
+    sequenceOf(el).querySelector<HTMLButtonElement>(`button.${name}`)!;
+  expect(button("more").disabled).toBe(true);
+  button("fewer").click();
+  expect(participantsOf(el)).toEqual(["web", "api", "bank"]);
+  // The call between the two classes is now a call inside "api": a loop, not a line.
+  expect(sequenceOf(el).querySelectorAll(".step path.arrow")).toHaveLength(1);
+  expect(button("fewer").disabled).toBe(true);
+  button("more").click();
+  expect(participantsOf(el)).toHaveLength(4);
+});
+
+test("the reader leaves the sequence with the button, with Escape, or by choosing a step", async () => {
+  const el = await ready(deepScenarioMap());
+  el.setFilters({ tags: ["scenario/pay"] });
+  const views = listen("view-change");
+  el.showSequence();
+  expect(views).toHaveLength(0); // a method call fires no event
+  sequenceOf(el).querySelector<HTMLButtonElement>("button.back")!.click();
+  await nextFrame();
+  expect(el.sequenceOpen).toBe(false);
+  expect(views.length).toBeGreaterThan(0);
+  expect(el.getViewState()!.sequence).toBeUndefined();
+
+  el.showSequence();
+  sequenceOf(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(el.sequenceOpen).toBe(false);
+
+  el.showSequence();
+  const whole = el.getViewState()!.w;
+  expect(whole).toBeGreaterThan(0.9);
+  const step = sequenceOf(el).querySelectorAll<SVGGElement>(".step")[1]!;
+  step.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(el.sequenceOpen).toBe(false);
+  // The second step lies inside "api": the map has moved in to show that container.
+  expect(el.getViewState()!.w).toBeLessThan(0.9);
+});
+
+test("the sequence follows the tags in focus and is part of a saved view", async () => {
+  const source = await ready(deepScenarioMap());
+  source.setFilters({ tags: ["scenario/pay"] });
+  source.showSequence();
+  const saved = JSON.parse(JSON.stringify(source.getViewState()));
+  source.setFilters({ tags: [] });
+  expect(source.sequenceOpen).toBe(false); // no scenario, nothing to show
+  const el = await ready(deepScenarioMap());
+  el.setViewState(saved);
+  expect(el.sequenceOpen).toBe(true);
+  expect(participantsOf(el)).toHaveLength(4);
+  el.data = shopMap();
+  expect(el.sequenceOpen).toBe(false);
+});
+
+test("the list of steps in the map key opens the sequence", async () => {
+  const el = await ready(deepScenarioMap());
+  el.setFilters({ tags: ["scenario/pay"] });
+  openLegend(el);
+  chip(el, "Show as a sequence").click();
+  expect(el.sequenceOpen).toBe(true);
+});
+
 // ---- Right-angle arrows (the default style) ------------------------------------------
 
 /** A sized, ready element with the default arrow style. */

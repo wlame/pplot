@@ -113,6 +113,14 @@ export interface PanelConfig {
   panelLinks: number;
 }
 
+/** Sizes of the sequence view of a scenario, in pixels. */
+export interface SequenceConfig {
+  /** Width of the column of one participant. */
+  columnWidth: number;
+  /** Height of the row of one step. */
+  rowHeight: number;
+}
+
 /** All settings. */
 export interface PanoraConfig {
   detail: DetailConfig;
@@ -122,6 +130,7 @@ export interface PanoraConfig {
   view: ViewConfig;
   flight: FlightConfig;
   panels: PanelConfig;
+  sequence: SequenceConfig;
 }
 
 /** Any part of the settings. Sections and values that are left out keep their defaults. */
@@ -203,6 +212,10 @@ export const CONFIG_RULES: ConfigRules = {
   panels: {
     searchResults: rule(8, 1, 50, "Most search results shown.", true),
     panelLinks: rule(40, 1, 500, "Most links listed in the detail panel.", true),
+  },
+  sequence: {
+    columnWidth: rule(180, 80, 600, "Width of a participant's column in the sequence view (px)."),
+    rowHeight: rule(46, 24, 200, "Height of a step's row in the sequence view (px)."),
   },
 };
 

@@ -45,7 +45,7 @@
       // This page shows how a host keeps the view in the URL. The element never touches the
       // URL itself: it reports changes with events, and the page decides what to store.
       //
-      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>
+      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&seq=1
       //
       // Reload, Back and a pasted link all rebuild the same view.
 
@@ -76,6 +76,8 @@
                 // The element ignores kinds and tags that the map does not have.
                 hiddenKinds: params.has("hide") ? params.get("hide").split(",") : [],
                 tags: params.has("tags") ? params.get("tags").split(",") : [],
+                // True while a scenario is shown as a sequence.
+                sequence: params.get("seq") === "1",
               }
             : null;
         return { file, view };
@@ -90,6 +92,7 @@
           if (view.selected) params.set("sel", view.selected);
           if (view.hiddenKinds && view.hiddenKinds.length > 0) params.set("hide", view.hiddenKinds.join(","));
           if (view.tags && view.tags.length > 0) params.set("tags", view.tags.join(","));
+          if (view.sequence) params.set("seq", "1");
         }
         return `${location.pathname}?${params}`;
       }

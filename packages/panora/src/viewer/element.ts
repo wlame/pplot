@@ -43,6 +43,7 @@ import {
   type LinkTable,
   siblingLinks,
 } from "../core/links";
+import { buildSequence } from "../core/sequence";
 import { buildTagTree, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
 import { buildIndex, labelOf, lowestCommonAncestor, type MapIndex, ROOT } from "../core/tree";
 import type {
@@ -57,6 +58,7 @@ import type {
 import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
+import { buildSequenceView } from "./sequence-view";
 import { type ArrowShape, arrowAt, drawLinks, type EdgeLabel, edgeLabelAt } from "./render-links";
 import { TreeMirror, VISUALLY_HIDDEN } from "./mirror";
 import { observeSurface } from "./surface";
@@ -115,6 +117,8 @@ export interface ViewState {
   hiddenKinds?: string[];
   /** The tags in focus: everything without one of them is dimmed. */
   tags?: string[];
+  /** True while the scenario in focus is shown as a sequence, not on the map. */
+  sequence?: boolean;
 }
 
 /** Detail of the `view-change` event. */
@@ -248,6 +252,32 @@ canvas.over-node { cursor: pointer; }
   font: 12px/1.45 system-ui, sans-serif;
 }
 [part="legend"][hidden] { display: none; }
+[part="sequence"] {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  background: #F6F4EF; color: #2C2C2A; font: 12px/1.45 system-ui, sans-serif;
+}
+[part="sequence"][hidden] { display: none; }
+[part="sequence"] .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-block-end: 1px solid #D8D4CA; }
+[part="sequence"] .bar h2 { flex: 1; min-inline-size: 120px; margin: 0; font-size: 14px; font-weight: 600; }
+[part="sequence"] .scroller { flex: 1; overflow: auto; }
+[part="sequence"] svg { display: block; margin-inline: auto; font: 12px system-ui, sans-serif; }
+[part="sequence"] svg text { dominant-baseline: middle; fill: currentColor; }
+[part="sequence"] svg .place { opacity: 0.65; font-size: 11px; }
+[part="sequence"] svg .name { font-weight: 600; }
+[part="sequence"] svg .lifeline { stroke: currentColor; stroke-opacity: 0.3; stroke-dasharray: 4 4; }
+[part="sequence"] svg .participant rect { fill: #FFFFFF; stroke: #D8D4CA; }
+[part="sequence"] svg .arrow { stroke: #2F6FD0; stroke-width: 1.5; fill: none; }
+[part="sequence"] svg .head { fill: #2F6FD0; }
+[part="sequence"] svg .step, [part="sequence"] svg .participant { cursor: pointer; }
+[part="sequence"] svg .step:hover .arrow { stroke-width: 2.5; }
+[part="sequence"] svg .participant:hover rect { stroke: #2F6FD0; }
+[part="sequence"] svg g:focus-visible { outline: 2px solid #378ADD; outline-offset: 2px; }
+[part="sequence"] button.chip {
+  font: inherit; color: inherit; cursor: pointer; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid #D8D4CA; background: #FFFFFF;
+}
+[part="sequence"] button.chip:disabled { opacity: 0.45; cursor: default; }
+[part="sequence"] button.chip:focus-visible { outline: 2px solid #378ADD; outline-offset: 1px; }
 [part="panel"] dl.fields { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 6px 0; }
 [part="panel"] dl.fields dd { margin: 0; opacity: 0.7; }
 [part="legend"] h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 600; color: #5F5E5A; letter-spacing: 0.04em; text-transform: uppercase; }
@@ -327,6 +357,13 @@ canvas.over-node { cursor: pointer; }
   [part="search"] .where, [part="search"] .none { color: #A8A69D; }
   [part="legend"] h3, [part="legend"] .note, [part="legend"] .count { color: #A8A69D; }
   [part="legend"] button.chip { background: #3A3935; border-color: #55534D; }
+  [part="sequence"] { background: #1F1E1C; color: #ECEAE3; }
+  [part="sequence"] .bar { border-color: #45433E; }
+  [part="sequence"] svg .participant rect { fill: #2B2A27; stroke: #55534D; }
+  [part="sequence"] svg .arrow { stroke: #6FA8F5; }
+  [part="sequence"] svg .head { fill: #6FA8F5; }
+  [part="sequence"] svg .participant:hover rect { stroke: #6FA8F5; }
+  [part="sequence"] button.chip { background: #3A3935; border-color: #55534D; }
   [part="legend"] button.chip[aria-pressed="false"] { background: transparent; color: #8F8C83; }
   [part="legend"] button.chip.tag[aria-pressed="true"] { border-color: #6FA8F5; background: #10263B; }
   [part="tooltip"] .kind, [part="tooltip"] .note { color: #A8A69D; }
@@ -383,6 +420,10 @@ export class PanoraMapElement extends BaseElement {
   #panel: HTMLElement;
   #tooltip: HTMLElement;
   #legend: HTMLElement;
+  /** The sequence view: it covers the map while a scenario is shown as a sequence. */
+  #sequenceBox: HTMLElement;
+  /** The deepest level of a participant in the sequence view. Null: every end as written. */
+  #sequenceDepth: number | null = null;
   #search: HTMLElement;
   #searchInput: HTMLInputElement;
   #searchResults: HTMLElement;
@@ -470,6 +511,16 @@ export class PanoraMapElement extends BaseElement {
     this.#legend.setAttribute("role", "group");
     this.#legend.setAttribute("aria-label", "Map key and filters");
     this.#legend.hidden = true;
+    this.#sequenceBox = document.createElement("div");
+    this.#sequenceBox.setAttribute("part", "sequence");
+    this.#sequenceBox.setAttribute("role", "region");
+    this.#sequenceBox.setAttribute("aria-label", "Scenario as a sequence");
+    this.#sequenceBox.hidden = true;
+    this.#sequenceBox.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      this.#closeSequenceByReader();
+    });
     this.#search = document.createElement("div");
     this.#search.setAttribute("part", "search");
     this.#search.setAttribute("role", "search");
@@ -502,6 +553,7 @@ export class PanoraMapElement extends BaseElement {
       this.#panel,
       this.#search,
       this.#legend,
+      this.#sequenceBox,
       this.#tooltip,
       this.#mirror.live,
     );
@@ -619,6 +671,27 @@ export class PanoraMapElement extends BaseElement {
     return findNodes(scene.index, text, limit).map((ix) => scene.index.nodes[ix]!.id);
   }
 
+  /** True while the scenario in focus is shown as a sequence. */
+  get sequenceOpen(): boolean {
+    return !this.#sequenceBox.hidden;
+  }
+
+  /**
+   * Shows the scenario in focus as a sequence: participants from the left to the right,
+   * time from the top to the bottom. The tags in focus must mark links with step numbers
+   * (see `setFilters`). Returns false, and shows nothing, when they do not.
+   * @example map.setFilters({ tags: ["scenario/checkout"] }); map.showSequence();
+   */
+  showSequence(): boolean {
+    return this.#renderSequence();
+  }
+
+  /** Goes back from the sequence to the map. */
+  hideSequence(): void {
+    this.#sequenceBox.hidden = true;
+    this.#sequenceBox.replaceChildren();
+  }
+
   /** The current filters: hidden link kinds and the tags in focus. */
   getFilters(): MapFilters {
     return { hiddenKinds: [...this.#hiddenKinds].sort(), tags: [...this.#tags].sort() };
@@ -649,6 +722,7 @@ export class PanoraMapElement extends BaseElement {
       selected: this.#idOf(this.#selected),
       ...(this.#hiddenKinds.size > 0 ? { hiddenKinds: [...this.#hiddenKinds].sort() } : {}),
       ...(this.#tags.size > 0 ? { tags: [...this.#tags].sort() } : {}),
+      ...(this.sequenceOpen ? { sequence: true } : {}),
     };
   }
 
@@ -962,6 +1036,8 @@ export class PanoraMapElement extends BaseElement {
         tags: Array.isArray(state.tags) ? state.tags : [...this.#tags],
       });
     }
+    if (state.sequence === true) this.#renderSequence();
+    else if (state.sequence === false) this.hideSequence();
     if (state.selected !== undefined) {
       this.#setSelected(
         state.selected === null ? null : (index.ixById.get(state.selected) ?? null),
@@ -1365,6 +1441,8 @@ export class PanoraMapElement extends BaseElement {
       };
     }
     if (!this.#legend.hidden) this.#renderLegend();
+    // An open sequence follows the tags in focus, and closes when they hold no steps.
+    if (this.sequenceOpen) this.#renderSequence();
     this.#schedule();
   }
 
@@ -1418,6 +1496,10 @@ export class PanoraMapElement extends BaseElement {
       );
     if (steps.length === 0) return;
     this.#add(legend, "h3", "Steps");
+    const open = this.#addChip(legend, "Show as a sequence", null, true, () => {
+      if (this.#renderSequence()) this.#viewChangedByReader();
+    });
+    open.style.marginBlockEnd = "6px";
     const list = this.#add(legend, "ol", "", "steps");
     for (const { link, position } of steps) {
       const from = scene.index.ixById.get(link.from);
@@ -1435,6 +1517,109 @@ export class PanoraMapElement extends BaseElement {
         void this.#flyToNode(lowestCommonAncestor(scene.index, from, to), true);
       });
     }
+  }
+
+  /** Tells the page that the reader changed something that belongs to the saved view. */
+  #viewChangedByReader(): void {
+    this.#movedByReader = true;
+    this.#schedule();
+  }
+
+  #closeSequenceByReader(): void {
+    this.hideSequence();
+    this.#viewChangedByReader();
+    this.#mirror.tree.focus();
+  }
+
+  /**
+   * Draws the sequence view for the tags in focus. Returns false, and hides the view, when
+   * the tags mark no links with step numbers.
+   */
+  #renderSequence(): boolean {
+    const scene = this.#scene;
+    const marks = this.#tagMarks?.links;
+    const box = this.#sequenceBox;
+    const links = this.#map?.links ?? [];
+    const sequence =
+      scene && marks ? buildSequence(scene.index, links, marks, this.#sequenceDepth) : null;
+    if (!scene || !sequence || sequence.steps.length === 0) {
+      this.hideSequence();
+      return false;
+    }
+    const { index } = scene;
+    box.replaceChildren();
+    box.hidden = false;
+
+    // The bar: what is shown, how detailed, and the way back.
+    const bar = this.#add(box, "div", "", "bar");
+    const titles = [...this.#tags]
+      .sort()
+      .map((tag) => scene.tagTree.tags[scene.tagTree.ixById.get(tag)!]!.label);
+    this.#add(bar, "h2", titles.join(" · "));
+    const depth = Math.min(this.#sequenceDepth ?? sequence.deepest, sequence.deepest);
+    const setDepth = (next: number) => {
+      this.#sequenceDepth = next;
+      this.#renderSequence();
+      // Rebuilding removed the button that had the focus: give it back to the same button.
+      const again = this.#sequenceBox.querySelector<HTMLButtonElement>(
+        next < depth ? "button.fewer" : "button.more",
+      );
+      (again?.disabled
+        ? this.#sequenceBox.querySelector<HTMLButtonElement>("button.back")
+        : again
+      )?.focus();
+    };
+    const fewer = this.#addChip(bar, "Fewer participants", null, true, () => setDepth(depth - 1));
+    fewer.classList.add("fewer");
+    fewer.title = "Show each participant by the container around it";
+    // A level with one participant for everything says nothing: the way down ends before it.
+    fewer.disabled =
+      depth <= 0 || buildSequence(index, links, marks!, depth - 1).participants.length < 2;
+    const more = this.#addChip(bar, "More participants", null, true, () => setDepth(depth + 1));
+    more.classList.add("more");
+    more.title = "Show the exact items that take part";
+    more.disabled = depth >= sequence.deepest;
+    const back = this.#addChip(bar, "Back to the map", null, true, () =>
+      this.#closeSequenceByReader(),
+    );
+    back.classList.add("back");
+
+    const leaveTo = (node: number) => {
+      this.hideSequence();
+      void this.#flyToNode(node, true);
+    };
+    const picture = buildSequenceView({
+      sequence,
+      settings: this.#config.sequence,
+      participants: sequence.participants.map((ix) => {
+        const node = index.nodes[ix]!;
+        const parent = index.parent[ix]!;
+        return {
+          label: labelOf(node),
+          place: parent === ROOT ? "" : labelOf(index.nodes[parent]!),
+          color: this.#theme.tones[kindOf(scene.kinds, node, index.children[ix]!.length > 0).tone],
+        };
+      }),
+      steps: sequence.steps.map((step) => {
+        const link = links[step.link]!;
+        const caption = link.label ?? link.protocol ?? link.kind ?? "";
+        const from = labelOf(index.nodes[sequence.participants[step.from]!]!);
+        const to = labelOf(index.nodes[sequence.participants[step.to]!]!);
+        const what = caption === "" ? "" : `: ${caption}`;
+        const note = link.description ? ` ${link.description}` : "";
+        return { caption, description: `${from} → ${to}${what}.${note}` };
+      }),
+      onParticipant: (position) => leaveTo(sequence.participants[position]!),
+      onStep: (position) => {
+        const link = links[sequence.steps[position]!.link]!;
+        const from = index.ixById.get(link.from)!;
+        const to = index.ixById.get(link.to)!;
+        leaveTo(lowestCommonAncestor(index, from, to));
+      },
+    });
+    const scroller = this.#add(box, "div", "", "scroller");
+    scroller.append(picture);
+    return true;
   }
 
   /** Builds the legend: link kinds and tags as chips, and a key for the kind marks. */
@@ -1771,6 +1956,8 @@ export class PanoraMapElement extends BaseElement {
     this.#hiddenKindFlags = undefined;
     this.#tags = new Set();
     this.#tagMarks = null;
+    this.hideSequence();
+    this.#sequenceDepth = null;
     this.#legend.hidden = true;
     this.#searchInput.value = "";
     this.#renderSearch();

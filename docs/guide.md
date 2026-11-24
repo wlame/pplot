@@ -416,6 +416,11 @@ panels:
   searchResults: 8
   # Most links listed in the detail panel. Range 1 to 500.
   panelLinks: 40
+sequence:
+  # Width of a participant's column in the sequence view (px). Range 80 to 600.
+  columnWidth: 180
+  # Height of a step's row in the sequence view (px). Range 24 to 200.
+  rowHeight: 46
 ```
 
 Common changes:
