@@ -287,8 +287,10 @@ Two ways of use, decided by where the tag is:
 A scenario has a second view: **the sequence**. The button "Show as a sequence" in the list
 of steps replaces the map with a sequence diagram. Each participant is a column, from the
 left to the right in the order of first use. Time goes from the top to the bottom, one row
-per step. "Fewer participants" shows each participant by the container around it (a class
-by its service); "More participants" goes back to the exact items. Clicking a participant
+per step. The sequence opens at the overview level: each participant is shown by the
+container around it (a class by its service), at the coarsest level that still has two
+participants. "More participants" goes down to the exact items, and "Fewer participants"
+goes back. Clicking a participant
 or a step returns to the map at that place. You write nothing extra for this view: it is
 built from the same steps.
 

@@ -90,3 +90,20 @@ export function buildSequence(
   }));
   return { participants, steps, deepest };
 }
+
+/**
+ * The level at which a sequence opens: the coarsest one that still has at least two
+ * participants. For a map of services with classes inside, this is the level of the
+ * services. A level with one participant for everything would say nothing.
+ */
+export function overviewDepth(
+  index: MapIndex,
+  links: readonly MapLink[],
+  marks: LinkMarks,
+): number {
+  const { deepest } = buildSequence(index, links, marks, null);
+  for (let depth = 0; depth < deepest; depth++) {
+    if (buildSequence(index, links, marks, depth).participants.length >= 2) return depth;
+  }
+  return deepest;
+}

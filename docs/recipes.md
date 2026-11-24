@@ -229,8 +229,8 @@ nodes:
 
 The reader sees a scenario in two ways. On the map, its arrows are numbered. As a sequence
 ("Show as a sequence" in the list of steps), each participant is a column and time goes
-from the top to the bottom. With "Fewer participants" the classes and tables are shown by
-their services, which gives the usual service-level sequence diagram from the same steps.
+from the top to the bottom. It opens at the service level, where the classes and tables
+are shown by their services. "More participants" shows the exact classes and tables.
 
 ## 5. Data model
 

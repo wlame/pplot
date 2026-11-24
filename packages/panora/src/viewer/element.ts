@@ -43,7 +43,7 @@ import {
   type LinkTable,
   siblingLinks,
 } from "../core/links";
-import { buildSequence } from "../core/sequence";
+import { buildSequence, overviewDepth } from "../core/sequence";
 import { buildTagTree, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
 import { buildIndex, labelOf, lowestCommonAncestor, type MapIndex, ROOT } from "../core/tree";
 import type {
@@ -422,7 +422,7 @@ export class PanoraMapElement extends BaseElement {
   #legend: HTMLElement;
   /** The sequence view: it covers the map while a scenario is shown as a sequence. */
   #sequenceBox: HTMLElement;
-  /** The deepest level of a participant in the sequence view. Null: every end as written. */
+  /** The level of the participants chosen by the reader. Null: the overview level. */
   #sequenceDepth: number | null = null;
   #search: HTMLElement;
   #searchInput: HTMLInputElement;
@@ -1425,6 +1425,10 @@ export class PanoraMapElement extends BaseElement {
       const plain = normalizeTag(tag);
       if (scene?.tagTree.ixById.has(plain)) tags.add(plain);
     }
+    // Another scenario starts at its own overview level.
+    if (tags.size !== this.#tags.size || [...tags].some((tag) => !this.#tags.has(tag))) {
+      this.#sequenceDepth = null;
+    }
     this.#tags = tags;
     this.#tagMarks = null;
     if (scene && this.#map && tags.size > 0) {
@@ -1540,8 +1544,12 @@ export class PanoraMapElement extends BaseElement {
     const marks = this.#tagMarks?.links;
     const box = this.#sequenceBox;
     const links = this.#map?.links ?? [];
+    // Without a choice by the reader, the sequence opens at its overview level.
+    const overview = scene && marks ? overviewDepth(scene.index, links, marks) : 0;
     const sequence =
-      scene && marks ? buildSequence(scene.index, links, marks, this.#sequenceDepth) : null;
+      scene && marks
+        ? buildSequence(scene.index, links, marks, this.#sequenceDepth ?? overview)
+        : null;
     if (!scene || !sequence || sequence.steps.length === 0) {
       this.hideSequence();
       return false;
@@ -1556,7 +1564,7 @@ export class PanoraMapElement extends BaseElement {
       .sort()
       .map((tag) => scene.tagTree.tags[scene.tagTree.ixById.get(tag)!]!.label);
     this.#add(bar, "h2", titles.join(" · "));
-    const depth = Math.min(this.#sequenceDepth ?? sequence.deepest, sequence.deepest);
+    const depth = Math.min(this.#sequenceDepth ?? overview, sequence.deepest);
     const setDepth = (next: number) => {
       this.#sequenceDepth = next;
       this.#renderSequence();
@@ -1573,8 +1581,7 @@ export class PanoraMapElement extends BaseElement {
     fewer.classList.add("fewer");
     fewer.title = "Show each participant by the container around it";
     // A level with one participant for everything says nothing: the way down ends before it.
-    fewer.disabled =
-      depth <= 0 || buildSequence(index, links, marks!, depth - 1).participants.length < 2;
+    fewer.disabled = depth <= overview;
     const more = this.#addChip(bar, "More participants", null, true, () => setDepth(depth + 1));
     more.classList.add("more");
     more.title = "Show the exact items that take part";

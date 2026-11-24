@@ -1474,31 +1474,33 @@ test("a scenario is shown as a sequence, with its participants and numbered step
   expect(el.showSequence()).toBe(true);
   expect(el.sequenceOpen).toBe(true);
   expect(sequenceOf(el).querySelector("h2")!.textContent).toBe("Customer pays");
-  expect(participantsOf(el)).toEqual(["web", "Controller", "Service", "bank"]);
+  // It opens at the overview level: the classes take part as their service.
+  expect(participantsOf(el)).toEqual(["web", "api", "bank"]);
   const captions = [...sequenceOf(el).querySelectorAll(".step .caption")].map((t) => t.textContent);
   expect(captions).toEqual(["1. POST /pay", "2", "3. <b>charge</b>"]);
   // Text from the map is never read as markup.
   expect(sequenceOf(el).querySelector("b")).toBeNull();
   expect(sequenceOf(el).querySelectorAll(".step title")[2]!.textContent).toBe(
-    "Service → bank: <b>charge</b>. Returns a code.",
+    "api → bank: <b>charge</b>. Returns a code.",
   );
   expect(el.getViewState()!.sequence).toBe(true);
 });
 
-test("the sequence can show fewer participants, down to the level that still says something", async () => {
+test("the sequence can show more participants, and back down to the overview level", async () => {
   const el = await ready(deepScenarioMap());
   el.setFilters({ tags: ["scenario/pay"] });
   el.showSequence();
   const button = (name: string) =>
     sequenceOf(el).querySelector<HTMLButtonElement>(`button.${name}`)!;
-  expect(button("more").disabled).toBe(true);
-  button("fewer").click();
-  expect(participantsOf(el)).toEqual(["web", "api", "bank"]);
-  // The call between the two classes is now a call inside "api": a loop, not a line.
+  // At the overview, the call between the two classes is a call inside "api": a loop.
   expect(sequenceOf(el).querySelectorAll(".step path.arrow")).toHaveLength(1);
   expect(button("fewer").disabled).toBe(true);
   button("more").click();
-  expect(participantsOf(el)).toHaveLength(4);
+  expect(participantsOf(el)).toEqual(["web", "Controller", "Service", "bank"]);
+  expect(sequenceOf(el).querySelectorAll(".step path.arrow")).toHaveLength(0);
+  expect(button("more").disabled).toBe(true);
+  button("fewer").click();
+  expect(participantsOf(el)).toEqual(["web", "api", "bank"]);
 });
 
 test("the reader leaves the sequence with the button, with Escape, or by choosing a step", async () => {
@@ -1537,7 +1539,7 @@ test("the sequence follows the tags in focus and is part of a saved view", async
   const el = await ready(deepScenarioMap());
   el.setViewState(saved);
   expect(el.sequenceOpen).toBe(true);
-  expect(participantsOf(el)).toHaveLength(4);
+  expect(participantsOf(el)).toHaveLength(3);
   el.data = shopMap();
   expect(el.sequenceOpen).toBe(false);
 });

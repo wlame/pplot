@@ -233,8 +233,8 @@ When the reader picks tags in the map key:
 - a tag that is on links keeps exactly those links bright, with their ends. The arrows show
   the step numbers, and the map key lists the steps in order. Clicking a step flies to it.
   "Show as a sequence" replaces the map with a sequence diagram of the scenario:
-  participants from the left to the right, time from the top to the bottom. Its buttons
-  show fewer participants (services) or more (the exact classes and tables).
+  participants from the left to the right, time from the top to the bottom. It opens at
+  the service level; "More participants" shows the exact classes and tables.
 
 Tags are one tree for the whole map. A file that is included under a node keeps its tag
 names as they are written; only node references follow the mount point.
