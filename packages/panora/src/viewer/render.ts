@@ -4,7 +4,7 @@
  * It receives the context as a parameter and never looks one up, so tests can pass a fake
  * that records the calls.
  */
-import type { Camera, Viewport } from "../core/camera";
+import { type Camera, nodePlacement, type Viewport } from "../core/camera";
 import { DEFAULT_CONFIG, type TextConfig } from "../core/config";
 import {
   childVisibility,
@@ -14,12 +14,13 @@ import {
 } from "../core/detail";
 import { fileTypeOf } from "../core/filetypes";
 import { clamp, HEADER_FRACTION } from "../core/geometry";
+import { groundLevels } from "../core/ground";
 import { kindOf } from "../core/kinds";
 import type { LayoutTable } from "../core/layout/compute";
 import { laneBands, lanesOf } from "../core/layout/lanes";
 import type { Emphasis } from "../core/links";
 import { truncateToWidth, wrapText } from "../core/text";
-import { labelOf, type MapIndex } from "../core/tree";
+import { labelOf, type MapIndex, ROOT } from "../core/tree";
 import type { MarkShape, ResolvedKind } from "../core/types";
 import { MIN_LABEL_PX } from "../core/visit";
 import type { Theme } from "./theme";
@@ -201,6 +202,58 @@ function drawMark(ctx: Ctx2D, shape: MarkShape, x: number, y: number, size: numb
   ctx.fill();
 }
 
+/** Half the size of a dot, the arm of a cross and the width of a grid line, in pixels. */
+const GROUND_DOT_PX = 2;
+const GROUND_CROSS_ARM_PX = 3;
+const GROUND_LINE_PX = 1;
+/** A level with more marks than this is left out: it would be noise, and slow to draw. */
+const MAX_GROUND_MARKS = 12_000;
+
+/**
+ * Draws the ground texture over the plain background. Every mark is placed on whole device
+ * pixels, so that dots and lines stay sharp while the view moves.
+ */
+function drawGround(ctx: Ctx2D, frame: Frame): void {
+  const { theme, viewport, dpr } = frame;
+  if (theme.ground === "none") return;
+  const root = nodePlacement(frame.camera, frame.index, frame.layout, ROOT);
+  const snap = (value: number) => Math.round(value * dpr) / dpr;
+  ctx.fillStyle = theme.groundColor;
+  for (const level of groundLevels(root.left, root.top, root.width, theme.groundSize)) {
+    if (level.strength < MIN_VISIBLE_ALPHA) continue;
+    const columns = Math.ceil((viewport.width - level.offsetX) / level.spacing);
+    const rows = Math.ceil((viewport.height - level.offsetY) / level.spacing);
+    const marks = theme.ground === "grid" ? columns + rows : columns * rows;
+    if (marks > MAX_GROUND_MARKS) continue;
+    ctx.globalAlpha = level.strength;
+    // All marks of a level go into one path, which is filled once.
+    ctx.beginPath();
+    for (let column = 0; column < columns; column++) {
+      const x = snap(level.offsetX + column * level.spacing);
+      if (theme.ground === "grid") {
+        ctx.rect(x, 0, GROUND_LINE_PX, viewport.height);
+        continue;
+      }
+      for (let row = 0; row < rows; row++) {
+        const y = snap(level.offsetY + row * level.spacing);
+        if (theme.ground === "dots") {
+          ctx.rect(x - GROUND_DOT_PX / 2, y - GROUND_DOT_PX / 2, GROUND_DOT_PX, GROUND_DOT_PX);
+        } else {
+          ctx.rect(x - GROUND_CROSS_ARM_PX, y, 2 * GROUND_CROSS_ARM_PX + 1, GROUND_LINE_PX);
+          ctx.rect(x, y - GROUND_CROSS_ARM_PX, GROUND_LINE_PX, 2 * GROUND_CROSS_ARM_PX + 1);
+        }
+      }
+    }
+    if (theme.ground === "grid") {
+      for (let row = 0; row < rows; row++) {
+        ctx.rect(0, snap(level.offsetY + row * level.spacing), viewport.width, GROUND_LINE_PX);
+      }
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 /**
  * Draws the whole frame: background, then every visible card from the outside in.
  *
@@ -233,6 +286,7 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
   if (pass !== "cards") {
     ctx.fillStyle = theme.background;
     ctx.fillRect(0, 0, viewport.width, viewport.height);
+    drawGround(ctx, frame);
   }
   ctx.lineWidth = 1;
   ctx.textBaseline = "middle";

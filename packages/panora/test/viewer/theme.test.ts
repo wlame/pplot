@@ -61,3 +61,18 @@ test("the README lists every variable that a page can set", () => {
   const readme = readFileSync(resolve(import.meta.dir, "../../../../README.md"), "utf8");
   for (const name of NAMES) expect(readme).toContain(`\`${tokenProperty(name)}\``);
 });
+
+test("the ground texture is read from its three variables, with limits", () => {
+  expect(LIGHT_THEME.ground).toBe("dots");
+  expect(LIGHT_THEME.groundSize).toBe(24);
+  expect(LIGHT_THEME.groundColor).toBe(THEME_TOKENS["ground-color"].light);
+  const read = (set: Record<string, string>) => readTheme("light", (name) => set[name] ?? "");
+  expect(read({ "--panora-ground": " GRID " }).ground).toBe("grid");
+  expect(read({ "--panora-ground": "stripes" }).ground).toBe("dots"); // unknown: the default
+  expect(read({ "--panora-ground": "none" }).ground).toBe("none");
+  expect(read({ "--panora-ground-size": "40px" }).groundSize).toBe(40);
+  expect(read({ "--panora-ground-size": "2" }).groundSize).toBe(8);
+  expect(read({ "--panora-ground-size": "9999" }).groundSize).toBe(200);
+  expect(read({ "--panora-ground-size": "wide" }).groundSize).toBe(24);
+  expect(read({ "--panora-ground-color": "#123456" }).groundColor).toBe("#123456");
+});

@@ -10,6 +10,7 @@
  * So the canvas and the panels always agree, and a colour is changed in one place.
  * The drawing code never contains a colour itself; it always asks the theme.
  */
+import { MAX_GROUND_SIZE, MIN_GROUND_SIZE } from "../core/ground";
 import type { Tone } from "../core/types";
 
 /** The colours and fonts that the canvas drawing code uses. */
@@ -32,7 +33,18 @@ export interface Theme {
   tones: Record<Tone, string>;
   /** Pale fill of an area, per tone. */
   tints: Record<Tone, string>;
+  /** The pattern of the ground texture behind the map. */
+  ground: GroundPattern;
+  /** Colour of the ground texture. It should differ only a little from the background. */
+  groundColor: string;
+  /** The smallest distance between two marks of the ground texture, in pixels. */
+  groundSize: number;
 }
+
+/** The patterns of the ground texture. "none" leaves the ground plain. */
+export type GroundPattern = "dots" | "grid" | "cross" | "none";
+
+const GROUND_PATTERNS: ReadonlySet<string> = new Set(["dots", "grid", "cross", "none"]);
 
 /** The two built-in looks. */
 export type ThemeMode = "light" | "dark";
@@ -68,6 +80,9 @@ export const THEME_TOKENS = {
   hover: token("#F1EFE8", "#3A3935", "Hovered list entries, filter chips and code blocks."),
   focus: token("#378ADD", "#378ADD", "The outline of the element that has the keyboard focus."),
   font: token(FONT, FONT, "The font family of all text."),
+  ground: token("dots", "dots", "The ground texture: dots, grid, cross or none."),
+  "ground-color": token("#D6D1C3", "#3B3935", "The marks of the ground texture."),
+  "ground-size": token("24", "24", "Smallest distance between two marks, in pixels (8 to 200)."),
   "tone-teal": token("#1D9E75", "#1D9E75", "Kind marks with the tone teal (services)."),
   "tone-amber": token("#EF9F27", "#EF9F27", "Kind marks with the tone amber (queues, topics)."),
   "tone-purple": token("#7F77DD", "#7F77DD", "Kind marks with the tone purple (databases)."),
@@ -124,6 +139,19 @@ export function themeCss(): string {
   ].join("\n");
 }
 
+/** The pattern a page asked for, or the default when it is not one of the known patterns. */
+function pattern(written: string, mode: ThemeMode): GroundPattern {
+  const name = written.toLowerCase();
+  return (GROUND_PATTERNS.has(name) ? name : THEME_TOKENS.ground[mode]) as GroundPattern;
+}
+
+/** The spacing a page asked for ("32" or "32px"), within its limits, or the default. */
+function groundSize(written: string, mode: ThemeMode): number {
+  const size = Number.parseFloat(written);
+  if (!Number.isFinite(size)) return Number.parseFloat(THEME_TOKENS["ground-size"][mode]);
+  return Math.min(MAX_GROUND_SIZE, Math.max(MIN_GROUND_SIZE, size));
+}
+
 /**
  * Builds the theme for the canvas.
  *
@@ -151,6 +179,9 @@ export function readTheme(mode: ThemeMode, lookup: (property: string) => string 
     font: value("font"),
     tones: perTone("tone"),
     tints: perTone("tint"),
+    ground: pattern(value("ground"), mode),
+    groundColor: value("ground-color"),
+    groundSize: groundSize(value("ground-size"), mode),
   });
 }
 

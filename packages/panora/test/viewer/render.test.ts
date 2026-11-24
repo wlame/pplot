@@ -139,8 +139,10 @@ test("the frame of a fully open plain container fades, and a tinted area keeps i
       ],
     };
     drawFrame(ctx, frameFor(map), createRenderCaches());
-    // The alpha that is set just before the first card is filled.
-    const firstFill = ctx.calls.findIndex((c) => c.op === "fill");
+    // The alpha that is set just before the first card is filled. The fills before the
+    // first card's outline belong to the ground texture.
+    const firstCard = ctx.calls.findIndex((c) => c.op === "roundRect");
+    const firstFill = ctx.calls.findIndex((c, i) => i > firstCard && c.op === "fill");
     const before = ctx.calls.slice(0, firstFill).filter((c) => c.op === "set globalAlpha");
     return before[before.length - 1]!.args[0] as number;
   };
@@ -219,4 +221,40 @@ test("an open container with lanes shows a band and the name of every lane", () 
   drawFrame(closed, frameFor(crowded), createRenderCaches());
   expect(texts(closed)).toContain("p");
   expect(texts(closed)).not.toContain("Ingest");
+});
+
+// ---- The ground texture ------------------------------------------------------------
+
+/** Draws the shop map with a changed theme and returns the marks of the ground texture. */
+function groundMarks(change: Partial<typeof LIGHT_THEME>) {
+  const ctx = fakeContext();
+  const frame = frameFor(shopMap());
+  drawFrame(ctx, { ...frame, theme: { ...LIGHT_THEME, ...change } }, createRenderCaches());
+  // The marks are the plain rectangles that are drawn before the first card.
+  const firstCard = ctx.calls.findIndex((c) => c.op === "roundRect");
+  return ctx.calls.slice(0, firstCard).filter((c) => c.op === "rect");
+}
+
+test("the ground has a texture of small marks in its own colour", () => {
+  const dots = groundMarks({});
+  expect(dots.length).toBeGreaterThan(50);
+  for (const dot of dots) expect(dot.args[2]).toBe(dot.args[3]); // dots are square
+  const ctx = fakeContext();
+  drawFrame(ctx, frameFor(shopMap()), createRenderCaches());
+  expect(fills(ctx)).toContain(LIGHT_THEME.groundColor);
+});
+
+test("the pattern and its spacing follow the theme, and none leaves the ground plain", () => {
+  expect(groundMarks({ ground: "none" })).toHaveLength(0);
+  const dots = groundMarks({ ground: "dots" });
+  // A grid has one long line per column and per row: far fewer marks than dots.
+  const lines = groundMarks({ ground: "grid" });
+  expect(lines.length).toBeGreaterThan(4);
+  expect(lines.length).toBeLessThan(dots.length / 4);
+  expect(lines.some((line) => line.args[3] === VP.height)).toBe(true);
+  expect(lines.some((line) => line.args[2] === VP.width)).toBe(true);
+  // A cross is two marks per place.
+  expect(groundMarks({ ground: "cross" }).length).toBe(dots.length * 2);
+  // A larger spacing gives fewer marks.
+  expect(groundMarks({ groundSize: 96 }).length).toBeLessThan(dots.length / 4);
 });

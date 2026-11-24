@@ -72,6 +72,11 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   and `readTheme()` into the `Theme` object for the canvas, which reads the page's values
   with `getComputedStyle`. Never write a colour in `element.ts` or in drawing code; add a
   token. A test fails when the stylesheet contains a colour outside the tokens.
+- **The ground texture has levels.** `core/ground.ts` gives two levels of marks per frame,
+  fixed to the map's top-left corner; the finer one fades in while the reader zooms, so the
+  spacing on screen stays in one range at any depth. Pattern, colour and spacing are theme
+  tokens (`--panora-ground`, `-color`, `-size`). It is left out when the corner is too far
+  away to be known to a fraction of a pixel.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,

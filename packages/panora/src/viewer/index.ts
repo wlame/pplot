@@ -24,6 +24,7 @@ export {
 } from "./render-links";
 export {
   DARK_THEME,
+  type GroundPattern,
   LIGHT_THEME,
   readTheme,
   THEME_TOKENS,

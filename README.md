@@ -279,33 +279,42 @@ panora-map.blueprint {
 <panora-map class="blueprint" theme="dark" src="map.json"></panora-map>
 ```
 
-| Variable                 | Light       | Dark        | What it colours                                         |
-| ------------------------ | ----------- | ----------- | ------------------------------------------------------- |
-| `--panora-background`    | `#F6F4EF`   | `#1F1E1C`   | Behind the map and behind the sequence view.            |
-| `--panora-surface`       | `#FFFFFF`   | `#2B2A27`   | Cards, panels, menus and pills.                         |
-| `--panora-border`        | `#D8D4CA`   | `#45433E`   | Borders of cards, panels and buttons.                   |
-| `--panora-border-strong` | `#A8A59B`   | `#7A776E`   | Border of the card under the pointer.                   |
-| `--panora-text`          | `#2C2C2A`   | `#ECEAE3`   | Titles and main text.                                   |
-| `--panora-text-muted`    | `#5F5E5A`   | `#A8A69D`   | Summaries, captions and secondary text.                 |
-| `--panora-text-faint`    | `#8A877E`   | `#8F8C83`   | Counts and switched-off filters.                        |
-| `--panora-accent`        | `#2F6FD0`   | `#6FA8F5`   | Selection, highlighted arrows and links in the panel.   |
-| `--panora-accent-soft`   | `#E6F1FB`   | `#10263B`   | Background of a tag that is in focus.                   |
-| `--panora-link`          | `#77736A`   | `#9A978E`   | Arrows that are not highlighted.                        |
-| `--panora-hover`         | `#F1EFE8`   | `#3A3935`   | Hovered list entries, filter chips and code blocks.     |
-| `--panora-focus`         | `#378ADD`   | `#378ADD`   | The outline of the element that has the keyboard focus. |
-| `--panora-font`          | system font | system font | The font family of all text.                            |
-| `--panora-tone-teal`     | `#1D9E75`   | `#1D9E75`   | Kind marks with the tone teal (services).               |
-| `--panora-tone-amber`    | `#EF9F27`   | `#EF9F27`   | Kind marks with the tone amber (queues, topics).        |
-| `--panora-tone-purple`   | `#7F77DD`   | `#7F77DD`   | Kind marks with the tone purple (databases).            |
-| `--panora-tone-blue`     | `#378ADD`   | `#378ADD`   | Kind marks with the tone blue (code).                   |
-| `--panora-tone-coral`    | `#D85A30`   | `#D85A30`   | Kind marks with the tone coral (files, hosts).          |
-| `--panora-tone-gray`     | `#888780`   | `#888780`   | Kind marks with the tone gray (groups, notes).          |
-| `--panora-tint-teal`     | `#E1F5EE`   | `#0B2B24`   | Tinted areas and bands with the tone teal.              |
-| `--panora-tint-amber`    | `#FAEEDA`   | `#33240C`   | Tinted areas and bands with the tone amber.             |
-| `--panora-tint-purple`   | `#EEEDFE`   | `#24223F`   | Tinted areas and bands with the tone purple.            |
-| `--panora-tint-blue`     | `#E6F1FB`   | `#10263B`   | Tinted areas and bands with the tone blue.              |
-| `--panora-tint-coral`    | `#FAECE7`   | `#38190F`   | Tinted areas and bands with the tone coral.             |
-| `--panora-tint-gray`     | `#EFEDE6`   | `#262523`   | Tinted areas, lane bands and plain areas.               |
+| Variable                 | Light       | Dark        | What it colours                                            |
+| ------------------------ | ----------- | ----------- | ---------------------------------------------------------- |
+| `--panora-background`    | `#F6F4EF`   | `#1F1E1C`   | Behind the map and behind the sequence view.               |
+| `--panora-surface`       | `#FFFFFF`   | `#2B2A27`   | Cards, panels, menus and pills.                            |
+| `--panora-border`        | `#D8D4CA`   | `#45433E`   | Borders of cards, panels and buttons.                      |
+| `--panora-border-strong` | `#A8A59B`   | `#7A776E`   | Border of the card under the pointer.                      |
+| `--panora-text`          | `#2C2C2A`   | `#ECEAE3`   | Titles and main text.                                      |
+| `--panora-text-muted`    | `#5F5E5A`   | `#A8A69D`   | Summaries, captions and secondary text.                    |
+| `--panora-text-faint`    | `#8A877E`   | `#8F8C83`   | Counts and switched-off filters.                           |
+| `--panora-accent`        | `#2F6FD0`   | `#6FA8F5`   | Selection, highlighted arrows and links in the panel.      |
+| `--panora-accent-soft`   | `#E6F1FB`   | `#10263B`   | Background of a tag that is in focus.                      |
+| `--panora-link`          | `#77736A`   | `#9A978E`   | Arrows that are not highlighted.                           |
+| `--panora-hover`         | `#F1EFE8`   | `#3A3935`   | Hovered list entries, filter chips and code blocks.        |
+| `--panora-focus`         | `#378ADD`   | `#378ADD`   | The outline of the element that has the keyboard focus.    |
+| `--panora-font`          | system font | system font | The font family of all text.                               |
+| `--panora-ground`        | `dots`      | `dots`      | The ground texture: `dots`, `grid`, `cross` or `none`.     |
+| `--panora-ground-color`  | `#D6D1C3`   | `#3B3935`   | The marks of the ground texture.                           |
+| `--panora-ground-size`   | `24`        | `24`        | Smallest distance between two marks, in pixels (8 to 200). |
+| `--panora-tone-teal`     | `#1D9E75`   | `#1D9E75`   | Kind marks with the tone teal (services).                  |
+| `--panora-tone-amber`    | `#EF9F27`   | `#EF9F27`   | Kind marks with the tone amber (queues, topics).           |
+| `--panora-tone-purple`   | `#7F77DD`   | `#7F77DD`   | Kind marks with the tone purple (databases).               |
+| `--panora-tone-blue`     | `#378ADD`   | `#378ADD`   | Kind marks with the tone blue (code).                      |
+| `--panora-tone-coral`    | `#D85A30`   | `#D85A30`   | Kind marks with the tone coral (files, hosts).             |
+| `--panora-tone-gray`     | `#888780`   | `#888780`   | Kind marks with the tone gray (groups, notes).             |
+| `--panora-tint-teal`     | `#E1F5EE`   | `#0B2B24`   | Tinted areas and bands with the tone teal.                 |
+| `--panora-tint-amber`    | `#FAEEDA`   | `#33240C`   | Tinted areas and bands with the tone amber.                |
+| `--panora-tint-purple`   | `#EEEDFE`   | `#24223F`   | Tinted areas and bands with the tone purple.               |
+| `--panora-tint-blue`     | `#E6F1FB`   | `#10263B`   | Tinted areas and bands with the tone blue.                 |
+| `--panora-tint-coral`    | `#FAECE7`   | `#38190F`   | Tinted areas and bands with the tone coral.                |
+| `--panora-tint-gray`     | `#EFEDE6`   | `#262523`   | Tinted areas, lane bands and plain areas.                  |
+
+The ground behind the map has a quiet texture that moves and grows with the map, so that
+panning and zooming are felt where no card is in sight. `--panora-ground` chooses the
+pattern, `--panora-ground-color` its colour (keep it close to the background), and
+`--panora-ground-size` the spacing. The spacing on screen stays between that size and
+twice that size at any zoom: while you zoom in, a finer level of marks fades in.
 
 The element reads the variables when it is connected, when the system switches between
 light and dark, and when its `theme`, `class` or `style` attribute changes. After any other
