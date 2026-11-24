@@ -34,3 +34,31 @@ test("the complete example of the guide compiles without problems", () => {
 test("every other YAML block of the guide can be read", () => {
   for (const block of yamlBlocks) expect(() => Bun.YAML.parse(block)).not.toThrow();
 });
+
+// The recipes: every example is a complete map and must compile without any problem.
+const recipes = readFileSync(resolve(import.meta.dir, "../../../docs/recipes.md"), "utf8");
+const recipeMaps = [...recipes.matchAll(/```yaml\n([\s\S]*?)```/g)].map((match) => match[1]!);
+
+test("every example of the recipes compiles without problems", () => {
+  expect(recipeMaps.length).toBe(7);
+  for (const example of recipeMaps) {
+    const result = compileMap("panora.yaml", {
+      read: (path) => (path === "panora.yaml" ? example : null),
+      parseYaml: (text) => Bun.YAML.parse(text),
+    });
+    expect(result.problems).toEqual([]);
+    expect(result.map).not.toBeNull();
+  }
+});
+
+test("the sequence recipe gives numbered steps, also for the branch below the scenario", () => {
+  const example = recipeMaps.find((text) => text.includes("title: Request sequence"))!;
+  const map = compileMap("panora.yaml", {
+    read: () => example,
+    parseYaml: (text) => Bun.YAML.parse(text),
+  }).map!;
+  const steps = (tag: string) =>
+    map.links!.filter((link) => link.tags?.includes(tag)).map((link) => link.step);
+  expect(steps("scenario/pay")).toEqual([1, 2, 3]);
+  expect(steps("scenario/pay/declined")).toEqual([1]);
+});

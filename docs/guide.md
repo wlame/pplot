@@ -485,6 +485,9 @@ page URL; the demo page (`demo/index.html`) shows how.
 8. **Compile, open, and read the map as the reader would.** Check each level: is the first
    screen understandable? Does each container open to something meaningful?
 
+For the tree, the link kinds and the evidence of each common kind of diagram, see
+[recipes.md](recipes.md).
+
 ## 12. Problems and their meaning
 
 | Code                                                       | Meaning and fix                                                                     |

@@ -4,7 +4,8 @@ Panora shows a tree of nested items with links between them as one zoomable map 
 canvas. Read `README.md` first for what a user sees and for the map format.
 
 To write a map (not to change the code), read `docs/guide.md`: it is the complete reference
-of the format, with rules and a checklist. Keep it true when the format changes;
+of the format, with rules and a checklist. `docs/recipes.md` has one recipe per kind of
+diagram (architecture, call graph, data flow, sequence, data model, network, codebase). Keep it true when the format changes;
 `packages/panora-cli/test/guide.test.ts` checks its settings list, kinds and example.
 
 ## Core ideas

@@ -103,6 +103,9 @@ opened from disk or sent to someone, with no server.
 
 The full reference, with rules for good maps, is [docs/guide.md](docs/guide.md). It is
 written so that a coding agent can build a correct map from it alone.
+[docs/recipes.md](docs/recipes.md) has recipes for the common diagrams: service
+architecture, call graph, data flow, request sequence, data model, network, and codebase
+structure. Each one has a complete example.
 
 A map is one or more YAML files. The root file may include others, so that each team can
 own the file of its part.
