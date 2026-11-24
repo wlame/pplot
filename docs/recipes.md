@@ -227,9 +227,10 @@ nodes:
       - { id: payments, kind: table }
 ```
 
-Today a scenario is shown on the map itself. The order is given by the numbers, not by
-position. A view with time from the top to the bottom and one column per participant does
-not exist yet.
+The reader sees a scenario in two ways. On the map, its arrows are numbered. As a sequence
+("Show as a sequence" in the list of steps), each participant is a column and time goes
+from the top to the bottom. With "Fewer participants" the classes and tables are shown by
+their services, which gives the usual service-level sequence diagram from the same steps.
 
 ## 5. Data model
 

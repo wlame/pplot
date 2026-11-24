@@ -284,6 +284,14 @@ Two ways of use, decided by where the tag is:
    Each arrow shows its step number, and the map key lists the steps in order. Use it for
    a request path, a data flow, a saga, a failure path.
 
+A scenario has a second view: **the sequence**. The button "Show as a sequence" in the list
+of steps replaces the map with a sequence diagram. Each participant is a column, from the
+left to the right in the order of first use. Time goes from the top to the bottom, one row
+per step. "Fewer participants" shows each participant by the container around it (a class
+by its service); "More participants" goes back to the exact items. Clicking a participant
+or a step returns to the map at that place. You write nothing extra for this view: it is
+built from the same steps.
+
 Rules for scenarios:
 
 - Write a scenario as `steps` under its tag. Each step is a full link (all fields of
@@ -291,6 +299,9 @@ Rules for scenarios:
 - A step is a link of its own. If the same call already exists under `links:`, do not
   repeat it as a step: give the existing link `tags: [scenario/checkout]` and `step: 2`.
 - A step joins the most specific nodes, like any link.
+- The order of the participants in the sequence is the order in which the steps first use
+  them. Start the scenario at the outside (the user, the caller) so that it reads from the
+  left.
 - Keep a scenario to 4 to 12 steps. Split a longer one into scenarios below a common tag.
 - Name the tag for what happens (`scenario/checkout`), and say it in full in `label`.
 - Group tags by their question at the top level: `team/…`, `tech/…`, `scenario/…`,
@@ -454,18 +465,20 @@ shows the whole map).
 | `search="none"`       | Hides the search box.                 |
 | `link-style="curved"` | Draws curves, not right-angle arrows. |
 
-| Property or method                  | Meaning                                                     |
-| ----------------------------------- | ----------------------------------------------------------- |
-| `data`                              | The compiled map as an object. Set it to show a map.        |
-| `config`                            | Settings of the host page (section 9).                      |
-| `getConfig()`                       | All settings in force.                                      |
-| `status`                            | `empty`, `loading`, `ready` or `error`.                     |
-| `selected`                          | The id of the selected node, or null.                       |
-| `fit()`, `zoomBy(factor)`, `up()`   | Camera moves.                                               |
-| `flyTo(id)`, `select(id)`           | Go to a node; select a node.                                |
-| `find(text)`                        | The ids of the nodes whose name matches.                    |
-| `getViewState()`, `setViewState(v)` | The view as plain data: position, selection, filters, tags. |
-| `getFilters()`, `setFilters(f)`     | `{ hiddenKinds: ["calls"], tags: ["scenario/checkout"] }`.  |
+| Property or method                  | Meaning                                                          |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| `data`                              | The compiled map as an object. Set it to show a map.             |
+| `config`                            | Settings of the host page (section 9).                           |
+| `getConfig()`                       | All settings in force.                                           |
+| `status`                            | `empty`, `loading`, `ready` or `error`.                          |
+| `selected`                          | The id of the selected node, or null.                            |
+| `fit()`, `zoomBy(factor)`, `up()`   | Camera moves.                                                    |
+| `flyTo(id)`, `select(id)`           | Go to a node; select a node.                                     |
+| `find(text)`                        | The ids of the nodes whose name matches.                         |
+| `getViewState()`, `setViewState(v)` | The view as plain data: position, selection, filters, tags.      |
+| `getFilters()`, `setFilters(f)`     | `{ hiddenKinds: ["calls"], tags: ["scenario/checkout"] }`.       |
+| `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map. |
+| `sequenceOpen`                      | True while the sequence is shown.                                |
 
 Events: `data-error`, `node-select`, `link-select`, `node-hover`, `view-change`,
 `filter-change`. To link to a scenario from documentation, store the view state in the
