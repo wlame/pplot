@@ -94,6 +94,8 @@ nodes:
     tags: [team/orders, tech/java] # section 7
     bar: [{ value: 14, tone: teal }, { value: 3, tone: amber }] # a proportion bar
     stats: { endpoints: 12, owner: team-orders } # footer counters
+    fields: { id: uuid, total: numeric } # named parts: columns of a table, members of a class
+    icon: ts # file type of the chip on a file's card; default: the extension
     weight: 2 # relative size; omit it (see below)
     layout: { direction: down } # section 8
     meta: { anything: you need } # kept in the data, shown nowhere
@@ -121,6 +123,11 @@ Rules:
   this; you only supply the fields.
 - `badge`, `bar` and `stats` are for facts that are useful at a glance: a version, a test
   ratio, a count, an owner. Give at most three `stats`.
+- `fields` lists the named parts of an item that has no children: the columns of a table,
+  the members of a class, the parameters of an endpoint. Write a mapping (`{ id: uuid }`),
+  or a list of text (`["id: uuid", "name"]`), or a list of `{ name, type }`. The card shows
+  as many as fit, and the detail panel shows all. Use `fields` for parts that have no links
+  of their own. A part that other things link to must be a child node.
 - Text is shown as plain text. Markup is not interpreted.
 
 ### How to choose the tree
@@ -144,8 +151,8 @@ The tree answers "what is inside what". Choose one meaning for "inside" per leve
 
 ## 5. Kinds
 
-A kind decides how a card looks: a small mark, a colour tone, and whether the node is a
-card or a tinted area. Kinds carry no behaviour. Built-in kinds:
+A kind decides how a card looks: a small mark, a colour tone, whether the node is a card or
+a tinted area, and the shape of the card. Built-in kinds:
 
 | Purpose      | Kinds (mark, tone)                                                                                                           |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -153,6 +160,21 @@ card or a tinted area. Kinds carry no behaviour. Built-in kinds:
 | Architecture | `service` (square, teal), `database` (circle, purple), `table` (bar, purple), `queue` (circle, amber), `topic` (bar, amber)  |
 | Code         | `module` (square, blue), `class` (diamond, blue), `function` (triangle, blue), `folder` (square, coral), `file` (bar, coral) |
 | Network      | `network` (circle, gray, tinted area), `host` (diamond, coral), `port` (circle, coral)                                       |
+
+Some kinds have their own shape, so that they are recognised without reading:
+
+| Shape      | Built-in kinds | What the reader sees                                                               |
+| ---------- | -------------- | ---------------------------------------------------------------------------------- |
+| `cylinder` | `database`     | A lid line at the top of the card, like a storage drum.                            |
+| `table`    | `table`        | A header band behind the title, and the `fields` as rows.                          |
+| `document` | `file`         | A folded corner, and a chip with the file type ("TS", "SQL") in place of the mark. |
+| `pill`     | `topic`        | Strongly rounded corners, like a pipe that messages flow through.                  |
+| `dashed`   | `external`     | A dashed border: the thing is outside the system.                                  |
+| `card`     | all others     | A plain card.                                                                      |
+
+The file type of a `file` comes from the extension of its label (`app.ts`, `schema.sql`,
+`Dockerfile`), or from its `icon` field. About 45 common types are known; an unknown type
+shows the ordinary mark.
 
 - A node without a kind is a `group` when it has children and a `note` when it has none.
 - An unknown kind is a warning, and the same fallback is used.
@@ -167,10 +189,13 @@ kinds:
   aggregate: { extends: class, mark: diamond, tone: amber }
   saga: { extends: class, mark: triangle, tone: purple }
   schema: { extends: database, surface: tint }
+  view: { extends: table, tone: teal } # keeps the table shape
+  queue-partition: { extends: group, shape: pill } # any kind can take a shape
 ```
 
 `mark` is one of `square`, `circle`, `diamond`, `triangle`, `bar`. `tone` is one of `teal`,
-`amber`, `purple`, `blue`, `coral`, `gray`. `surface` is `card` or `tint`. Make each kind
+`amber`, `purple`, `blue`, `coral`, `gray`. `surface` is `card` or `tint`. `shape` is one of
+the shapes in the table above. Make each kind
 differ from the others in mark or tone, so that the map key is useful. A kind name may be
 declared only once in the whole map.
 

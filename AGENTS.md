@@ -48,6 +48,12 @@ of the format, with rules and a checklist. Keep it true when the format changes;
   use. Choosing a tag covers the tags below it. Tags on nodes mark a set of nodes. Tags on
   links mark a path: then only arrows with a marked link are bright (`LinkGroup.marked`),
   and a link's `step` number is shown on its arrow and in the list of steps.
+- **Shapes decorate, they do not replace.** A kind has a `shape` (`CardShape` in
+  `core/types.ts`). The body of every card stays a rounded rectangle, so text layout, arrow
+  ends and hit testing are the same for all shapes; a shape adds a lid, a header band, a
+  folded corner, larger corner radius or a dashed border, and fades while a container opens.
+  File-type chips come from the table in `core/filetypes.ts`. To add a shape: the type, the
+  `SHAPES` set in `core/kinds.ts`, and its drawing in `viewer/render.ts`.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,

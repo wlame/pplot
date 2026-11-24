@@ -164,6 +164,10 @@ Rules:
 - `tags` on a node or a link (for example `tags: [team/payments, storage]`) appear in the
   map key. A "/" makes a tree: `team/payments` lies below `team`, and choosing `team` also
   chooses everything below it. See "Tags and scenarios" below.
+- Some kinds have their own shape: a `database` has a lid, a `table` a header band and its
+  `fields` as rows (`fields: { id: uuid, total: numeric }`), a `file` a folded corner and a
+  file-type chip, a `topic` strongly rounded corners, an `external` item a dashed border. A
+  kind of your own can take a shape: `view: { extends: table }` or `shape: pill`.
 - Node fields: `id`, `kind`, `label` (defaults to the id), `summary` (shown on the card when
   there is room), `doc` (longer text for the detail panel), `url`, `tags`, `weight` (relative
   size; 4 doubles the card's width), `layout`, `children`.
