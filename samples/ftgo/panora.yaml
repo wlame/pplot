@@ -40,47 +40,60 @@ tags:
         label: Create an order
         description: "The CreateOrderSaga: validate the consumer, create the ticket, authorize the payment, then approve the order."
         steps:
-          - { from: ftgo/api-gateway, to: ftgo/order-service, kind: calls, label: "POST /orders" }
+          - {
+              from: ftgo/api-gateway,
+              to: ftgo/order-service,
+              kind: calls,
+              label: "POST /orders",
+              returns: orderId,
+            }
           - {
               from: ftgo/order-service/sagas.createorder/CreateOrderSaga,
               to: ftgo/kafka/consumerService,
               kind: sends,
+              async: true,
               label: ValidateOrderByConsumer,
             }
           - {
               from: ftgo/kafka/consumerService,
               to: ftgo/consumer-service,
               kind: delivers,
+              async: true,
               label: validate order,
             }
           - {
               from: ftgo/order-service/sagas.createorder/CreateOrderSaga,
               to: ftgo/kafka/kitchenService,
               kind: sends,
+              async: true,
               label: CreateTicket,
             }
           - {
               from: ftgo/kafka/kitchenService,
               to: ftgo/kitchen-service,
               kind: delivers,
+              async: true,
               label: create ticket,
             }
           - {
               from: ftgo/order-service/sagas.createorder/CreateOrderSaga,
               to: ftgo/kafka/accountingService,
               kind: sends,
+              async: true,
               label: AuthorizeCommand,
             }
           - {
               from: ftgo/kafka/accountingService,
               to: ftgo/accounting-service,
               kind: delivers,
+              async: true,
               label: authorize,
             }
           - {
               from: ftgo/order-service/sagas.createorder/CreateOrderSaga,
               to: ftgo/kafka/orderService,
               kind: sends,
+              async: true,
               label: ApproveOrderCommand,
             }
   - id: pattern

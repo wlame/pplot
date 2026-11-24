@@ -509,3 +509,23 @@ nodes:
   expect(node("d").fields).toBeUndefined();
   expect(result.problems.map((p) => p.code)).toEqual(["bad-field"]);
 });
+
+test("a link can say what it returns and that its caller does not wait", () => {
+  const source = `
+panora: 1
+nodes: [{ id: a }, { id: b }]
+links:
+  - { from: a, to: b, returns: order id, async: false }
+  - { from: a, to: b, returns: true, async: true }
+  - { from: a, to: b, returns: 201 }
+  - { from: a, to: b, returns: [1], async: maybe }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": source }));
+  expect(result.map!.links).toEqual([
+    { from: "a", to: "b", returns: "order id" },
+    { from: "a", to: "b", returns: "", async: true },
+    { from: "a", to: "b", returns: "201" },
+    { from: "a", to: "b" },
+  ]);
+  expect(result.problems.map((p) => p.code)).toEqual(["bad-field", "bad-field"]);
+});

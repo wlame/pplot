@@ -177,7 +177,8 @@ Rules:
 - Link fields: `from`, `to`, `kind`, `label` (the caption on the arrow), `protocol`,
   `description` (comments), `payload` (an example of what is sent: text, or any YAML or JSON
   value, shown as formatted JSON), `weight`, `tags`, `step` (the place of the link in the
-  order of a scenario), `meta` (any other data).
+  order of a scenario), `returns` (what comes back to the caller), `async` (the caller does
+  not wait), `meta` (any other data).
 - Built-in kinds: `group`, `area`, `service`, `database`, `table`, `queue`, `topic`,
   `module`, `class`, `function`, `external`, `note`, `folder`, `file`, `network`, `host`,
   `port`. A custom kind sets `extends`, `mark` (`square`, `circle`, `diamond`, `triangle`,
@@ -234,7 +235,10 @@ When the reader picks tags in the map key:
   the step numbers, and the map key lists the steps in order. Clicking a step flies to it.
   "Show as a sequence" replaces the map with a sequence diagram of the scenario:
   participants from the left to the right, time from the top to the bottom. It opens at
-  the service level; "More participants" shows the exact classes and tables.
+  the service level; "More participants" shows the exact classes and tables, in a box per
+  service. A step with `returns: <text>` gets a dashed return arrow, placed after the calls
+  that the callee makes itself. A step with `async: true` (a message to a queue or topic)
+  has an open arrow head, and what follows from it does not delay the return.
 
 Tags are one tree for the whole map. A file that is included under a node keeps its tag
 names as they are written; only node references follow the mount point.

@@ -213,6 +213,8 @@ links:
     weight: 1 # importance; heavier arrows win when only some are drawn
     tags: [scenario/checkout] # section 7
     step: 3 # place in the order of a scenario (section 7)
+    returns: order id # what comes back to the caller; a return arrow in the sequence view
+    async: true # the caller does not wait: a message to a queue or topic, an event
     meta: { anything: you need }
 ```
 
@@ -290,9 +292,20 @@ left to the right in the order of first use. Time goes from the top to the botto
 per step. The sequence opens at the overview level: each participant is shown by the
 container around it (a class by its service), at the coarsest level that still has two
 participants. "More participants" goes down to the exact items, and "Fewer participants"
-goes back. Clicking a participant
-or a step returns to the map at that place. You write nothing extra for this view: it is
-built from the same steps.
+goes back. Clicking a participant or a step returns to the map at that place. The view is
+built from the same steps. Two fields of a step make it complete:
+
+- `returns: <what comes back>` draws a dashed return arrow from the callee to the caller.
+  The return is placed where the callee's work ends: after the calls that directly follow
+  and that start from the callee, or from something it called and waits for. Write
+  `returns: true` for a return without a caption.
+- `async: true` marks a call whose caller does not wait: a message to a queue or topic, an
+  event. It is drawn with an open arrow head. What its target does afterwards does not
+  delay the caller's return.
+
+When the view shows more than the overview level, the participants of one container (the
+classes of one service, the topics of one broker) stand next to each other in a box with
+the container's name.
 
 Rules for scenarios:
 
@@ -304,6 +317,10 @@ Rules for scenarios:
 - The order of the participants in the sequence is the order in which the steps first use
   them. Start the scenario at the outside (the user, the caller) so that it reads from the
   left.
+- Mark every message to a queue or topic with `async: true`. Without it, the view tells the
+  reader that the sender waits for everything that the message starts.
+- Give `returns` only to the calls whose answer the reader needs: the response of the entry
+  call, a value that decides the next step. Do not write a return as a step of its own.
 - Keep a scenario to 4 to 12 steps. Split a longer one into scenarios below a common tag.
 - Name the tag for what happens (`scenario/checkout`), and say it in full in `label`.
 - Group tags by their question at the top level: `team/…`, `tech/…`, `scenario/…`,

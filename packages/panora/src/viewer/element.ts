@@ -268,6 +268,13 @@ canvas.over-node { cursor: pointer; }
 [part="sequence"] svg .participant rect { fill: #FFFFFF; stroke: #D8D4CA; }
 [part="sequence"] svg .arrow { stroke: #2F6FD0; stroke-width: 1.5; fill: none; }
 [part="sequence"] svg .head { fill: #2F6FD0; }
+[part="sequence"] svg .head-open { fill: none; stroke: #2F6FD0; stroke-width: 1.5; }
+[part="sequence"] svg .return .arrow { stroke-dasharray: 5 4; }
+[part="sequence"] svg .return .caption { font-style: italic; opacity: 0.8; }
+[part="sequence"] svg .group rect { fill: #2F6FD0; fill-opacity: 0.05; stroke: currentColor; stroke-opacity: 0.25; }
+[part="sequence"] svg .group-label { font-size: 11px; font-weight: 600; opacity: 0.75; cursor: pointer; }
+[part="sequence"] svg .group-label:hover { text-decoration: underline; }
+[part="sequence"] svg text:focus-visible { outline: 2px solid #378ADD; outline-offset: 2px; }
 [part="sequence"] svg .step, [part="sequence"] svg .participant { cursor: pointer; }
 [part="sequence"] svg .step:hover .arrow { stroke-width: 2.5; }
 [part="sequence"] svg .participant:hover rect { stroke: #2F6FD0; }
@@ -362,6 +369,8 @@ canvas.over-node { cursor: pointer; }
   [part="sequence"] svg .participant rect { fill: #2B2A27; stroke: #55534D; }
   [part="sequence"] svg .arrow { stroke: #6FA8F5; }
   [part="sequence"] svg .head { fill: #6FA8F5; }
+  [part="sequence"] svg .head-open { stroke: #6FA8F5; }
+  [part="sequence"] svg .group rect { fill: #6FA8F5; }
   [part="sequence"] svg .participant:hover rect { stroke: #6FA8F5; }
   [part="sequence"] button.chip { background: #3A3935; border-color: #55534D; }
   [part="legend"] button.chip[aria-pressed="false"] { background: transparent; color: #8F8C83; }
@@ -1282,6 +1291,10 @@ export class PanoraMapElement extends BaseElement {
       this.#add(panel, "h3", what || "link");
       if (link.protocol) this.#add(panel, "div", `Protocol: ${link.protocol}`, "kind");
       if (link.description) this.#add(panel, "p", link.description);
+      if (link.async === true) this.#add(panel, "div", "The caller does not wait.", "kind");
+      if (typeof link.returns === "string" && link.returns !== "") {
+        this.#add(panel, "div", `Returns: ${link.returns}`, "kind");
+      }
       if (link.payload !== undefined && link.payload !== null) {
         this.#add(panel, "div", "Example payload", "note");
         this.#add(panel, "pre", formatPayload(link.payload), "code");
@@ -1548,7 +1561,8 @@ export class PanoraMapElement extends BaseElement {
     const overview = scene && marks ? overviewDepth(scene.index, links, marks) : 0;
     const sequence =
       scene && marks
-        ? buildSequence(scene.index, links, marks, this.#sequenceDepth ?? overview)
+        ? // Below the overview level, participants are grouped by their overview container.
+          buildSequence(scene.index, links, marks, this.#sequenceDepth ?? overview, overview)
         : null;
     if (!scene || !sequence || sequence.steps.length === 0) {
       this.hideSequence();
@@ -1607,18 +1621,29 @@ export class PanoraMapElement extends BaseElement {
           color: this.#theme.tones[kindOf(scene.kinds, node, index.children[ix]!.length > 0).tone],
         };
       }),
-      steps: sequence.steps.map((step) => {
+      rows: sequence.rows.map((row) => {
+        const step = sequence.steps[row.step]!;
         const link = links[step.link]!;
-        const caption = link.label ?? link.protocol ?? link.kind ?? "";
         const from = labelOf(index.nodes[sequence.participants[step.from]!]!);
         const to = labelOf(index.nodes[sequence.participants[step.to]!]!);
+        if (row.isReturn) {
+          const back = step.returns ?? "";
+          return {
+            caption: back,
+            description: `${to} returns${back === "" ? "" : ` ${back}`} to ${from}.`,
+          };
+        }
+        const caption = link.label ?? link.protocol ?? link.kind ?? "";
         const what = caption === "" ? "" : `: ${caption}`;
+        const waits = step.async ? " The caller does not wait." : "";
         const note = link.description ? ` ${link.description}` : "";
-        return { caption, description: `${from} → ${to}${what}.${note}` };
+        return { caption, description: `${from} → ${to}${what}.${waits}${note}` };
       }),
+      groups: sequence.groups.map((group) => labelOf(index.nodes[group.node]!)),
       onParticipant: (position) => leaveTo(sequence.participants[position]!),
-      onStep: (position) => {
-        const link = links[sequence.steps[position]!.link]!;
+      onGroup: (position) => leaveTo(sequence.groups[position]!.node),
+      onRow: (position) => {
+        const link = links[sequence.steps[sequence.rows[position]!.step]!.link]!;
         const from = index.ixById.get(link.from)!;
         const to = index.ixById.get(link.to)!;
         leaveTo(lowestCommonAncestor(index, from, to));

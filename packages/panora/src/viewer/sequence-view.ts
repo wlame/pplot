@@ -1,18 +1,22 @@
 /**
  * Draws a sequence (see `core/sequence.ts`) as an SVG picture: one column per participant,
- * time from the top to the bottom, one arrow per step.
+ * time from the top to the bottom, one arrow per call or return.
  *
  * Every text from the map is set with `textContent`. Nothing is ever parsed as markup.
  */
 import type { SequenceConfig } from "../core/config";
-import { truncateToWidth } from "../core/text";
 import type { Sequence } from "../core/sequence";
+import { truncateToWidth } from "../core/text";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** Space around the picture, and the height of a participant's box. */
 const MARGIN_PX = 24;
 const HEAD_HEIGHT_PX = 44;
-/** Space between the participant boxes and the first step. */
+/** Height of the label line of a group box, above the participants. */
+const GROUP_LABEL_PX = 24;
+/** Space between a group box and the edge of its outer columns. */
+const GROUP_INSET_PX = 3;
+/** Space between the participant boxes and the first row. */
 const FIRST_ROW_GAP_PX = 18;
 /** Gap between two participant boxes, as a share of the column width. */
 const HEAD_GAP_SHARE = 0.12;
@@ -21,6 +25,10 @@ const SELF_LOOP_PX = 34;
 const FONT_PX = 12;
 /** Estimated width of one character, as a share of the font size. Used only to cut long text. */
 const CHAR_WIDTH_SHARE = 0.58;
+
+/** The arrow heads. A filled head is a call that waits; an open head is a message or a return. */
+const HEAD_FILLED = "panora-sequence-head";
+const HEAD_OPEN = "panora-sequence-head-open";
 
 /** What the picture shows for one participant. */
 export interface ParticipantView {
@@ -31,9 +39,9 @@ export interface ParticipantView {
   color: string;
 }
 
-/** What the picture shows for one step. */
-export interface StepView {
-  /** The caption on the arrow, without the number. May be empty. */
+/** What the picture shows for one row: a call or a return. */
+export interface RowView {
+  /** The caption on the arrow, without the step number. May be empty. */
   caption: string;
   /** A sentence for screen readers and for the tooltip. */
   description: string;
@@ -42,13 +50,15 @@ export interface StepView {
 /** Everything needed to draw a sequence. */
 export interface SequenceViewInput {
   sequence: Sequence;
-  /** One entry per participant and per step, in the order of the sequence. */
+  /** One entry per participant, per row and per group, in the order of the sequence. */
   participants: readonly ParticipantView[];
-  steps: readonly StepView[];
+  rows: readonly RowView[];
+  groups: readonly string[];
   settings: SequenceConfig;
-  /** Called with the position of a participant or a step when the reader activates it. */
+  /** Called with the position of a participant, a row or a group when the reader activates it. */
   onParticipant(position: number): void;
-  onStep(position: number): void;
+  onRow(position: number): void;
+  onGroup(position: number): void;
 }
 
 function svg<K extends keyof SVGElementTagNameMap>(
@@ -79,6 +89,25 @@ function activate(element: SVGElement, label: string, action: () => void): void 
   });
 }
 
+/** An arrow-head marker. An open head is two lines; a filled head is a triangle. */
+function headMarker(id: string, open: boolean): SVGMarkerElement {
+  const marker = svg("marker", {
+    id,
+    viewBox: "0 0 10 10",
+    refX: 9,
+    refY: 5,
+    markerWidth: 9,
+    markerHeight: 9,
+    orient: "auto-start-reverse",
+  });
+  marker.append(
+    open
+      ? svg("path", { d: "M 0 1 L 10 5 L 0 9", class: "head-open" })
+      : svg("path", { d: "M 0 1 L 10 5 L 0 9 z", class: "head" }),
+  );
+  return marker;
+}
+
 /**
  * Builds the picture. The caller puts it into a scrolling box: a long scenario is taller
  * than the view, and a scenario with many participants is wider.
@@ -90,10 +119,12 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
   const columns = sequence.participants.length;
   const headWidth = columnWidth * (1 - HEAD_GAP_SHARE);
   const centre = (column: number) => MARGIN_PX + columnWidth * (column + 0.5);
-  const firstRow = MARGIN_PX + HEAD_HEIGHT_PX + FIRST_ROW_GAP_PX + rowHeight / 2;
+  // Group boxes need a line for their label above the participants.
+  const headTop = MARGIN_PX + (sequence.groups.length > 0 ? GROUP_LABEL_PX : 0);
+  const firstRow = headTop + HEAD_HEIGHT_PX + FIRST_ROW_GAP_PX + rowHeight / 2;
   const rowY = (row: number) => firstRow + row * rowHeight;
   const width = MARGIN_PX * 2 + columnWidth * Math.max(1, columns);
-  const height = rowY(sequence.steps.length) + MARGIN_PX - rowHeight / 2;
+  const height = rowY(sequence.rows.length) + MARGIN_PX - rowHeight / 2;
 
   const root = svg("svg", {
     width,
@@ -102,27 +133,41 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     role: "group",
     "aria-label": "Sequence of the scenario",
   });
-  // The arrow head. `context-stroke` is not supported everywhere, so the head has its own class.
   const defs = svg("defs");
-  const marker = svg("marker", {
-    id: "panora-sequence-head",
-    viewBox: "0 0 10 10",
-    refX: 9,
-    refY: 5,
-    markerWidth: 9,
-    markerHeight: 9,
-    orient: "auto-start-reverse",
-  });
-  marker.append(svg("path", { d: "M 0 1 L 10 5 L 0 9 z", class: "head" }));
-  defs.append(marker);
+  defs.append(headMarker(HEAD_FILLED, false), headMarker(HEAD_OPEN, true));
   root.append(defs);
 
-  // Lifelines first, so that arrows and boxes lie over them.
+  // Group boxes lie under everything else.
+  sequence.groups.forEach((group, position) => {
+    const left = centre(group.first) - columnWidth / 2 + GROUP_INSET_PX;
+    const right = centre(group.last) + columnWidth / 2 - GROUP_INSET_PX;
+    const element = svg("g", { class: "group" });
+    element.append(
+      svg("rect", {
+        x: left,
+        y: MARGIN_PX - 6,
+        width: right - left,
+        height: height - MARGIN_PX,
+        rx: 10,
+      }),
+    );
+    const label = svg("text", { x: left + 10, y: MARGIN_PX + 6, class: "group-label" });
+    label.textContent = fit(input.groups[position]!, right - left - 20, FONT_PX - 1);
+    const title = svg("title");
+    title.textContent = input.groups[position]!;
+    element.append(label, title);
+    activate(label, `Group ${input.groups[position]!}. Show it on the map.`, () =>
+      input.onGroup(position),
+    );
+    root.append(element);
+  });
+
+  // Lifelines next, so that arrows and boxes lie over them.
   for (let column = 0; column < columns; column++) {
     root.append(
       svg("line", {
         x1: centre(column),
-        y1: MARGIN_PX + HEAD_HEIGHT_PX,
+        y1: headTop + HEAD_HEIGHT_PX,
         x2: centre(column),
         y2: height - MARGIN_PX / 2,
         class: "lifeline",
@@ -134,15 +179,15 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     const group = svg("g", { class: "participant" });
     const left = centre(column) - headWidth / 2;
     group.append(
-      svg("rect", { x: left, y: MARGIN_PX, width: headWidth, height: HEAD_HEIGHT_PX, rx: 8 }),
+      svg("rect", { x: left, y: headTop, width: headWidth, height: HEAD_HEIGHT_PX, rx: 8 }),
     );
-    const dot = svg("circle", { cx: left + 14, cy: MARGIN_PX + 16, r: 4 });
+    const dot = svg("circle", { cx: left + 14, cy: headTop + 16, r: 4 });
     dot.style.fill = participant.color;
-    const name = svg("text", { x: left + 24, y: MARGIN_PX + 16, class: "name" });
+    const name = svg("text", { x: left + 24, y: headTop + 16, class: "name" });
     name.textContent = fit(participant.label, headWidth - 32);
     group.append(dot, name);
     if (participant.place !== "") {
-      const place = svg("text", { x: left + 10, y: MARGIN_PX + 33, class: "place" });
+      const place = svg("text", { x: left + 10, y: headTop + 33, class: "place" });
       place.textContent = fit(participant.place, headWidth - 20, FONT_PX - 1);
       group.append(place);
     }
@@ -156,28 +201,34 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     root.append(group);
   });
 
-  sequence.steps.forEach((step, row) => {
-    const view = input.steps[row]!;
-    const y = rowY(row);
-    const group = svg("g", { class: "step" });
-    const text = view.caption === "" ? `${step.number}` : `${step.number}. ${view.caption}`;
+  sequence.rows.forEach((row, position) => {
+    const step = sequence.steps[row.step]!;
+    const view = input.rows[position]!;
+    const y = rowY(position);
+    const group = svg("g", { class: row.isReturn ? "step return" : "step" });
+    const numbered = view.caption === "" ? `${step.number}` : `${step.number}. ${view.caption}`;
+    const text = row.isReturn ? view.caption : numbered;
     const label = svg("text", { class: "caption" });
-    if (step.from === step.to) {
+    // A return runs the other way: from the callee back to the caller.
+    const start = row.isReturn ? step.to : step.from;
+    const end = row.isReturn ? step.from : step.to;
+    const head = row.isReturn || step.async ? HEAD_OPEN : HEAD_FILLED;
+    if (start === end) {
       // A call inside one participant: a small loop at the right of its lifeline.
-      const x = centre(step.from);
+      const x = centre(start);
       group.append(
         svg("path", {
           d: `M ${x} ${y - 8} H ${x + SELF_LOOP_PX} V ${y + 8} H ${x + 2}`,
           class: "arrow",
-          "marker-end": "url(#panora-sequence-head)",
+          "marker-end": `url(#${head})`,
         }),
       );
       label.setAttribute("x", String(x + SELF_LOOP_PX + 8));
       label.setAttribute("y", String(y));
       label.textContent = fit(text, columnWidth - SELF_LOOP_PX - 16);
     } else {
-      const from = centre(step.from);
-      const to = centre(step.to);
+      const from = centre(start);
+      const to = centre(end);
       group.append(
         svg("line", {
           x1: from,
@@ -186,7 +237,7 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
           x2: to + (to > from ? -1 : 1),
           y2: y,
           class: "arrow",
-          "marker-end": "url(#panora-sequence-head)",
+          "marker-end": `url(#${head})`,
         }),
       );
       label.setAttribute("x", String((from + to) / 2));
@@ -197,8 +248,9 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     const title = svg("title");
     title.textContent = view.description;
     group.append(label, title);
-    activate(group, `Step ${step.number}: ${view.description} Show it on the map.`, () =>
-      input.onStep(row),
+    const spoken = row.isReturn ? "Return of step" : "Step";
+    activate(group, `${spoken} ${step.number}: ${view.description} Show it on the map.`, () =>
+      input.onRow(position),
     );
     root.append(group);
   });

@@ -306,6 +306,30 @@ export function compileMap(
       if (typeof source[field] === "string") link[field] = source[field];
     }
     if (typeof source.weight === "number") link.weight = source.weight;
+    // `returns: true` asks for a return arrow without a caption.
+    if (typeof source.returns === "string" || typeof source.returns === "number") {
+      link.returns = String(source.returns);
+    } else if (source.returns === true) {
+      link.returns = "";
+    } else if (
+      source.returns !== undefined &&
+      source.returns !== null &&
+      source.returns !== false
+    ) {
+      warning(
+        file,
+        "bad-field",
+        `Field "returns" of link ${position + 1} in ${file} must be text or true. It is ignored.`,
+      );
+    }
+    if (source.async === true) link.async = true;
+    else if (source.async !== undefined && source.async !== null && source.async !== false) {
+      warning(
+        file,
+        "bad-field",
+        `Field "async" of link ${position + 1} in ${file} must be true or false. It is ignored.`,
+      );
+    }
     if (source.payload !== undefined && source.payload !== null) link.payload = source.payload;
     if (isObject(source.meta)) link.meta = source.meta;
     const linkTags = tagsOf(source);

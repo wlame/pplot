@@ -1452,7 +1452,14 @@ function deepScenarioMap(): CompiledMap {
     tags: [{ id: "scenario/pay", label: "Customer pays" }],
     nodes: [n("web"), n("api"), n("api/Controller"), n("api/Service"), n("bank")],
     links: [
-      { from: "web", to: "api/Controller", label: "POST /pay", tags: ["scenario/pay"], step: 1 },
+      {
+        from: "web",
+        to: "api/Controller",
+        label: "POST /pay",
+        returns: "<i>receipt</i>",
+        tags: ["scenario/pay"],
+        step: 1,
+      },
       { from: "api/Controller", to: "api/Service", tags: ["scenario/pay"], step: 2 },
       {
         from: "api/Service",
@@ -1477,12 +1484,16 @@ test("a scenario is shown as a sequence, with its participants and numbered step
   // It opens at the overview level: the classes take part as their service.
   expect(participantsOf(el)).toEqual(["web", "api", "bank"]);
   const captions = [...sequenceOf(el).querySelectorAll(".step .caption")].map((t) => t.textContent);
-  expect(captions).toEqual(["1. POST /pay", "2", "3. <b>charge</b>"]);
+  // The return of the first call comes last: "api" answers when its own calls are done.
+  expect(captions).toEqual(["1. POST /pay", "2", "3. <b>charge</b>", "<i>receipt</i>"]);
   // Text from the map is never read as markup.
-  expect(sequenceOf(el).querySelector("b")).toBeNull();
-  expect(sequenceOf(el).querySelectorAll(".step title")[2]!.textContent).toBe(
-    "api → bank: <b>charge</b>. Returns a code.",
-  );
+  expect(sequenceOf(el).querySelector("b, i")).toBeNull();
+  const titles = [...sequenceOf(el).querySelectorAll(".step title")].map((t) => t.textContent);
+  expect(titles[2]).toBe("api → bank: <b>charge</b>. Returns a code.");
+  expect(titles[3]).toBe("api returns <i>receipt</i> to web.");
+  const back = sequenceOf(el).querySelector(".step.return line")!;
+  expect(Number(back.getAttribute("x1"))).toBeGreaterThan(Number(back.getAttribute("x2")));
+  expect(back.getAttribute("marker-end")).toContain("open");
   expect(el.getViewState()!.sequence).toBe(true);
 });
 
@@ -1498,9 +1509,14 @@ test("the sequence can show more participants, and back down to the overview lev
   button("more").click();
   expect(participantsOf(el)).toEqual(["web", "Controller", "Service", "bank"]);
   expect(sequenceOf(el).querySelectorAll(".step path.arrow")).toHaveLength(0);
+  // The two classes of "api" stand in a box with the name of their service.
+  const groupsOf = () =>
+    [...sequenceOf(el).querySelectorAll(".group-label")].map((label) => label.textContent);
+  expect(groupsOf()).toEqual(["api"]);
   expect(button("more").disabled).toBe(true);
   button("fewer").click();
   expect(participantsOf(el)).toEqual(["web", "api", "bank"]);
+  expect(groupsOf()).toEqual([]);
 });
 
 test("the reader leaves the sequence with the button, with Escape, or by choosing a step", async () => {

@@ -90,6 +90,13 @@ export interface MapLink {
   tags?: string[];
   /** The position of this link in the order of a scenario: 1 for the first call, and so on. */
   step?: number;
+  /**
+   * What comes back to the caller, for example "order id". The sequence view draws a
+   * return arrow for it. An empty text gives a return arrow without a caption.
+   */
+  returns?: string;
+  /** True when the caller does not wait for the target: a message to a queue, an event. */
+  async?: boolean;
   meta?: Record<string, unknown>;
 }
 

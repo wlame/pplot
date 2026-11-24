@@ -57,7 +57,9 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   `SHAPES` set in `core/kinds.ts`, and its drawing in `viewer/render.ts`.
 - **The sequence view is a second picture of the same data.** `core/sequence.ts` turns the
   marked, numbered links into participants and ordered steps, optionally raised to a level
-  (`maxDepth`). `viewer/sequence-view.ts` draws them as SVG in an overlay
+  (`maxDepth`). It also decides the rows: a link with `returns` gets a return row where the
+  callee's work ends (`placeReturns`; a link with `async` does not extend that work), and
+  participants below the overview level are grouped by their container at that level. `viewer/sequence-view.ts` draws them as SVG in an overlay
   (`part="sequence"`), not on the canvas: the picture scrolls, its text is real text, and
   its items take keyboard focus. All text goes in through `textContent`.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct

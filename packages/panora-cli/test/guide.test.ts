@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "bun:test";
-import { BUILT_IN_KINDS, CONFIG_RULES, describeConfig } from "../../panora/src/core/index";
+import {
+  BUILT_IN_KINDS,
+  buildIndex,
+  buildSequence,
+  CONFIG_RULES,
+  describeConfig,
+} from "../../panora/src/core/index";
 import { compileMap } from "../src/compile";
 
 // The guide for map authors states facts about the format. These tests fail when the guide
@@ -59,6 +65,26 @@ test("the sequence recipe gives numbered steps, also for the branch below the sc
   }).map!;
   const steps = (tag: string) =>
     map.links!.filter((link) => link.tags?.includes(tag)).map((link) => link.step);
-  expect(steps("scenario/pay")).toEqual([1, 2, 3]);
+  expect(steps("scenario/pay")).toEqual([1, 2, 3, 4, 5]);
+  // The text of the recipe says where the two returns are drawn. Check that it is true.
+  const index = buildIndex(map);
+  const pay = map.links!.map((link) => (link.tags?.includes("scenario/pay") ? 1 : 0));
+  const sequence = buildSequence(index, map.links!, {
+    flags: Uint8Array.from(pay),
+    steps: Float64Array.from(map.links!, (link) => link.step ?? 0),
+  });
+  const rows = sequence.rows.map((row) => {
+    const number = sequence.steps[row.step]!.number;
+    return row.isReturn ? `return of ${number}` : `call ${number}`;
+  });
+  expect(rows).toEqual([
+    "call 1",
+    "call 2",
+    "return of 2",
+    "call 3",
+    "call 4",
+    "return of 1",
+    "call 5",
+  ]);
   expect(steps("scenario/pay/declined")).toEqual([1]);
 });

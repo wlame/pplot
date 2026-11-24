@@ -180,8 +180,10 @@ links:
 - **Scenario:** one tag below `scenario`, with `steps` in the order of time. The reader
   picks it in the map key: its arrows are numbered, and the steps are listed in order.
 - **A step joins the most specific nodes:** the controller, the topic, the table.
-- **A response is not a step** unless it carries something the reader must know. Write the
-  returned value in the `description` of the call.
+- **A response is not a step.** Write what comes back in the `returns` field of the call.
+  The sequence view draws the return arrow at the right place by itself.
+- **A message is marked** with `async: true`: a publish to a topic, a command to a queue.
+  The sender does not wait for what the message starts.
 - **Parallel calls:** give them the same `step` number by writing them under `links:` with
   `tags` and `step`, not in the `steps` list.
 - **Branches and failures:** a separate scenario for each path: `scenario/pay/declined`.
@@ -199,15 +201,30 @@ tags:
       - id: pay
         label: Customer pays
         steps:
-          - { from: web, to: api/PayController, kind: calls, protocol: HTTPS, label: POST /pay }
+          - {
+              from: web,
+              to: api/PayController,
+              kind: calls,
+              protocol: HTTPS,
+              label: POST /pay,
+              returns: receipt,
+            }
           - {
               from: api/PayController,
               to: bank,
               kind: calls,
               label: charge,
-              description: Returns an authorization code.,
+              returns: authorization code,
             }
           - { from: api/PayController, to: db/payments, kind: writes, label: INSERT }
+          - {
+              from: api/PayController,
+              to: events/payment-made,
+              kind: publishes,
+              label: PaymentMade,
+              async: true,
+            }
+          - { from: events/payment-made, to: mail, kind: consumes, label: send receipt }
         children:
           - id: declined
             label: The bank declines
@@ -225,12 +242,19 @@ nodes:
     kind: database
     children:
       - { id: payments, kind: table }
+  - id: events
+    kind: queue
+    children:
+      - { id: payment-made, kind: topic }
 ```
 
 The reader sees a scenario in two ways. On the map, its arrows are numbered. As a sequence
 ("Show as a sequence" in the list of steps), each participant is a column and time goes
 from the top to the bottom. It opens at the service level, where the classes and tables
-are shown by their services. "More participants" shows the exact classes and tables.
+are shown by their services. "More participants" shows the exact classes and tables, in a
+box per service. In this example the bank's answer is drawn right after the charge. The
+receipt goes back to the browser after the event is published, and before the mailer
+handles it, because the publish is marked `async`.
 
 ## 5. Data model
 
