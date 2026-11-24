@@ -101,6 +101,9 @@ opened from disk or sent to someone, with no server.
 
 ## Writing a map
 
+The full reference, with rules for good maps, is [docs/guide.md](docs/guide.md). It is
+written so that a coding agent can build a correct map from it alone.
+
 A map is one or more YAML files. The root file may include others, so that each team can
 own the file of its part.
 

@@ -3,6 +3,10 @@
 Panora shows a tree of nested items with links between them as one zoomable map on a
 canvas. Read `README.md` first for what a user sees and for the map format.
 
+To write a map (not to change the code), read `docs/guide.md`: it is the complete reference
+of the format, with rules and a checklist. Keep it true when the format changes;
+`packages/panora-cli/test/guide.test.ts` checks its settings list, kinds and example.
+
 ## Core ideas
 
 - **Containment tree.** Every item is a node. Nodes nest. A node with children is a

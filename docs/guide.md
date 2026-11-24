@@ -1,0 +1,582 @@
+# Panora: guide for writing maps
+
+This guide is for a person or a coding agent that must describe a system as a Panora map.
+It states every feature of the map format and of the viewer, with the rules that make a map
+correct and easy to read. Follow it from top to bottom the first time. Use the checklist at
+the end before you deliver a map.
+
+## 1. What a map is
+
+A map shows one system as nested cards on a zoomable canvas, with arrows between them.
+
+- **Node.** One item: a service, a database, a class, a host. A node may contain nodes. A
+  node with children is a container.
+- **Tree.** Every node has one parent. The tree is the "is inside" relation, nothing else.
+- **Link.** A directed relation between two nodes: "calls", "reads", "publishes".
+- **Level of detail.** From far away the reader sees a few large containers. A container
+  opens when it becomes large on screen, and its children appear. Zooming is the only way
+  to move between levels; there are no separate pages.
+- **Merged arrows.** A link between two deep nodes is drawn between whatever stands for
+  them at the current zoom. From far away, 17 links between two services are one arrow
+  with the caption "17 links". After zooming in, they separate.
+
+This has three consequences that you must design for:
+
+1. The tree decides what the reader sees first. Put the things that matter at the top.
+2. A link should join the most specific nodes you know. Write a link from the class that
+   calls to the table that is read. The viewer merges links upward by itself. Never add a
+   second, coarse link "service A → service B" next to the fine ones: it would be counted twice.
+3. A container with more than about 12 children is hard to read. Add a level.
+
+## 2. Files and commands
+
+A map is one or more YAML files. Every file starts with `panora: 1`. The compiler joins
+them into one JSON file, or one HTML page that needs no server.
+
+```bash
+just panora compile path/to/panora.yaml --out=out/map.json --html=out/map.html
+```
+
+```bash
+just panora config
+```
+
+- `--out=<file>` writes the compiled map as JSON. The viewer loads it: `<panora-map src="map.json">`.
+- `--html=<file>` writes one self-contained page with the viewer and the map inside.
+- `--config=<file>` gives a YAML file of viewer settings (section 9).
+- `--no-layout` leaves the stored layout out; the viewer then computes it when loading.
+- `panora config` prints every setting with its default.
+- Exit code 0: success. 1: the map has errors. 2: wrong usage.
+
+The compiler prints problems with the file name. An **error** stops the compilation. A
+**warning** does not: the value concerned is ignored. Deliver a map with no warnings.
+
+## 3. The root file
+
+```yaml
+panora: 1 # required, in every file
+title: Online shop # root file only
+include: # other files, paths relative to this file
+  - file: services/orders.yaml
+    under: shop # the nodes of that file become children of this node
+kinds: # your own kinds (section 5)
+  saga: { extends: class, mark: triangle, tone: purple }
+tags: [] # declared tags and scenarios (section 7)
+config: {} # viewer settings (section 9), root file only
+nodes: [] # section 4
+links: [] # section 6
+```
+
+Rules for `include`:
+
+- An included file has the same form as the root file, without `title` and `config`.
+- `under` names a node. The ids in the included file are then local to that node: a node
+  `web` in a file included under `shop/orders` gets the full id `shop/orders/web`.
+- Without `under`, the nodes are added at the level of the including file.
+- An included file may include further files. A file may be included only once.
+- A file must lie inside the folder of the root file.
+- Split by ownership: one file per service or per team. This keeps each file short.
+
+## 4. Nodes
+
+```yaml
+nodes:
+  - id: order-service # required; letters, digits, "_", "." and "-"
+    kind: service # section 5; decides the mark and the colour
+    label: Order service # the title on the card; defaults to the id
+    subtitle: Java · Spring # one quiet line under the title
+    badge: v2.4 # a short value at the right of the title
+    badgeTone: amber # teal, amber, purple, blue, coral or gray
+    summary: Accepts orders and runs the order sagas. # 1 or 2 sentences, shown on the card
+    doc: | # longer text, shown in the detail panel
+      Owns the Order aggregate. Publishes order events.
+    url: https://example.com/repo/orders # opened from the detail panel; http or https
+    tags: [team/orders, tech/java] # section 7
+    bar: [{ value: 14, tone: teal }, { value: 3, tone: amber }] # a proportion bar
+    stats: { endpoints: 12, owner: team-orders } # footer counters
+    weight: 2 # relative size; omit it (see below)
+    layout: { direction: down } # section 8
+    meta: { anything: you need } # kept in the data, shown nowhere
+    children:
+      - { id: web, kind: module }
+      - { id: domain, kind: module }
+```
+
+The full id of a node is the path of ids from the top, joined by "/":
+`order-service/domain`. Full ids are what links, `under` and the viewer's API use.
+
+Rules:
+
+- **Ids are stable names, labels are for reading.** Use the real name from the system as
+  the id (`order-service`, `OrderController`, `net.example.orders.domain`). A "/" is not
+  allowed inside one id, because it separates levels.
+- **An id is unique among its siblings.** The same local id may appear under different parents.
+- **Write a `summary` for every container and every important leaf.** It is the first text
+  the reader sees after the title. State what the thing does, not what it is called.
+- **Size.** Without `weight`, a container's card grows with the number of nodes inside it.
+  This is almost always right. Set `weight` only to make one item deliberately larger
+  (weight 4 doubles the width and height) or smaller.
+- **A card shows more as it grows on screen:** title, then subtitle and counters, then the
+  summary, then a preview list of its first children with their sizes. You do not control
+  this; you only supply the fields.
+- `badge`, `bar` and `stats` are for facts that are useful at a glance: a version, a test
+  ratio, a count, an owner. Give at most three `stats`.
+- Text is shown as plain text. Markup is not interpreted.
+
+### How to choose the tree
+
+The tree answers "what is inside what". Choose one meaning for "inside" per level and keep it:
+
+| Purpose             | Level 1          | Level 2                  | Level 3                       | Level 4         |
+| ------------------- | ---------------- | ------------------------ | ----------------------------- | --------------- |
+| System architecture | system or domain | service, database, queue | module or layer, table, topic | class, endpoint |
+| Codebase            | repository       | package or folder        | module or file                | class, function |
+| Network             | site or cloud    | network or zone          | host or cluster               | port, service   |
+
+- Use 3 to 5 levels. Fewer gives no overview; more makes the reader zoom for too long.
+- Give a container 3 to 12 children. Group further when there are more.
+- Put shared infrastructure (a message broker, a database server) in its own container at
+  the level of the services that use it, not inside one of them.
+- Model a database as a container with its tables as children, and a broker as a container
+  with its topics as children. Links then go to the exact table or topic.
+- Things outside the system (a payment provider, a user's browser) are nodes of kind
+  `external` at the top level or in an `area` named for them.
+
+## 5. Kinds
+
+A kind decides how a card looks: a small mark, a colour tone, and whether the node is a
+card or a tinted area. Kinds carry no behaviour. Built-in kinds:
+
+| Purpose      | Kinds (mark, tone)                                                                                                           |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Structure    | `group` (square, gray), `area` (square, gray, tinted area), `external` (diamond, gray), `note` (bar, gray)                   |
+| Architecture | `service` (square, teal), `database` (circle, purple), `table` (bar, purple), `queue` (circle, amber), `topic` (bar, amber)  |
+| Code         | `module` (square, blue), `class` (diamond, blue), `function` (triangle, blue), `folder` (square, coral), `file` (bar, coral) |
+| Network      | `network` (circle, gray, tinted area), `host` (diamond, coral), `port` (circle, coral)                                       |
+
+- A node without a kind is a `group` when it has children and a `note` when it has none.
+- An unknown kind is a warning, and the same fallback is used.
+- Use `area` for a large region that only groups other things (a domain, a cloud account).
+  Its background stays visible when it is open, so the reader keeps the boundary.
+
+Declare your own kinds in the root file or any included file. A kind takes what it does not
+set from the kind in `extends` (`group` when absent):
+
+```yaml
+kinds:
+  aggregate: { extends: class, mark: diamond, tone: amber }
+  saga: { extends: class, mark: triangle, tone: purple }
+  schema: { extends: database, surface: tint }
+```
+
+`mark` is one of `square`, `circle`, `diamond`, `triangle`, `bar`. `tone` is one of `teal`,
+`amber`, `purple`, `blue`, `coral`, `gray`. `surface` is `card` or `tint`. Make each kind
+differ from the others in mark or tone, so that the map key is useful. A kind name may be
+declared only once in the whole map.
+
+## 6. Links
+
+```yaml
+links:
+  - from: order-service/web/OrderController # required
+    to: order-service/domain/OrderService # required
+    kind: calls # groups arrows; shown as "calls 3" on a merged arrow
+    label: createOrder() # the caption of this one link
+    protocol: HTTP # how the two ends talk
+    description: Validates the request, then starts the saga. # shown in the detail panel
+    payload: { orderId: 42, items: [{ sku: A1, qty: 2 }] } # an example, shown as JSON
+    weight: 1 # importance; heavier arrows win when only some are drawn
+    tags: [scenario/checkout] # section 7
+    step: 3 # place in the order of a scenario (section 7)
+    meta: { anything: you need }
+```
+
+References:
+
+- In the root file, `from` and `to` are full ids.
+- In a file that is included `under` a node, a reference is relative to that node:
+  `web/OrderController`. Start it with "/" to count from the top: `/kafka/order-events`.
+- A reference to a node that does not exist is an error.
+- A link between a node and its own ancestor or descendant cannot be drawn; it is a warning.
+
+Rules:
+
+- **Always give a `kind`.** Use a small, fixed vocabulary of verbs for the whole map. The
+  reader switches kinds on and off in the map key. Good sets:
+  architecture: `calls`, `reads`, `writes`, `publishes`, `consumes`, `uses`;
+  code: `calls`, `imports`, `extends`, `implements`, `creates`;
+  network: `connects`, `routes`, `forwards`, `resolves`.
+- **Direction follows the action.** The caller points at the callee. A writer points at the
+  table. A publisher points at the topic, and the topic points at its consumer.
+- **A message that goes through a broker is two links:** producer → topic, topic → consumer.
+  Do not draw producer → consumer.
+- **Use `label` for the specific thing:** the endpoint, the method, the event name.
+- Links also decide the layout: inside a container whose children are linked, the children
+  are placed as a flow that follows the arrows (section 8).
+
+What the reader does with links: hovering an arrow shows its label; clicking it lists every
+link behind it with protocol, description and payload; clicking a card lists its incoming
+and outgoing links and highlights them.
+
+## 7. Tags and scenarios
+
+A tag is a label on a node or a link. Tags answer questions that the tree cannot: "which
+team owns this", "which technology is this", "what takes part in a checkout".
+
+- A tag is a path: `team/payments`, `tech/kafka`, `scenario/checkout`. The "/" makes a
+  tree. Choosing `team` in the map key also chooses everything below it.
+- Tags need no declaration. Declare them to give a label, a description and an order:
+
+```yaml
+tags:
+  - id: team
+    label: Teams
+    children:
+      - { id: payments, label: Payments team, description: Owns billing and refunds. }
+  - id: scenario
+    label: Scenarios
+    children:
+      - id: checkout
+        label: Customer pays for an order
+        description: From the web page to the bank and back.
+        steps:
+          - { from: shop/web, to: shop/api-gateway, kind: calls, label: POST /checkout }
+          - { from: shop/api-gateway, to: shop/order-service, kind: calls, label: createOrder }
+          - {
+              from: shop/order-service,
+              to: shop/kafka/order-events,
+              kind: publishes,
+              label: OrderCreated,
+            }
+```
+
+Two ways of use, decided by where the tag is:
+
+1. **A set of nodes** (tag only on nodes): the tagged nodes stay bright, everything else is
+   dimmed, and the arrows between tagged nodes stay bright. Use it for owners, technology,
+   deployment zones, criticality, "touched by this change".
+2. **A scenario** (tag on links): exactly the tagged links stay bright, with their ends.
+   Each arrow shows its step number, and the map key lists the steps in order. Use it for
+   a request path, a data flow, a saga, a failure path.
+
+Rules for scenarios:
+
+- Write a scenario as `steps` under its tag. Each step is a full link (all fields of
+  section 6). It gets the tag and the number of its place in the list.
+- A step is a link of its own. If the same call already exists under `links:`, do not
+  repeat it as a step: give the existing link `tags: [scenario/checkout]` and `step: 2`.
+- A step joins the most specific nodes, like any link.
+- Keep a scenario to 4 to 12 steps. Split a longer one into scenarios below a common tag.
+- Name the tag for what happens (`scenario/checkout`), and say it in full in `label`.
+- Group tags by their question at the top level: `team/…`, `tech/…`, `scenario/…`,
+  `zone/…`. Never mix questions in one group.
+
+## 8. Layout
+
+The layout is automatic. Each container arranges its own children:
+
+- **No links between the children:** a grid, in the order you wrote the children. Write
+  them in a meaningful order.
+- **Links between the children:** a flow in layers that follows the arrows. Sources come
+  first. The direction (to the right or down) is chosen to fit the container. A long flow
+  may wrap into bands.
+
+Hints, per container, only when the automatic result is not good:
+
+```yaml
+layout: { direction: right } # or down: the direction of a flow
+layout: { columns: 4 } # the number of columns of a grid
+layout: { strategy: grid } # force a grid although the children are linked
+```
+
+The layout of one container never depends on another container. Adding a node changes only
+the container it is in, and sometimes the size of the containers around it.
+
+## 9. Settings
+
+Every tuning number of the viewer is a setting. Change settings only for a reason that
+comes from the map: a map with very many arrows, very long names, or a wall display.
+Places, later wins: the `config:` section of the root file; the file given with
+`--config=<file>`; the `config` property of the element.
+
+All settings with their defaults (the output of `panora config`):
+
+```yaml
+detail:
+  # A container starts to open at this share of the view. Range 0.02 to 0.6.
+  openStart: 0.24
+  # A container is fully open at this share of the view. Range 0.03 to 0.95.
+  openEnd: 0.4
+  # A container never starts to open below this width (px). Range 20 to 4000.
+  minOpenPx: 220
+  # A container always starts to open at this width (px). Range 20 to 8000.
+  maxOpenPx: 640
+layout:
+  # Gap between cards in a grid, as a share of a card's height. Range 0 to 2.
+  gridGap: 0.12
+  # Gap between cards of one layer, as a share of a card. Range 0 to 2.
+  cardGap: 0.16
+  # Smallest gap between two layers, as a share of a card. Range 0 to 2.
+  layerGap: 0.22
+  # Added to a layer gap for every arrow through it. Range 0 to 1.
+  layerGapPerArrow: 0.045
+  # Largest gap between two layers, as a share of a card. Range 0 to 4.
+  layerGapMax: 0.45
+  # Gap between the bands of a wrapped flow, as a share of a card. Range 0 to 4.
+  bandGap: 0.5
+  # A flow wraps only with at least this many layers. Range 2 to 1000.
+  minColumnsToWrap: 5
+  # The largest number of bands of a wrapped flow. Range 1 to 12.
+  maxBands: 4
+  # Largest width of a plain child, as a share of its parent. Range 0.05 to 1.
+  maxChildWidth: 0.56
+  # Weight added each time a container's content doubles. Range 0 to 4.
+  weightPerDoubling: 0.5
+  # The largest default weight of a container. Range 1 to 16.
+  maxContentWeight: 4
+arrows:
+  # The largest number of arrows in one frame. Range 1 to 5000.
+  maxDrawn: 600
+  # Arrows drawn while nothing is in focus. Range 1 to 5000.
+  maxQuiet: 40
+  # Most off-screen labels shown without a focus. Range 0 to 200.
+  maxEdgeLabels: 10
+  # Opacity of arrows while nothing is in focus. Range 0.05 to 1.
+  quietOpacity: 0.45
+  # Opacity of arrows outside the focus. Range 0 to 1.
+  dimmedOpacity: 0.12
+  # Corner radius of right-angle arrows (px). Range 0 to 40.
+  cornerRadius: 8
+  # Distance between arrow ends on one side of a card (px). Range 2 to 40.
+  portSpacing: 9
+  # Distance between parallel arrow pieces (px). Range 2 to 40.
+  laneSpacing: 6
+  # Text size of arrow pills and edge labels (px). Range 8 to 24.
+  captionSize: 11
+  # Arrows shorter than this get no pill (px). Range 0 to 1000.
+  minCaptionLength: 56
+text:
+  # Smallest title size (px). Range 6 to 40.
+  titleMin: 10
+  # Largest title size (px). Range 6 to 80.
+  titleMax: 24
+  # Smallest size of an open container's title (px). Range 6 to 40.
+  headerMin: 10
+  # Largest size of an open container's title (px). Range 6 to 80.
+  headerMax: 14
+  # Smallest size of subtitles, summaries and counters (px). Range 6 to 40.
+  smallMin: 9
+  # Largest size of subtitles, summaries and counters (px). Range 6 to 80.
+  smallMax: 14
+  # Most lines of a summary on a card. Range 0 to 12.
+  summaryLines: 3
+view:
+  # Margin of the centre of the view, as a share of the view. Range 0 to 0.45.
+  centreInset: 0.15
+  # Zoom factor of one key press or button press. Range 1.05 to 4.
+  zoomStep: 1.6
+  # Space around a container after a flight. Range 0 to 0.45.
+  flyPaddingContainer: 0.06
+  # Space around a childless item after a flight. Range 0 to 0.45.
+  flyPaddingLeaf: 0.2
+flight:
+  # Shortest animated move (ms). Range 0 to 5000.
+  minMs: 250
+  # Longest animated move (ms). Range 0 to 10000.
+  maxMs: 900
+  # Added per doubling of the zoom (ms). Range 0 to 2000.
+  msPerDoubling: 140
+panels:
+  # Most search results shown. Range 1 to 50.
+  searchResults: 8
+  # Most links listed in the detail panel. Range 1 to 500.
+  panelLinks: 40
+```
+
+Common changes:
+
+- Containers open too early or too late: `detail.openStart` and `detail.openEnd`.
+- Too many or too few arrows at the overview: `arrows.maxQuiet`.
+- Cards too close for the arrows between them: `layout.layerGap`, `layout.cardGap`.
+- Text too small on a large display: the `text` section.
+
+## 10. The viewer
+
+```html
+<script type="module" src="panora/define.js"></script>
+<panora-map src="map.json" style="height: 100vh"></panora-map>
+```
+
+What the reader can do: scroll to zoom, drag to move, double-click to fly into an item,
+click to select and see details, hover for a tooltip, search by name ("/" focuses the
+search box), open the map key (☰) to filter link kinds and pick tags, use the keyboard
+(Up and Down move between items of one level, Right goes into a container, Left goes out,
+Enter selects, Escape clears the selection or goes up one level, "+" and "-" zoom, "0"
+shows the whole map).
+
+| Attribute             | Meaning                               |
+| --------------------- | ------------------------------------- |
+| `src`                 | URL of a compiled map.                |
+| `no-animation`        | Camera moves are instant.             |
+| `controls="none"`     | Hides the zoom buttons.               |
+| `panel="none"`        | Hides the detail panel.               |
+| `tooltip="none"`      | Hides the tooltip.                    |
+| `search="none"`       | Hides the search box.                 |
+| `link-style="curved"` | Draws curves, not right-angle arrows. |
+
+| Property or method                  | Meaning                                                     |
+| ----------------------------------- | ----------------------------------------------------------- |
+| `data`                              | The compiled map as an object. Set it to show a map.        |
+| `config`                            | Settings of the host page (section 9).                      |
+| `getConfig()`                       | All settings in force.                                      |
+| `status`                            | `empty`, `loading`, `ready` or `error`.                     |
+| `selected`                          | The id of the selected node, or null.                       |
+| `fit()`, `zoomBy(factor)`, `up()`   | Camera moves.                                               |
+| `flyTo(id)`, `select(id)`           | Go to a node; select a node.                                |
+| `find(text)`                        | The ids of the nodes whose name matches.                    |
+| `getViewState()`, `setViewState(v)` | The view as plain data: position, selection, filters, tags. |
+| `getFilters()`, `setFilters(f)`     | `{ hiddenKinds: ["calls"], tags: ["scenario/checkout"] }`.  |
+
+Events: `data-error`, `node-select`, `link-select`, `node-hover`, `view-change`,
+`filter-change`. To link to a scenario from documentation, store the view state in the
+page URL; the demo page (`demo/index.html`) shows how.
+
+## 11. How to build a map from an existing system
+
+1. **Decide the purpose and the reader.** One sentence: "A new engineer understands which
+   service owns which data and how an order flows." This decides the tree and the tags.
+2. **List the top level.** 3 to 12 things. Read the repository layout, the deployment files
+   (compose files, Kubernetes manifests, Terraform) and the README.
+3. **Fill each container to the depth the purpose needs.** For architecture: services,
+   then modules or layers, then the classes that talk to the outside (controllers,
+   handlers, repositories, clients). Leave out helpers and generated code.
+4. **Add data and messaging as containers:** each database with its tables, each broker
+   with its topics.
+5. **Add links from evidence only.** A link must come from something you can point at: an
+   import, an HTTP client call, a SQL statement, a subscription, a configuration entry. Put
+   the evidence in `description` or `url` when it is not obvious. Never guess a link.
+6. **Add tags** for the questions of the purpose (owner, technology).
+7. **Add 2 to 5 scenarios** for the paths that the reader must understand first.
+8. **Compile, open, and read the map as the reader would.** Check each level: is the first
+   screen understandable? Does each container open to something meaningful?
+
+## 12. Problems and their meaning
+
+| Code                                                       | Meaning and fix                                                                     |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `bad-yaml`, `bad-file`                                     | The file is not YAML, or its top is not a mapping, or a section has the wrong type. |
+| `unsupported-format`                                       | The file does not start with `panora: 1`.                                           |
+| `missing-file`, `include-outside`                          | An included file does not exist, or lies outside the root folder.                   |
+| `include-cycle`, `duplicate-include`                       | A file includes itself, or is included twice.                                       |
+| `missing-mount`                                            | `under` names a node that does not exist.                                           |
+| `bad-id`, `duplicate-id`                                   | An id has a character that is not allowed, or is used twice under one parent.       |
+| `bad-node`, `bad-link`, `bad-tag`                          | A node, link or tag entry has the wrong form (for example no `id`, no `from`).      |
+| `unknown-link-end`                                         | `from` or `to` names a node that does not exist. Check the mount point.             |
+| `link-not-drawable`                                        | A link joins a node and its own ancestor. Remove it or aim it lower.                |
+| `unknown-kind`, `bad-kind`, `duplicate-kind`, `kind-cycle` | A kind is not declared, is malformed, is declared twice, or extends itself.         |
+| `bad-field`, `bad-weight`                                  | A field has the wrong type. The field is ignored.                                   |
+| `duplicate-tag`                                            | A tag is declared twice. The first declaration is used.                             |
+| `bad-config`                                               | A setting does not exist or is out of range. It is ignored.                         |
+| `unknown-layout`                                           | `layout.strategy` names a strategy that does not exist.                             |
+
+## 13. Checklist before you deliver
+
+- The map compiles with no errors and no warnings.
+- The top level has 3 to 12 nodes, and each has a `summary`.
+- No container has more than about 12 children.
+- Every id is the real name of the thing in the system.
+- Every link has a `kind` from a small fixed set, and joins the most specific nodes.
+- No coarse link repeats what finer links already say.
+- Messages through a broker are two links, through the topic.
+- Every link comes from evidence.
+- Tags are grouped by question (`team/…`, `tech/…`, `scenario/…`).
+- Each scenario has 4 to 12 steps in the real order, and a `label` that says what happens.
+- You opened the result and read every level as the reader would.
+
+## 14. A complete small example
+
+```yaml
+panora: 1
+title: Online shop
+kinds:
+  controller: { extends: class, mark: square, tone: blue }
+tags:
+  - id: team
+    label: Teams
+    children:
+      - { id: orders, label: Orders team }
+      - { id: platform, label: Platform team }
+  - id: scenario
+    label: Scenarios
+    children:
+      - id: place-order
+        label: Customer places an order
+        steps:
+          - { from: browser, to: shop/gateway, kind: calls, protocol: HTTPS, label: POST /orders }
+          - {
+              from: shop/gateway,
+              to: shop/orders/web/OrderController,
+              kind: calls,
+              label: createOrder,
+            }
+          - {
+              from: shop/orders/web/OrderController,
+              to: shop/orders-db/orders,
+              kind: writes,
+              label: INSERT,
+            }
+          - {
+              from: shop/orders/web/OrderController,
+              to: shop/kafka/order-events,
+              kind: publishes,
+              label: OrderCreated,
+            }
+          - { from: shop/kafka/order-events, to: shop/mailer, kind: consumes, label: OrderCreated }
+nodes:
+  - { id: browser, kind: external, label: Customer's browser }
+  - id: shop
+    kind: area
+    label: Online shop
+    summary: Sells products and ships orders.
+    children:
+      - {
+          id: gateway,
+          kind: service,
+          label: API gateway,
+          summary: Routes and authenticates requests.,
+          tags: [team/platform],
+        }
+      - id: orders
+        kind: service
+        label: Order service
+        summary: Accepts orders and stores them.
+        tags: [team/orders]
+        stats: { endpoints: 4 }
+        children:
+          - id: web
+            kind: module
+            children:
+              - { id: OrderController, kind: controller }
+      - {
+          id: mailer,
+          kind: service,
+          label: Mailer,
+          summary: Sends order confirmations.,
+          tags: [team/platform],
+        }
+      - id: orders-db
+        kind: database
+        label: Orders database
+        tags: [team/orders]
+        children:
+          - { id: orders, kind: table }
+          - { id: order_lines, kind: table }
+      - id: kafka
+        kind: queue
+        label: Kafka
+        tags: [team/platform]
+        children:
+          - { id: order-events, kind: topic }
+links:
+  - { from: shop/orders/web/OrderController, to: shop/orders-db/order_lines, kind: writes }
+```
