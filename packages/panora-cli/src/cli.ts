@@ -2,21 +2,25 @@
 /**
  * The `panora` command.
  *
- *   panora compile <root.yaml> --out=<map.json> [--html=<page.html>] [--no-layout]
+ *   panora compile <root.yaml> --out=<map.json> [--html=<page.html>] [--config=<file>] [--no-layout]
+ *   panora config
  *
  * It needs the Bun runtime, which provides the YAML parser and the bundler.
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve, sep } from "node:path";
+import { describeConfig } from "../../panora/src/core/index";
 import { type CompilerHost, compileMap, formatProblems } from "./compile";
 import { buildHtmlPage } from "./html";
 
 const USAGE = `Usage:
-  panora compile <root.yaml> --out=<map.json> [--html=<page.html>] [--no-layout]
+  panora compile <root.yaml> --out=<map.json> [--html=<page.html>] [--config=<settings.yaml>] [--no-layout]
+  panora config     Print every viewer setting with its default, as a YAML settings file.
 
 Options:
   --out=<file>    Write the compiled map as JSON.
   --html=<file>   Write one self-contained HTML page with the viewer and the map.
+  --config=<file> Viewer settings (YAML) that win over the "config" section of the root file.
   --no-layout     Leave the layout out of the JSON; the viewer then computes it when loading.
   --help          Show this text.
 
@@ -80,7 +84,11 @@ export async function main(
     print(USAGE);
     return flags.has("help") ? EXIT_OK : EXIT_USAGE;
   }
-  const known = new Set(["out", "html", "no-layout", "help"]);
+  if (positional[0] === "config" && positional.length === 1 && flags.size === 0) {
+    print(describeConfig().trimEnd());
+    return EXIT_OK;
+  }
+  const known = new Set(["out", "html", "config", "no-layout", "help"]);
   const unknown = [...flags.keys()].filter((name) => !known.has(name));
   const [command, rootFile] = positional;
   const out = flags.get("out");
@@ -102,7 +110,22 @@ export async function main(
   const rootPath = resolve(rootFile);
   const host = folderHost(dirname(rootPath));
   const rootName = basename(rootPath);
-  const result = compileMap(rootName, host, { layout: !flags.has("no-layout") });
+  // Settings from a separate file. The file is read as it is given, not inside the map's folder.
+  let settings: unknown;
+  const settingsFile = flags.get("config");
+  if (settingsFile !== undefined) {
+    try {
+      settings = Bun.YAML.parse(readFileSync(resolve(settingsFile), "utf8"));
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      printError(`The settings file ${settingsFile} cannot be read: ${reason}`);
+      return EXIT_USAGE;
+    }
+  }
+  const result = compileMap(rootName, host, {
+    layout: !flags.has("no-layout"),
+    config: settings,
+  });
   if (result.problems.length > 0) printError(formatProblems(result.problems));
   if (!result.map) {
     printError(

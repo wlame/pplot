@@ -5,6 +5,7 @@
  * clock; this file only does the geometry.
  */
 import { type Camera, nodePlacement } from "./camera";
+import { DEFAULT_CONFIG, type FlightConfig } from "./config";
 import { clamp } from "./geometry";
 import type { LayoutTable } from "./layout/compute";
 import { lowestCommonAncestor, type MapIndex } from "./tree";
@@ -15,10 +16,6 @@ export interface Flight {
   /** The camera at progress `t` (0 = start, 1 = end). Not normalised: pass it to `normalizeAnchor`. */
   at(t: number): Camera;
 }
-
-const MIN_DURATION_MS = 250;
-const MAX_DURATION_MS = 900;
-const MS_PER_DOUBLING = 140;
 
 /** A scale ratio this close to 1 is treated as "no zoom", which avoids dividing by almost zero. */
 const SAME_SCALE_EPSILON = 1e-9;
@@ -42,6 +39,7 @@ export function flightBetween(
   to: Camera,
   index: MapIndex,
   layout: LayoutTable,
+  timing: FlightConfig = DEFAULT_CONFIG.flight,
 ): Flight {
   const anchor = lowestCommonAncestor(index, from.anchor, to.anchor);
   const start = nodePlacement(from, index, layout, anchor);
@@ -56,9 +54,9 @@ export function flightBetween(
 
   const doublings = usable ? Math.abs(Math.log2(ratio)) : 0;
   const durationMs = clamp(
-    MIN_DURATION_MS + MS_PER_DOUBLING * doublings,
-    MIN_DURATION_MS,
-    MAX_DURATION_MS,
+    timing.minMs + timing.msPerDoubling * doublings,
+    timing.minMs,
+    timing.maxMs,
   );
 
   return {

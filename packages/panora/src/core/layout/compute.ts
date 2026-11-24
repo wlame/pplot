@@ -2,7 +2,8 @@
  * Computes the layout of a whole map by running one strategy per container, and converts
  * layouts to and from their JSON form.
  */
-import { CARD_RATIO, CONTENT_BOX, CONTENT_RATIO, MAX_CHILD_WIDTH_FRACTION } from "../geometry";
+import { DEFAULT_CONFIG, type LayoutConfig } from "../config";
+import { CARD_RATIO, CONTENT_BOX, CONTENT_RATIO } from "../geometry";
 import { childrenOf, type MapIndex, ROOT } from "../tree";
 import type { CompiledMap, LayoutJson, Problem, Rect4 } from "../types";
 import { getLayout } from "./registry";
@@ -28,11 +29,6 @@ function isUsableWeight(weight: unknown): weight is number {
   return typeof weight === "number" && Number.isFinite(weight) && weight > 0;
 }
 
-/** Each doubling of a container's content adds this much to its default weight. */
-const WEIGHT_PER_DOUBLING = 0.5;
-/** The largest default weight. Weight 4 means twice the width and height of a plain card. */
-const MAX_CONTENT_WEIGHT = 4;
-
 /**
  * The default weight of a node that has `inside` nodes in it, at any depth.
  *
@@ -41,9 +37,15 @@ const MAX_CONTENT_WEIGHT = 4;
  * adding one node somewhere deep inside therefore rarely changes any size, which keeps the
  * map stable while it is edited.
  */
-export function contentWeight(inside: number): number {
+export function contentWeight(
+  inside: number,
+  settings: LayoutConfig = DEFAULT_CONFIG.layout,
+): number {
   if (!(inside > 0)) return 1;
-  return Math.min(MAX_CONTENT_WEIGHT, 1 + WEIGHT_PER_DOUBLING * Math.floor(Math.log2(1 + inside)));
+  return Math.min(
+    settings.maxContentWeight,
+    1 + settings.weightPerDoubling * Math.floor(Math.log2(1 + inside)),
+  );
 }
 
 /** For every node, the number of nodes inside it at any depth. */
@@ -65,6 +67,7 @@ function countInside(index: MapIndex): Int32Array {
 export function computeLayout(
   index: MapIndex,
   links?: Map<number, Array<[number, number, number]>>,
+  settings: LayoutConfig = DEFAULT_CONFIG.layout,
 ): { layout: LayoutTable; problems: Problem[] } {
   const rects = new Float64Array(index.nodes.length * 4);
   const problems: Problem[] = [];
@@ -101,7 +104,7 @@ export function computeLayout(
     const children: LayoutChild[] = kids.map((ix) => {
       const given = index.nodes[ix]!.weight;
       return {
-        weight: isUsableWeight(given) ? given : contentWeight(inside[ix]!),
+        weight: isUsableWeight(given) ? given : contentWeight(inside[ix]!, settings),
         ratio: CARD_RATIO,
       };
     });
@@ -110,6 +113,7 @@ export function computeLayout(
       children,
       links: siblingLinks,
       hints,
+      settings,
     });
 
     // Bounding box of what the strategy produced, in the strategy's units.
@@ -143,7 +147,7 @@ export function computeLayout(
     // stretching, and keep a weight-1 card within the maximum share of the container.
     const areaWidth = CONTENT_BOX.w * CARD_RATIO;
     const areaHeight = CONTENT_BOX.h;
-    const scale = Math.min(areaWidth / boxWidth, areaHeight / boxHeight, MAX_CHILD_WIDTH_FRACTION);
+    const scale = Math.min(areaWidth / boxWidth, areaHeight / boxHeight, settings.maxChildWidth);
     const offsetX = CONTENT_BOX.x * CARD_RATIO + (areaWidth - boxWidth * scale) / 2;
     const offsetY = CONTENT_BOX.y + (areaHeight - boxHeight * scale) / 2;
     kids.forEach((ix, i) => {
@@ -219,11 +223,13 @@ export function resolveLayout(
   index: MapIndex,
   map: CompiledMap,
   links?: Map<number, Array<[number, number, number]>>,
+  settings: LayoutConfig = DEFAULT_CONFIG.layout,
+  ignoreStored = false,
 ): { layout: LayoutTable; problems: Problem[] } {
-  if (map.layout === undefined) return computeLayout(index, links);
+  if (map.layout === undefined || ignoreStored) return computeLayout(index, links, settings);
   const stored = layoutFromJson(index, map.layout);
   if (stored) return { layout: stored, problems: [] };
-  const computed = computeLayout(index, links);
+  const computed = computeLayout(index, links, settings);
   return {
     layout: computed.layout,
     problems: [

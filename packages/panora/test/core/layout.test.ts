@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import fc from "fast-check";
-import { CARD_RATIO, CONTENT_BOX, MAX_CHILD_WIDTH_FRACTION } from "../../src/core/geometry";
+import { DEFAULT_CONFIG } from "../../src/core/config";
+import { CARD_RATIO, CONTENT_BOX } from "../../src/core/geometry";
 import {
   computeLayout,
   contentWeight,
@@ -72,7 +73,7 @@ test("an empty map has a layout with the card ratio as root shape", () => {
 test("a single child is at most half as wide as its container", () => {
   const index = buildIndex({ version: 1, nodes: [n("p"), n("p/only")] });
   expect(rect(computeLayout(index).layout, 1)[2]).toBeLessThanOrEqual(
-    MAX_CHILD_WIDTH_FRACTION + 1e-9,
+    DEFAULT_CONFIG.layout.maxChildWidth + 1e-9,
   );
 });
 

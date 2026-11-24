@@ -16,7 +16,14 @@ import {
   ratioOf,
   type Viewport,
 } from "../core/camera";
-import { DEFAULT_DETAIL, type DetailSettings, hitTest, locationOf } from "../core/detail";
+import {
+  type ConfigOverrides,
+  DEFAULT_CONFIG,
+  overridesSection,
+  type PanoraConfig,
+  resolveConfig,
+} from "../core/config";
+import { hitTest, locationOf } from "../core/detail";
 import { easeInOut, type Flight, flightBetween } from "../core/flight";
 import { keyAction } from "../core/keyboard";
 import { kindOf, resolveKinds } from "../core/kinds";
@@ -139,9 +146,6 @@ const STATUS_TEXT: Readonly<Record<Exclude<MapStatus, "ready">, string>> = {
   error: "This map could not be loaded.",
 };
 
-/** Free space around a node that a flight ends on, as a share of the view's smaller side. */
-const FLY_PADDING_CONTAINER = 0.06;
-const FLY_PADDING_LEAF = 0.2;
 /** Longest payload text shown in the panel; the rest is cut off with a note. */
 const MAX_PAYLOAD_CHARS = 4000;
 
@@ -167,9 +171,6 @@ export function formatPayload(payload: unknown): string {
   return text.length > MAX_PAYLOAD_CHARS ? `${text.slice(0, MAX_PAYLOAD_CHARS)}\n… (cut)` : text;
 }
 
-/** At most this many results are listed under the search box. */
-const MAX_SEARCH_RESULTS = 8;
-
 /** Text symbols that stand for the kind marks in the legend. */
 const MARK_SYMBOLS: Readonly<Record<MarkShape, string>> = {
   square: "■",
@@ -178,9 +179,6 @@ const MARK_SYMBOLS: Readonly<Record<MarkShape, string>> = {
   triangle: "▲",
   bar: "▬",
 };
-
-/** At most this many links are listed per direction in the detail panel. */
-const MAX_PANEL_LINKS = 40;
 
 /**
  * Returns a URL that is safe to put on a link, or null. Only web addresses are accepted:
@@ -197,9 +195,6 @@ export function safeHref(url: unknown): string | null {
   if (scheme) return /^https?$/i.test(scheme[1]!) ? text : null;
   return text;
 }
-
-/** Zoom factor of one press of an on-screen zoom button. */
-const BUTTON_ZOOM_FACTOR = 1.6;
 
 const STYLE = `
 :host { display: block; position: relative; block-size: 480px; overflow: hidden; }
@@ -389,7 +384,10 @@ export class PanoraMapElement extends BaseElement {
   #viewport: Viewport = { width: 0, height: 0 };
   #dpr = 1;
   #theme: Theme = LIGHT_THEME;
-  #detail: DetailSettings = DEFAULT_DETAIL;
+  /** Settings given by the host page. They win over the settings of the map. */
+  #hostConfig: ConfigOverrides | null = null;
+  /** The settings in force: the defaults, changed by the map, then by the host page. */
+  #config: Readonly<PanoraConfig> = DEFAULT_CONFIG;
   #caches = createRenderCaches();
 
   /** The hidden tree that screen readers read and that receives the keyboard focus. */
@@ -510,6 +508,32 @@ export class PanoraMapElement extends BaseElement {
   set data(value: CompiledMap | null) {
     this.#cancelLoad();
     this.#applyData(value);
+  }
+
+  /**
+   * Settings that the host page changes, for example `{ arrows: { maxQuiet: 80 } }`. They
+   * win over the settings in the map. Anything left out keeps the map's value or the default.
+   * Setting this while a map is shown redraws it with the same view.
+   */
+  get config(): ConfigOverrides | null {
+    return this.#hostConfig;
+  }
+
+  set config(value: ConfigOverrides | null) {
+    this.#hostConfig = value ?? null;
+    if (!this.#map) {
+      this.#config = resolveConfig(this.#hostConfig).config;
+      return;
+    }
+    // The layout may change, so the map is built again. The reader keeps the same view.
+    const view = this.getViewState();
+    if (view) this.#pendingView = view;
+    this.#applyData(this.#map);
+  }
+
+  /** All settings in force, after the map's and the host page's changes. */
+  getConfig(): Readonly<PanoraConfig> {
+    return this.#config;
   }
 
   /** URL of a compiled map to load. Mirrors the `src` attribute. */
@@ -706,10 +730,21 @@ export class PanoraMapElement extends BaseElement {
     const index = buildIndex(result.map);
     const { kinds } = resolveKinds(result.map.kinds);
     const links = buildLinks(index, result.map);
+    const { config, problems: configProblems } = resolveConfig(result.map.config, this.#hostConfig);
+    // The map's own settings were checked by the validation; only the host's are new here.
+    const hostProblems = configProblems.slice(resolveConfig(result.map.config).problems.length);
+    if (hostProblems.length > 0) {
+      console.warn("panora-map: some settings of the host page cannot be used.", hostProblems);
+    }
+    this.#config = config;
+    // A layout stored in the map was computed with the map's settings. When the host page
+    // changes layout settings, the stored layout no longer applies and a new one is computed.
     const { layout, problems: layoutProblems } = resolveLayout(
       index,
       result.map,
       siblingLinks(index, links),
+      config.layout,
+      overridesSection(this.#hostConfig, "layout"),
     );
     const warnings = [...result.problems, ...layoutProblems];
     if (warnings.length > 0) {
@@ -817,8 +852,8 @@ export class PanoraMapElement extends BaseElement {
     group.setAttribute("aria-label", "Map controls");
     // The buttons are described as data: symbol, accessible name, action.
     const buttons: ReadonlyArray<readonly [string, string, () => void]> = [
-      ["+", "Zoom in", () => this.#buttonZoom(BUTTON_ZOOM_FACTOR)],
-      ["−", "Zoom out", () => this.#buttonZoom(1 / BUTTON_ZOOM_FACTOR)],
+      ["+", "Zoom in", () => this.#buttonZoom(this.#config.view.zoomStep)],
+      ["−", "Zoom out", () => this.#buttonZoom(1 / this.#config.view.zoomStep)],
       ["↑", "Go up one level", () => void this.#up(true)],
       ["⤢", "Show the whole map", () => void this.#flyToNode(ROOT, true)],
       ["☰", "Map key and filters", () => this.#toggleLegend()],
@@ -969,7 +1004,12 @@ export class PanoraMapElement extends BaseElement {
     if (!this.#scene || !this.#hasSize()) return Promise.resolve();
     const { index, layout } = this.#scene;
     const isLeaf = ix !== ROOT && index.children[ix]!.length === 0;
-    const padding = ix === ROOT ? undefined : isLeaf ? FLY_PADDING_LEAF : FLY_PADDING_CONTAINER;
+    const padding =
+      ix === ROOT
+        ? undefined
+        : isLeaf
+          ? this.#config.view.flyPaddingLeaf
+          : this.#config.view.flyPaddingContainer;
     const target = fitNode(index, layout, ix, this.#viewport, padding);
     // A detached element draws no frames, so a flight there could never finish: move at once.
     if (!this.#animationsEnabled() || !this.isConnected) {
@@ -980,7 +1020,7 @@ export class PanoraMapElement extends BaseElement {
     }
     return new Promise<void>((done) => {
       this.#flight = {
-        flight: flightBetween(this.#camera, target, index, layout),
+        flight: flightBetween(this.#camera, target, index, layout, this.#config.flight),
         target,
         startMs: performance.now(),
         done,
@@ -993,7 +1033,7 @@ export class PanoraMapElement extends BaseElement {
   #up(byReader: boolean): Promise<void> {
     if (!this.#scene || !this.#hasSize()) return Promise.resolve();
     const { index, layout } = this.#scene;
-    let here = locationOf(index, layout, this.#camera, this.#viewport, this.#detail);
+    let here = locationOf(index, layout, this.#camera, this.#viewport, this.#config.detail);
     // A node without children that fills the view is never "open", so the search above does
     // not find it. The reader is then at that node, and up means its container.
     if (here === ROOT && this.#camera.anchor !== ROOT) here = this.#camera.anchor;
@@ -1131,7 +1171,7 @@ export class PanoraMapElement extends BaseElement {
       [pair.from, `From: ${fromLabel}`],
       [pair.to, `To: ${toLabel}`],
     ]);
-    for (const i of members.slice(0, MAX_PANEL_LINKS)) {
+    for (const i of members.slice(0, this.#config.panels.panelLinks)) {
       const link = source[scene.links.original[i]!];
       if (!link) continue;
       const what = [link.kind, link.label].filter(Boolean).join(": ");
@@ -1162,8 +1202,13 @@ export class PanoraMapElement extends BaseElement {
         this.#add(panel, "pre", lines.join("\n"));
       }
     }
-    if (members.length > MAX_PANEL_LINKS) {
-      this.#add(panel, "div", `and ${members.length - MAX_PANEL_LINKS} more`, "note");
+    if (members.length > this.#config.panels.panelLinks) {
+      this.#add(
+        panel,
+        "div",
+        `and ${members.length - this.#config.panels.panelLinks} more`,
+        "note",
+      );
     }
   }
 
@@ -1189,14 +1234,19 @@ export class PanoraMapElement extends BaseElement {
     if (entries.length === 0) return;
     this.#add(panel, "h3", `${title} (${entries.length})`);
     const list = document.createElement("ul");
-    for (const [other, text] of entries.slice(0, MAX_PANEL_LINKS)) {
+    for (const [other, text] of entries.slice(0, this.#config.panels.panelLinks)) {
       const item = document.createElement("li");
       this.#addNodeButton(item, other, text);
       list.append(item);
     }
     panel.append(list);
-    if (entries.length > MAX_PANEL_LINKS) {
-      this.#add(panel, "div", `and ${entries.length - MAX_PANEL_LINKS} more`, "note");
+    if (entries.length > this.#config.panels.panelLinks) {
+      this.#add(
+        panel,
+        "div",
+        `and ${entries.length - this.#config.panels.panelLinks} more`,
+        "note",
+      );
     }
   }
 
@@ -1213,7 +1263,7 @@ export class PanoraMapElement extends BaseElement {
       return;
     }
     list.hidden = false;
-    const found = findNodes(scene.index, text, MAX_SEARCH_RESULTS);
+    const found = findNodes(scene.index, text, this.#config.panels.searchResults);
     if (found.length === 0) {
       this.#add(list, "li", "Nothing found", "none");
       return;
@@ -1459,7 +1509,9 @@ export class PanoraMapElement extends BaseElement {
     } else if (action.kind === "fit") {
       void this.#flyToNode(ROOT, true);
     } else {
-      this.#buttonZoom(action.factor);
+      // The key says the direction; the size of the step is a setting.
+      const step = this.#config.view.zoomStep;
+      this.#buttonZoom(action.factor > 1 ? step : 1 / step);
     }
   }
 
@@ -1468,7 +1520,7 @@ export class PanoraMapElement extends BaseElement {
   #nodeAt(px: number, py: number): number | null {
     if (!this.#scene || !this.#hasSize()) return null;
     const { index, layout } = this.#scene;
-    return hitTest(index, layout, this.#camera, this.#viewport, this.#detail, px, py);
+    return hitTest(index, layout, this.#camera, this.#viewport, this.#config.detail, px, py);
   }
 
   #nodeDetail(ix: number | null): NodeEventDetail {
@@ -1676,7 +1728,7 @@ export class PanoraMapElement extends BaseElement {
     }
     // Arrows are grouped first, because the focus highlight on the cards depends on them.
     const scene = this.#scene;
-    scene.placements.begin(this.#camera, this.#viewport, this.#detail);
+    scene.placements.begin(this.#camera, this.#viewport, this.#config.detail);
     groupLinks(scene.index, scene.links, scene.placements, scene.groups, this.#hiddenKindFlags);
     // The focus is, in this order: the hovered node, the selected arrow, the selected node.
     const focus = this.#hovered ?? (this.#selectedLink ? null : this.#selected);
@@ -1697,7 +1749,8 @@ export class PanoraMapElement extends BaseElement {
       viewport: this.#viewport,
       dpr: this.#dpr,
       theme: this.#theme,
-      detail: this.#detail,
+      detail: this.#config.detail,
+      text: this.#config.text,
       selected: this.#selected,
       hovered: this.#hovered,
       cursor: this.#keyboardActive ? this.#cursor : null,
@@ -1721,6 +1774,8 @@ export class PanoraMapElement extends BaseElement {
         style: this.getAttribute("link-style") === "curved" ? "curved" : "orthogonal",
         edgeLabels: this.#edgeLabels,
         index: scene.index,
+        settings: this.#config.arrows,
+        centreInset: this.#config.view.centreInset,
       },
       this.#caches,
     );

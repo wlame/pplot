@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
+import { DEFAULT_CONFIG } from "../../src/core/config";
 import { buildLinks, type FramePlacements, type LinkGroup } from "../../src/core/links";
 import { buildIndex } from "../../src/core/tree";
 import type { CompiledMap } from "../../src/core/types";
 import { createRenderCaches } from "../../src/viewer/render";
-import { type ArrowShape, drawLinks, MAX_QUIET_ARROWS } from "../../src/viewer/render-links";
+import { type ArrowShape, drawLinks } from "../../src/viewer/render-links";
 import { LIGHT_THEME } from "../../src/viewer/theme";
 import { n } from "../fixtures";
 import { fakeContext } from "./fake-context";
@@ -73,7 +74,7 @@ test("arrows in the centre of the view win over heavier arrows at its border", (
     weights.push(1);
   }
   const { shapes } = drawPairs(rects, weights);
-  expect(shapes.length).toBe(MAX_QUIET_ARROWS);
+  expect(shapes.length).toBe(DEFAULT_CONFIG.arrows.maxQuiet);
   const drawn = new Set(shapes.map((shape) => shape.key));
   for (let key = 50; key < 55; key++) expect(drawn.has(key)).toBe(true);
 });

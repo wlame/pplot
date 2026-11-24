@@ -37,9 +37,6 @@ export const CONTENT_BOX: Readonly<Box> = Object.freeze({
 /** Width divided by height of the content box, in pixels. */
 export const CONTENT_RATIO = (CARD_RATIO * CONTENT_BOX.w) / CONTENT_BOX.h;
 
-/** A child of weight 1 is never wider than this share of its container. */
-export const MAX_CHILD_WIDTH_FRACTION = 0.56;
-
 /** Limits `value` to the range from `low` to `high`. */
 export function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));

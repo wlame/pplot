@@ -19,6 +19,8 @@ import {
   siblingLinks,
   type Stat,
   type Tone,
+  mergeOverrides,
+  resolveConfig,
   validateMap,
 } from "../../panora/src/core/index";
 
@@ -41,6 +43,8 @@ export interface CompilerHost {
 export interface CompileOptions {
   /** Compute the layout and store it in the result. Default true. */
   layout?: boolean;
+  /** Viewer settings from outside the map source. They win over `config` in the root file. */
+  config?: unknown;
 }
 
 export interface CompileResult {
@@ -119,6 +123,8 @@ export function compileMap(
   /** Mount points whose existence is checked once all files are read. */
   const mounts: Array<{ id: string; file: string }> = [];
   let title: string | undefined;
+  /** The `config` of the root file, as written. It is checked when the map is validated. */
+  let rootConfig: unknown;
 
   const error = (file: string, code: string, message: string) =>
     problems.push({ severity: "error", code, message, file });
@@ -295,6 +301,16 @@ export function compileMap(
     inProgress.add(path);
 
     if (includedFrom === null && typeof document.title === "string") title = document.title;
+    if (document.config !== undefined) {
+      if (includedFrom === null) rootConfig = document.config;
+      else
+        problems.push({
+          severity: "warning",
+          code: "bad-config",
+          message: `The file ${path} has a "config" section. Only the root file may have one; it is ignored.`,
+          file: path,
+        });
+    }
 
     if (isObject(document.kinds)) {
       for (const [name, def] of Object.entries(document.kinds)) {
@@ -381,6 +397,22 @@ export function compileMap(
   if (title !== undefined) draft.title = title;
   if (links.length > 0) draft.links = links;
   if (Object.keys(kinds).length > 0) draft.kinds = kinds;
+  // Settings: the root file's, then those given from outside. Unusable values are reported
+  // here and left out of the result.
+  for (const [source, given] of [
+    [rootFile, rootConfig],
+    ["the settings given to the compiler", options.config],
+  ] as const) {
+    for (const problem of resolveConfig(given).problems) {
+      problems.push({
+        severity: "warning",
+        code: "bad-config",
+        message: `${problem.message} (in ${source})`,
+      });
+    }
+  }
+  const config = mergeOverrides(rootConfig, options.config);
+  if (Object.keys(config).length > 0) draft.config = config;
 
   // The same validation that the viewer runs. It catches unknown link ends, unknown kinds
   // and links that cannot be drawn. Its findings are attached to the source file when known.
@@ -410,7 +442,11 @@ export function compileMap(
   if (options.layout !== false) {
     const index = buildIndex(draft);
     const table = buildLinks(index, draft);
-    const { layout, problems: layoutProblems } = computeLayout(index, siblingLinks(index, table));
+    const { layout, problems: layoutProblems } = computeLayout(
+      index,
+      siblingLinks(index, table),
+      resolveConfig(draft.config).config.layout,
+    );
     for (const problem of layoutProblems)
       problems.push({ ...problem, file: fileOf(problem, nodeFile, linkFile) });
     draft.layout = layoutToJson(index, layout);

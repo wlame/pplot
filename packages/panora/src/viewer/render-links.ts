@@ -3,6 +3,7 @@
  */
 import type { Viewport } from "../core/camera";
 import { inCentre, touchesCentre } from "../core/centre";
+import { type ArrowConfig, DEFAULT_CONFIG } from "../core/config";
 import { clamp } from "../core/geometry";
 import {
   exitPoint,
@@ -45,6 +46,10 @@ export interface LinkFrame {
    * always curved.
    */
   style?: "orthogonal" | "curved";
+  /** The arrow settings in force. The defaults are used when they are not given. */
+  settings?: ArrowConfig;
+  /** The margin of the centre of the view. The default is used when it is not given. */
+  centreInset?: number;
 }
 
 /** A label at the edge of the view that names an arrow end which is off screen. */
@@ -75,8 +80,6 @@ export function edgeLabelAt(labels: readonly EdgeLabel[], px: number, py: number
 /** Distance of edge labels from the border of the view, and their largest text width. */
 const EDGE_LABEL_INSET_PX = 16;
 const EDGE_LABEL_MAX_TEXT_PX = 150;
-/** Without a focus, edge labels are drawn only when there are at most this many. */
-const MAX_QUIET_EDGE_LABELS = 10;
 
 /** The line of one drawn arrow, as corner points in CSS pixels. A curve is stored as short pieces. */
 export interface ArrowShape {
@@ -90,8 +93,6 @@ export interface ArrowShape {
 export const ARROW_HIT_PX = 7;
 /** A curve is stored as this many short straight pieces. */
 const CURVE_PIECES = 16;
-/** Radius of the rounded corners of a right-angle arrow. */
-const CORNER_RADIUS_PX = 8;
 
 /**
  * The arrow nearest to a point, if one is within {@link ARROW_HIT_PX}. Returns its key.
@@ -123,22 +124,9 @@ export function arrowAt(shapes: readonly ArrowShape[], px: number, py: number): 
   return best;
 }
 
-/** At most this many arrows are drawn in one frame; the rest is counted and reported. */
-export const MAX_ARROWS = 600;
-/**
- * Without a focus, only this many of the strongest arrows are drawn, so that the overview
- * stays readable. Pointing at an item shows all of its arrows.
- */
-export const MAX_QUIET_ARROWS = 40;
-/** Strength of an ordinary arrow, and of an arrow that is not related to the focus. */
-const QUIET_ALPHA = 0.45;
-const DIMMED_ALPHA = 0.12;
 /** How far the curve bows away from the straight line, as a share of its length. */
 const BOW_FRACTION = 0.08;
 const MIN_ARROW_LENGTH_PX = 6;
-/** An arrow shorter than this carries no pill. Neighbouring cards are often this close. */
-const MIN_CAPTION_LENGTH_PX = 56;
-const CAPTION_FONT_PX = 11;
 /** A caption may take up to this share of its arrow's length. */
 const CAPTION_SHARE = 0.85;
 /** Positions along an arrow (0 = start, 1 = end) that a pill tries, in this order. */
@@ -234,6 +222,8 @@ export function drawLinks(
   caches: RenderCaches,
 ): { drawn: number; omitted: number } {
   const { groups, placements, viewport, theme, emphasis } = frame;
+  const arrows = frame.settings ?? DEFAULT_CONFIG.arrows;
+  const centreInset = frame.centreInset ?? DEFAULT_CONFIG.view.centreInset;
   if (frame.shapes) frame.shapes.length = 0;
   if (frame.edgeLabels) frame.edgeLabels.length = 0;
   if (groups.size === 0) return { drawn: 0, omitted: 0 };
@@ -241,13 +231,13 @@ export function drawLinks(
   // Choose what to draw. Over the budget, the heaviest arrows win; related arrows always stay.
   let entries = [...groups.entries()];
   let omitted = 0;
-  if (entries.length > MAX_ARROWS) {
+  if (entries.length > arrows.maxDrawn) {
     const isRelated = (key: number) => emphasis?.groups.has(key) ?? false;
     entries.sort(
       (a, b) => Number(isRelated(b[0])) - Number(isRelated(a[0])) || b[1].weight - a[1].weight,
     );
-    omitted = entries.length - MAX_ARROWS;
-    entries = entries.slice(0, MAX_ARROWS);
+    omitted = entries.length - arrows.maxDrawn;
+    entries = entries.slice(0, arrows.maxDrawn);
   }
   // Without a focus only the strongest arrows are drawn. `hidden` counts the rest.
   let hidden = 0;
@@ -273,18 +263,20 @@ export function drawLinks(
         placements.width[ix]!,
         placements.height[ix]!,
         viewport,
+        centreInset,
       );
-    if (touches(a) || touches(b) || inCentre(midX, midY, viewport)) centralKeys.add(key);
+    if (touches(a) || touches(b) || inCentre(midX, midY, viewport, centreInset))
+      centralKeys.add(key);
   }
-  if (!focused && entries.length > MAX_QUIET_ARROWS) {
+  if (!focused && entries.length > arrows.maxQuiet) {
     entries.sort(
       (a, b) =>
         Number(centralKeys.has(b[0])) - Number(centralKeys.has(a[0])) ||
         b[1].weight - a[1].weight ||
         a[0] - b[0],
     );
-    hidden = entries.length - MAX_QUIET_ARROWS;
-    entries = entries.slice(0, MAX_QUIET_ARROWS);
+    hidden = entries.length - arrows.maxQuiet;
+    entries = entries.slice(0, arrows.maxQuiet);
   }
   const total = groups.size;
   if (emphasis) {
@@ -341,6 +333,7 @@ export function drawLinks(
       horizontalSide ? placements.top[node]! : placements.left[node]!,
       horizontalSide ? placements.height[node]! : placements.width[node]!,
       users.length,
+      arrows.portSpacing,
     );
     users.forEach((user, i) => {
       (user.isFrom ? portFrom : portTo).set(user.key, positions[i]!);
@@ -427,7 +420,10 @@ export function drawLinks(
     planned.push(plan);
   }
   // Middle pieces that would lie on each other move into lanes side by side.
-  separateLanes(planned.map((plan) => (plan.rightAngled ? plan.points : null)));
+  separateLanes(
+    planned.map((plan) => (plan.rightAngled ? plan.points : null)),
+    arrows.laneSpacing,
+  );
 
   // A right-angle route may reach far outside the view. Its points are pulled onto a box
   // around the view. Because every piece is horizontal or vertical, this changes nothing
@@ -462,7 +458,7 @@ export function drawLinks(
   ctx.setLineDash([]);
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
-  const font = `500 ${CAPTION_FONT_PX}px ${theme.font}`;
+  const font = `500 ${arrows.captionSize}px ${theme.font}`;
   ctx.font = font;
   const measure = (text: string): number => {
     const cacheKey = `${font}\n${text}`;
@@ -487,7 +483,7 @@ export function drawLinks(
     const { key, group, points, related, hovered } = plan;
     const a = group.from;
     const b = group.to;
-    const base = emphasis ? (related ? 1 : DIMMED_ALPHA) : QUIET_ALPHA;
+    const base = emphasis ? (related ? 1 : arrows.dimmedOpacity) : arrows.quietOpacity;
     const color = related ? theme.accent : theme.link;
     const lineWidth = Math.min(4, 1 + Math.log2(group.count) * 0.6) + (hovered ? 1 : 0);
     const last = points.length - 2;
@@ -501,7 +497,7 @@ export function drawLinks(
     if (plan.rightAngled) {
       // Each inner corner is rounded: arcTo draws to the corner and bends towards the next point.
       for (let i = 2; i < last; i += 2) {
-        ctx.arcTo(points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!, CORNER_RADIUS_PX);
+        ctx.arcTo(points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!, arrows.cornerRadius);
       }
       ctx.lineTo(points[last]!, points[last + 1]!);
     } else {
@@ -572,7 +568,7 @@ export function drawLinks(
     for (let i = 2; i < visible.length; i += 2) {
       pathLength += Math.hypot(visible[i]! - visible[i - 2]!, visible[i + 1]! - visible[i - 1]!);
     }
-    if (pathLength < MIN_CAPTION_LENGTH_PX) continue;
+    if (pathLength < arrows.minCaptionLength) continue;
     if (!plan.rightAngled && (plan.startCut || plan.endCut)) continue;
     if (emphasis && !related) continue;
     const single = frame.source[frame.links.original[group.firstLink]!];
@@ -598,7 +594,7 @@ export function drawLinks(
     // Find a free place for the pill along the arrow: the middle first, then towards the
     // ends. A place is free when the pill covers no card and no pill placed before it.
     const pillW = textWidth + 12 + PILL_SPACING_PX;
-    const pillH = CAPTION_FONT_PX + 7 + PILL_SPACING_PX;
+    const pillH = arrows.captionSize + 7 + PILL_SPACING_PX;
     const overlaps = (x: number, y: number, l: number, t: number, w: number, h: number) =>
       x - pillW / 2 < l + w && x + pillW / 2 > l && y - pillH / 2 < t + h && y + pillH / 2 > t;
     let placedX = Number.NaN;
@@ -606,8 +602,8 @@ export function drawLinks(
     // Positions inside the centre of the view are tried first.
     const candidates = PILL_POSITIONS.map((t) => pointAlong(visible, t));
     const ordered = [
-      ...candidates.filter(([x, y]) => inCentre(x, y, viewport)),
-      ...candidates.filter(([x, y]) => !inCentre(x, y, viewport)),
+      ...candidates.filter(([x, y]) => inCentre(x, y, viewport, centreInset)),
+      ...candidates.filter(([x, y]) => !inCentre(x, y, viewport, centreInset)),
     ];
     for (const [px, py] of ordered) {
       let free = !overlaps(px, py, ...rectOf(a)) && !overlaps(px, py, ...rectOf(b));
@@ -639,7 +635,7 @@ export function drawLinks(
   ctx.lineWidth = 1;
   for (const [caption, mx, my, textWidth, alpha, related] of captions) {
     const pillWidth = textWidth + 12;
-    const pillHeight = CAPTION_FONT_PX + 7;
+    const pillHeight = arrows.captionSize + 7;
     ctx.globalAlpha = alpha;
     ctx.beginPath();
     ctx.roundRect(mx - pillWidth / 2, my - pillHeight / 2, pillWidth, pillHeight, pillHeight / 2);
@@ -654,7 +650,7 @@ export function drawLinks(
   // Labels for ends that are off screen: the name of the node, where the arrow leaves the
   // view. With a focus only the related ones are shown; without one, only when they are few.
   const wanted = offScreen.filter(([, , , related]) => (emphasis ? related : true));
-  if (emphasis || frame.hoveredGroup != null || wanted.length <= MAX_QUIET_EDGE_LABELS) {
+  if (emphasis || frame.hoveredGroup != null || wanted.length <= arrows.maxEdgeLabels) {
     const seen = new Set<number>();
     ctx.lineWidth = 1;
     for (const [node, fromX, fromY, related, outgoing, exact] of wanted) {
@@ -682,7 +678,7 @@ export function drawLinks(
       if (label === "") continue;
       const textWidth = measure(label);
       const width = textWidth + 14;
-      const height = CAPTION_FONT_PX + 9;
+      const height = arrows.captionSize + 9;
       // Keep the whole label inside the view.
       const left = Math.max(4, Math.min(viewport.width - width - 4, at[0] - width / 2));
       const top = Math.max(4, Math.min(viewport.height - height - 4, at[1] - height / 2));
@@ -705,7 +701,7 @@ export function drawLinks(
   if (hidden > 0 && omitted === 0) {
     // Never drop links silently: say that only the strongest are shown, and how to see the rest.
     ctx.fillText(
-      `Showing the strongest ${MAX_QUIET_ARROWS} of ${total} links. Point at an item to see all of its links.`,
+      `Showing the strongest ${arrows.maxQuiet} of ${total} links. Point at an item to see all of its links.`,
       12,
       viewport.height - 14,
     );

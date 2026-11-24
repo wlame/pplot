@@ -12,19 +12,13 @@
  *
  * Every tie is broken by declared order, so the result is deterministic.
  */
+import { DEFAULT_CONFIG } from "../config";
 import { scaleForWeight } from "./grid";
 import type { LayoutRequest, LayoutStrategy } from "./strategy";
 
-/** Space between layers and between cards in a layer, as shares of the cell size. */
-const CARD_GAP_FRACTION = 0.16;
-/**
- * The space between two layers depends on how many arrows run through it: a quiet gap is
- * narrow, a busy one is wide enough for its arrows to run side by side. All three values
- * are shares of the largest card's size along the flow.
- */
-const LAYER_GAP_BASE = 0.22;
-const LAYER_GAP_PER_ARROW = 0.045;
-const LAYER_GAP_MAX = 0.45;
+// The gaps come from the layout settings. The space between two layers depends on how many
+// arrows run through it: a quiet gap is narrow, a busy one is wide enough for its arrows to
+// run side by side.
 /**
  * How much better (on the logarithmic misfit scale) an arrangement must fit the space before
  * a layer is split into several columns, or before the flow is turned by 90 degrees.
@@ -33,12 +27,6 @@ const SPLIT_GAIN = 0.1;
 const TURN_GAIN = 0.3;
 /** The same for wrapping a long flow into one more band. */
 const WRAP_GAIN = 0.25;
-/** A flow with fewer layers than this is never wrapped. */
-const MIN_COLUMNS_TO_WRAP = 5;
-/** A flow is wrapped into at most this many bands. */
-const MAX_BANDS = 4;
-/** Space between two bands, as a share of the largest card: wider than the space between cards. */
-const BAND_GAP_FRACTION = 0.5;
 /** How many times the ordering sweeps down and up the layers. */
 const ORDERING_SWEEPS = 6;
 
@@ -127,6 +115,7 @@ function orderLayers(layers: number[][], neighbours: number[][], count: number):
 
 /** Lays children out in layers along their links. Falls back to one layer when there are no links. */
 export const layeredLayout: LayoutStrategy = (request: LayoutRequest): Float64Array => {
+  const settings = request.settings ?? DEFAULT_CONFIG.layout;
   const { children, links, hints, targetRatio } = request;
   const count = children.length;
   const rects = new Float64Array(count * 4);
@@ -189,8 +178,8 @@ export const layeredLayout: LayoutStrategy = (request: LayoutRequest): Float64Ar
     const alongOf = (node: number) => (flowRight ? sizes[node]!.width : sizes[node]!.height);
     const acrossOf = (node: number) => (flowRight ? sizes[node]!.height : sizes[node]!.width);
     const alongUnit = flowRight ? largestWidth : largestHeight;
-    const cardGap = (flowRight ? largestHeight : largestWidth) * CARD_GAP_FRACTION;
-    const bandGap = (flowRight ? largestHeight : largestWidth) * BAND_GAP_FRACTION;
+    const cardGap = (flowRight ? largestHeight : largestWidth) * settings.cardGap;
+    const bandGap = (flowRight ? largestHeight : largestWidth) * settings.bandGap;
 
     // Split layers that are longer than the cap into equal pieces, side by side.
     const columns: number[][] = [];
@@ -216,7 +205,10 @@ export const layeredLayout: LayoutStrategy = (request: LayoutRequest): Float64Ar
     }
     const gapAfter = (column: number) =>
       alongUnit *
-      Math.min(LAYER_GAP_MAX, LAYER_GAP_BASE + LAYER_GAP_PER_ARROW * arrowsThrough[column]!);
+      Math.min(
+        settings.layerGapMax,
+        settings.layerGap + settings.layerGapPerArrow * arrowsThrough[column]!,
+      );
     const perBand = Math.ceil(columns.length / bandCount);
     const placed = new Float64Array(count * 4);
     let totalAlong = 0;
@@ -268,12 +260,12 @@ export const layeredLayout: LayoutStrategy = (request: LayoutRequest): Float64Ar
   let bestCost = Math.abs(Math.log(best.width / best.height / targetRatio));
   for (const flowRight of directions) {
     for (let cap = tallest; cap >= 1; cap--) {
-      for (let bands = 1; bands <= MAX_BANDS; bands++) {
+      for (let bands = 1; bands <= settings.maxBands; bands++) {
         const candidate = arrange(flowRight, cap, bands);
         // A short flow stays in one line: it is easier to follow than a wrapped one.
         if (
           bands > 1 &&
-          (candidate.columnCount < MIN_COLUMNS_TO_WRAP || bands > candidate.columnCount)
+          (candidate.columnCount < settings.minColumnsToWrap || bands > candidate.columnCount)
         ) {
           break;
         }

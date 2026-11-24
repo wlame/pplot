@@ -1190,6 +1190,36 @@ test("only the strongest arrows are drawn until an item is in focus, and the map
   expect(curves() - before).toBe(60); // with the hub in focus, all of its arrows are drawn
 });
 
+// ---- Settings --------------------------------------------------------------------
+
+test("the map and the host page can change settings; the host page wins", async () => {
+  const nodes = [n("hub"), ...Array.from({ length: 60 }, (_, i) => n(`leaf${i}`))];
+  const links = Array.from({ length: 60 }, (_, i) => ({ from: "hub", to: `leaf${i}` }));
+  const el = await ready({ version: 1, nodes, links, config: { arrows: { maxQuiet: 10 } } });
+  const curves = () => curveCount(el);
+  expect(el.getConfig().arrows.maxQuiet).toBe(10);
+  expect(await curves()).toBe(10);
+  el.config = { arrows: { maxQuiet: 25 } };
+  expect(el.getConfig().arrows.maxQuiet).toBe(25);
+  expect(await curves()).toBe(25);
+  el.config = null;
+  expect(await curves()).toBe(10);
+});
+
+test("layout settings of the host page replace a layout stored in the map", async () => {
+  const map: CompiledMap = {
+    version: 1,
+    nodes: [n("box"), n("box/a"), n("box/b"), n("box/c"), n("box/d")],
+  };
+  const el = await ready(map);
+  const before = el.getViewState();
+  el.config = { layout: { gridGap: 1.8 } };
+  await nextFrame();
+  expect(el.status).toBe("ready");
+  // The reader keeps the same view while the cards inside are arranged anew.
+  expect(el.getViewState()).toEqual(before);
+});
+
 // ---- Legend and filters ----------------------------------------------------------
 
 /** A map with two link kinds, a link without a kind, and tags. */

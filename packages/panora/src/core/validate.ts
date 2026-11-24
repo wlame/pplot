@@ -3,6 +3,7 @@
  * hand or by another program. Validation never throws and always terminates; it returns a
  * list of problems instead.
  */
+import { resolveConfig } from "./config";
 import { resolveKinds } from "./kinds";
 import type { CompiledMap, KindDef, MapLink, MapNode, Problem, ValidationResult } from "./types";
 
@@ -74,6 +75,10 @@ export function validateMap(input: unknown): ValidationResult {
   const links = (input.links ?? []) as unknown as MapLink[];
   const problems: Problem[] = [];
   const { kinds, problems: kindProblems } = resolveKinds(input.kinds as Record<string, KindDef>);
+  // Settings that cannot be used are reported; the viewer then uses its defaults for them.
+  for (const problem of resolveConfig(input.config).problems) {
+    problems.push({ severity: "warning", code: "bad-config", message: problem.message });
+  }
 
   // First pass: collect the ids, so that a parent may appear after its child in the list.
   // A Map (not a plain object) keeps ids such as "__proto__" harmless.

@@ -319,11 +319,16 @@ export const PORT_SPACING_PX = 9;
  * `size` long. The ends are spread around the middle, a fixed distance apart, and squeezed
  * evenly when the side is too short for that. Position `i` is for the i-th end in order.
  */
-export function spreadPorts(start: number, size: number, count: number): number[] {
+export function spreadPorts(
+  start: number,
+  size: number,
+  count: number,
+  portSpacing = PORT_SPACING_PX,
+): number[] {
   if (count <= 0) return [];
   const margin = Math.min(10, size * 0.2);
   const room = Math.max(0, size - 2 * margin);
-  const spacing = count > 1 ? Math.min(PORT_SPACING_PX, room / (count - 1)) : 0;
+  const spacing = count > 1 ? Math.min(portSpacing, room / (count - 1)) : 0;
   const first = start + size / 2 - (spacing * (count - 1)) / 2;
   return Array.from({ length: count }, (_, i) => first + i * spacing);
 }
@@ -340,7 +345,10 @@ export const LANE_SPACING_PX = 6;
  * to both sides, until it is clear of the pieces placed before it. A piece never moves past
  * the ends of its own route.
  */
-export function separateLanes(routes: readonly (number[] | null)[]): void {
+export function separateLanes(
+  routes: readonly (number[] | null)[],
+  laneSpacing = LANE_SPACING_PX,
+): void {
   interface Piece {
     route: number[];
     vertical: boolean;
@@ -365,22 +373,22 @@ export function separateLanes(routes: readonly (number[] | null)[]): void {
       low: Math.min(a, b),
       high: Math.max(a, b),
       position,
-      min: Math.min(startMain, endMain) + LANE_SPACING_PX,
-      max: Math.max(startMain, endMain) - LANE_SPACING_PX,
+      min: Math.min(startMain, endMain) + laneSpacing,
+      max: Math.max(startMain, endMain) - laneSpacing,
     };
     const clashes = (at: number) =>
       placed.some(
         (other) =>
           other.vertical === piece.vertical &&
-          Math.abs(other.position - at) < LANE_SPACING_PX - 0.01 &&
+          Math.abs(other.position - at) < laneSpacing - 0.01 &&
           other.low < piece.high &&
           piece.low < other.high,
       );
     if (clashes(piece.position)) {
       // Try lanes on both sides, nearest first: +1, -1, +2, -2, ...
       for (let step = 1; step <= 12; step++) {
-        const up = position + step * LANE_SPACING_PX;
-        const down = position - step * LANE_SPACING_PX;
+        const up = position + step * laneSpacing;
+        const down = position - step * laneSpacing;
         if (up <= piece.max && !clashes(up)) {
           piece.position = up;
           break;

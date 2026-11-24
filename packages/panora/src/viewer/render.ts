@@ -5,6 +5,7 @@
  * that records the calls.
  */
 import type { Camera, Viewport } from "../core/camera";
+import { DEFAULT_CONFIG, type TextConfig } from "../core/config";
 import { type DetailSettings, MIN_VISIBLE_ALPHA, walkDetail } from "../core/detail";
 import { clamp, HEADER_FRACTION } from "../core/geometry";
 import { kindOf } from "../core/kinds";
@@ -59,6 +60,8 @@ export interface Frame {
   dpr: number;
   theme: Theme;
   detail: DetailSettings;
+  /** The text settings in force. The defaults are used when they are not given. */
+  text?: TextConfig;
   /** Index of the selected node, or null. It gets an accent border. */
   selected: number | null;
   /** Index of the node under the pointer, or null. It gets a stronger border. */
@@ -107,14 +110,10 @@ const CORNER_RADIUS_FRACTION = 0.06;
 /** Title size as a share of the card width: larger on a plain card, which shows little else. */
 const PLAIN_TITLE_FRACTION = 0.085;
 const RICH_TITLE_FRACTION = 0.07;
-/** Limits of the title size in pixels. Text grows with the card between them. */
-const TITLE_RANGE = [10, 24] as const;
 /** An open container's title: a share of the header band, within these pixel limits. */
 const HEADER_FONT_FRACTION = 0.55;
-const HEADER_FONT_RANGE = [10, 14] as const;
 /** Size of all secondary text (subtitle, summary, list, footer) relative to the title. */
 const SMALL_TEXT_FRACTION = 0.62;
-const SMALL_TEXT_RANGE = [9, 14] as const;
 const LINE_HEIGHT = 1.4;
 /** Card widths from which the subtitle and footer, the summary, and the preview list appear. */
 const MIN_SUBTITLE_PX = 110;
@@ -122,7 +121,6 @@ const MIN_SUMMARY_PX = 170;
 const MIN_PREVIEW_PX = 150;
 /** The footer appears when the card is at least this many title sizes high. */
 const MIN_FOOTER_HEIGHT_FACTOR = 4.2;
-const SUMMARY_MAX_LINES = 3;
 /** Wrap widths are rounded down to this step, so that zooming does not re-wrap every frame. */
 const WRAP_WIDTH_STEP = 8;
 /** The mark is this share of the font size, and this far from the text. */
@@ -199,6 +197,7 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
     emphasis,
   } = frame;
   const pass = frame.pass ?? "all";
+  const textSizes = frame.text ?? DEFAULT_CONFIG.text;
   // From here on all coordinates are CSS pixels; the transform maps them to device pixels.
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.globalAlpha = 1;
@@ -281,11 +280,18 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
     // ---- Title (with the kind mark, and the badge at the right) ----
     const closedFont = clamp(
       width * (isRich ? RICH_TITLE_FRACTION : PLAIN_TITLE_FRACTION),
-      ...TITLE_RANGE,
+      textSizes.titleMin,
+      textSizes.titleMax,
     );
-    const headerFont = clamp(headerHeight * HEADER_FONT_FRACTION, ...HEADER_FONT_RANGE);
+    const headerFont = clamp(
+      headerHeight * HEADER_FONT_FRACTION,
+      textSizes.headerMin,
+      textSizes.headerMax,
+    );
     const titleFont = roundToStep(lerp(closedFont, headerFont, titleMove));
-    const small = roundToStep(clamp(closedFont * SMALL_TEXT_FRACTION, ...SMALL_TEXT_RANGE));
+    const small = roundToStep(
+      clamp(closedFont * SMALL_TEXT_FRACTION, textSizes.smallMin, textSizes.smallMax),
+    );
 
     let badgeWidth = 0;
     if (isRich && node.badge && showBody) {
@@ -305,7 +311,11 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
     let summaryLines: string[] = [];
     if (node.summary && showBody && width >= MIN_SUMMARY_PX) {
       setFont(summaryFont, 400);
-      summaryLines = wrapped(node.summary, inner, isRich ? 2 : SUMMARY_MAX_LINES);
+      summaryLines = wrapped(
+        node.summary,
+        inner,
+        isRich ? Math.min(2, textSizes.summaryLines) : textSizes.summaryLines,
+      );
       setFont(titleFont, 500);
     }
     const summaryHeight = summaryLines.length * summaryFont * LINE_HEIGHT;

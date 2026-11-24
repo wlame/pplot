@@ -4,6 +4,7 @@
  * A compiled map is a flat list of nodes (a tree through `parentId`), a list of links between
  * nodes, a table of kinds, and optionally a precomputed layout.
  */
+import type { ConfigOverrides } from "./config";
 
 /**
  * Full id of a node: the local ids from the top of the tree, joined by "/".
@@ -131,6 +132,8 @@ export interface CompiledMap {
   links?: MapLink[];
   kinds?: Record<string, KindDef>;
   layout?: LayoutJson;
+  /** Settings of the viewer that this map changes. Anything left out keeps its default. */
+  config?: ConfigOverrides;
 }
 
 /** Machine-readable reason of a problem. Stable, so a host page can react to it. */
@@ -150,6 +153,7 @@ export type ProblemCode =
   | "bad-weight"
   | "bad-layout"
   | "unknown-layout"
+  | "bad-config"
   | "load-failed";
 
 /** One finding about a map. An "error" makes the map unusable; a "warning" does not. */

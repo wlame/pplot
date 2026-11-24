@@ -187,6 +187,33 @@ Rules:
 The compiler reports every problem with the file it is in: duplicate ids, unknown link
 ends, include cycles, files outside the map's folder, unknown kinds.
 
+## Settings
+
+Every tuning number of the viewer is a setting with a default and a permitted range: when a
+container opens, the gaps of the layouts, how many arrows are drawn, text sizes, the length
+of animated moves, and more. Print all of them, with their meaning, as a ready settings file:
+
+```bash
+just panora config
+```
+
+Settings can be changed in three places. A later place wins over an earlier one:
+
+1. the `config:` section of the root map file;
+2. a settings file given to the compiler: `just panora compile map.yaml --out=map.json --config=settings.yaml`;
+3. the `config` property of the element: `map.config = { arrows: { maxQuiet: 80 } }`.
+
+```yaml
+panora: 1
+config:
+  detail: { openStart: 0.3, openEnd: 0.5 } # containers open later
+  arrows: { maxQuiet: 80 } # more arrows at the overview
+  layout: { cardGap: 0.25 } # more room between cards
+```
+
+Anything left out keeps its default. A value that cannot be used is reported as a warning
+and skipped. `getConfig()` on the element returns all settings in force.
+
 ## Using the viewer
 
 ```html

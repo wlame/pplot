@@ -86,3 +86,33 @@ test("every sample map in samples/ compiles without errors or warnings", () => {
     expect(result.map!.nodes.length).toBeGreaterThan(0);
   }
 });
+
+test("config prints every setting with its default as YAML", async () => {
+  const result = await run("config");
+  expect(result.code).toBe(0);
+  const printed = Bun.YAML.parse(result.out) as Record<string, Record<string, number>>;
+  expect(printed.arrows!.maxQuiet).toBe(40);
+  expect(printed.detail!.openStart).toBe(0.24);
+});
+
+test("--config reads settings from a file, and a missing file is a usage error", async () => {
+  const settings = join(dir, "settings.yaml");
+  writeFileSync(settings, "arrows:\n  maxQuiet: 75\n");
+  const target = join(dir, "with-settings.json");
+  const result = await run(
+    "compile",
+    join(dir, "panora.yaml"),
+    `--out=${target}`,
+    `--config=${settings}`,
+  );
+  expect(result.code).toBe(0);
+  expect(JSON.parse(readFileSync(target, "utf8")).config).toEqual({ arrows: { maxQuiet: 75 } });
+  const missing = await run(
+    "compile",
+    join(dir, "panora.yaml"),
+    `--out=${target}`,
+    `--config=${join(dir, "none.yaml")}`,
+  );
+  expect(missing.code).toBe(2);
+  expect(missing.err).toContain("cannot be read");
+});

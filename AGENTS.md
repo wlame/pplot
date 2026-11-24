@@ -33,6 +33,12 @@ canvas. Read `README.md` first for what a user sees and for the map format.
   each border. Rules that must not react to things near the screen edge use it. Arrows that
   touch the centre win the places among the arrows drawn without a focus, their pills are
   placed before those of other arrows, and a pill prefers a position inside the centre.
+- **Settings are a table.** `core/config.ts` holds every tuning number with its default,
+  range and one line of documentation (`CONFIG_RULES`). `resolveConfig(...layers)` builds the
+  settings in force: defaults, then the map's `config`, then the host page's `config`
+  property. Add a new tuning number there, not as a constant in a module. Functions take
+  their section of the settings as a parameter with the defaults as fallback. Internal
+  tolerances and numbers that define the card shape (`core/geometry.ts`) stay constants.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,

@@ -4,6 +4,7 @@
  * A strategy arranges the direct children of ONE container. It knows nothing about the rest
  * of the map. It works in its own abstract units; the caller scales the result to fit.
  */
+import type { LayoutConfig } from "../config";
 import type { LayoutHints } from "../types";
 
 /** One child as a strategy sees it. */
@@ -29,6 +30,8 @@ export interface LayoutRequest {
   children: readonly LayoutChild[];
   links: readonly SiblingLink[];
   hints: LayoutHints;
+  /** The layout settings in force. A strategy uses the defaults when they are not given. */
+  settings?: LayoutConfig;
 }
 
 /**

@@ -389,3 +389,39 @@ nodes:
   expect(result.map!.nodes[1]).toEqual({ id: "odd" });
   expect(result.problems.map((p) => p.code)).toEqual(["bad-field", "bad-field"]);
 });
+
+test("settings of the root file and from outside are stored, and unusable ones are reported", () => {
+  const root = `
+panora: 1
+config:
+  arrows: { maxQuiet: 80, cornerRadius: 999 }
+  layout: { gridGap: 0.3 }
+include: [{ file: part.yaml }]
+nodes: [{ id: a }, { id: b }]
+`;
+  const part = "panora: 1\nconfig: { arrows: { maxQuiet: 5 } }\nnodes: [{ id: c }]\n";
+  const result = compileMap("root.yaml", memory({ "root.yaml": root, "part.yaml": part }), {
+    config: { arrows: { maxQuiet: 120 }, text: { titleMax: 30 } },
+  });
+  expect(result.map?.config).toEqual({
+    arrows: { maxQuiet: 120 },
+    layout: { gridGap: 0.3 },
+    text: { titleMax: 30 },
+  });
+  const messages = result.problems.filter((p) => p.code === "bad-config").map((p) => p.message);
+  expect(messages).toHaveLength(2);
+  expect(messages.some((m) => m.includes("arrows.cornerRadius") && m.includes("root.yaml"))).toBe(
+    true,
+  );
+  expect(messages.some((m) => m.includes("part.yaml") && m.includes("Only the root file"))).toBe(
+    true,
+  );
+});
+
+test("the layout settings of a map are used for its stored layout", () => {
+  const source = (gap: number) =>
+    `panora: 1\nconfig: { layout: { gridGap: ${gap} } }\nnodes: [{ id: box, children: [{ id: a }, { id: b }, { id: c }, { id: d }] }]\n`;
+  const widthOfA = (gap: number) =>
+    compileMap("root.yaml", memory({ "root.yaml": source(gap) })).map!.layout!.rects["box/a"]![2];
+  expect(widthOfA(1.5)).toBeLessThan(widthOfA(0.05));
+});

@@ -20,7 +20,5 @@ export {
   type EdgeLabel,
   edgeLabelAt,
   type LinkFrame,
-  MAX_ARROWS,
-  MAX_QUIET_ARROWS,
 } from "./render-links";
 export { DARK_THEME, LIGHT_THEME, type Theme } from "./theme";
