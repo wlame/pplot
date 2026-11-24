@@ -190,3 +190,33 @@ test("a table card lists its fields with their types, and says how many do not f
   expect(more).toBeDefined();
   expect(drawn).not.toContain("column_39");
 });
+
+// ---- Lanes -------------------------------------------------------------------------
+
+test("an open container with lanes shows a band and the name of every lane", () => {
+  const map: CompiledMap = {
+    version: 1,
+    nodes: [
+      n("p"),
+      n("p/a", { lane: "Ingest" }),
+      n("p/b", { lane: "Serve" }),
+      n("p/c", { lane: "Serve" }),
+      n("p/d"),
+    ],
+  };
+  const ctx = fakeContext();
+  drawFrame(ctx, frameFor(map), createRenderCaches());
+  expect(texts(ctx)).toContain("Ingest");
+  expect(texts(ctx)).toContain("Serve");
+  // One name per lane, and no band for the child without a lane.
+  expect(texts(ctx).filter((text) => text === "Serve")).toHaveLength(1);
+  // Among many other items the container is small and closed: it shows no lanes.
+  const crowded: CompiledMap = {
+    version: 1,
+    nodes: [...map.nodes, ...Array.from({ length: 40 }, (_, i) => n(`other${i}`))],
+  };
+  const closed = fakeContext();
+  drawFrame(closed, frameFor(crowded), createRenderCaches());
+  expect(texts(closed)).toContain("p");
+  expect(texts(closed)).not.toContain("Ingest");
+});

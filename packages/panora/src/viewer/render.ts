@@ -6,11 +6,17 @@
  */
 import type { Camera, Viewport } from "../core/camera";
 import { DEFAULT_CONFIG, type TextConfig } from "../core/config";
-import { type DetailSettings, MIN_VISIBLE_ALPHA, walkDetail } from "../core/detail";
+import {
+  childVisibility,
+  type DetailSettings,
+  MIN_VISIBLE_ALPHA,
+  walkDetail,
+} from "../core/detail";
 import { fileTypeOf } from "../core/filetypes";
 import { clamp, HEADER_FRACTION } from "../core/geometry";
 import { kindOf } from "../core/kinds";
 import type { LayoutTable } from "../core/layout/compute";
+import { laneBands, lanesOf } from "../core/layout/lanes";
 import type { Emphasis } from "../core/links";
 import { truncateToWidth, wrapText } from "../core/text";
 import { labelOf, type MapIndex } from "../core/tree";
@@ -108,6 +114,13 @@ const MAX_CORNER_RADIUS = 10;
 const SELECTED_LINE_WIDTH = 2;
 /** Corner radius of a "pill" card, as a share of its height. */
 const PILL_RADIUS_FRACTION = 0.3;
+/** Strength of the fill and of the border of a lane band, relative to its cards. */
+const LANE_FILL_ALPHA = 0.45;
+const LANE_BORDER_ALPHA = 0.7;
+/** A lane's name is drawn when its title strip is at least this high. */
+const MIN_LANE_TITLE_PX = 11;
+/** Text size of a lane's name, as a share of the height of its title strip. */
+const LANE_FONT_SHARE = 0.5;
 /** The dash pattern of the border of a "dashed" card. */
 const DASHED_BORDER = [5, 4];
 /** Below this width a card shows no shape decoration (lid, folded corner). */
@@ -654,6 +667,42 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.lineWidth = 1;
+      }
+
+      // The lanes of an open container: a band behind the cards of each lane, with its name.
+      const laneAlpha = shown * childVisibility(open);
+      const lanes = isContainer && laneAlpha >= MIN_VISIBLE_ALPHA ? lanesOf(index, ix) : null;
+      if (lanes) {
+        const cards = index.children[ix]!.map((child) => ({
+          x: left + layout.rects[child * 4]! * width,
+          y: top + layout.rects[child * 4 + 1]! * height,
+          w: layout.rects[child * 4 + 2]! * width,
+          h: layout.rects[child * 4 + 3]! * height,
+        }));
+        for (const band of laneBands(cards, lanes.laneOfChild, lanes.names, lanes.columns)) {
+          // Children without a lane get no band: there is nothing to name.
+          if (band.name === "" || band.w < MIN_DECORATION_PX) continue;
+          ctx.beginPath();
+          ctx.roundRect(band.x, band.y, band.w, band.h, Math.min(MAX_CORNER_RADIUS, band.w * 0.04));
+          ctx.globalAlpha = laneAlpha * LANE_FILL_ALPHA;
+          ctx.fillStyle = theme.tints.gray;
+          ctx.fill();
+          ctx.globalAlpha = laneAlpha * LANE_BORDER_ALPHA;
+          ctx.strokeStyle = theme.cardBorder;
+          ctx.stroke();
+          if (band.titleHeight < MIN_LANE_TITLE_PX) continue;
+          const font = roundToStep(
+            clamp(band.titleHeight * LANE_FONT_SHARE, textSizes.smallMin, textSizes.headerMax),
+          );
+          setFont(font, 600);
+          const inset = band.titleHeight * 0.4;
+          const name = truncateToWidth(band.name, band.w - 2 * inset, measure);
+          if (name === "") continue;
+          ctx.globalAlpha = laneAlpha;
+          ctx.textAlign = "left";
+          ctx.fillStyle = theme.textMuted;
+          ctx.fillText(name, band.x + inset, band.y + band.titleHeight / 2);
+        }
       }
 
       if (width < MIN_LABEL_PX) return;

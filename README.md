@@ -173,7 +173,10 @@ Rules:
   kind of your own can take a shape: `view: { extends: table }` or `shape: pill`.
 - Node fields: `id`, `kind`, `label` (defaults to the id), `summary` (shown on the card when
   there is room), `doc` (longer text for the detail panel), `url`, `tags`, `weight` (relative
-  size; 4 doubles the card's width), `layout`, `children`.
+  size; 4 doubles the card's width), `layout`, `lane`, `children`.
+- Lanes: give the children of a container a `lane` (`lane: Services`), and the container
+  shows one named band per lane with its cards inside. `layout: { lanes: [Edge, Services,
+  Data] }` sets the order; `direction: down` makes the lanes rows.
 - Link fields: `from`, `to`, `kind`, `label` (the caption on the arrow), `protocol`,
   `description` (comments), `payload` (an example of what is sent: text, or any YAML or JSON
   value, shown as formatted JSON), `weight`, `tags`, `step` (the place of the link in the

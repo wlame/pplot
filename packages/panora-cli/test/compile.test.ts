@@ -529,3 +529,26 @@ links:
   ]);
   expect(result.problems.map((p) => p.code)).toEqual(["bad-field", "bad-field"]);
 });
+
+test("lanes are read from the nodes and from the layout hint of their container", () => {
+  const source = `
+panora: 1
+nodes:
+  - id: p
+    layout: { direction: down, lanes: [ingest, 2, { no: lane }] }
+    children:
+      - { id: a, lane: ingest }
+      - { id: b, lane: 2 }
+      - { id: c }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": source }));
+  const node = (id: string) => result.map!.nodes.find((entry) => entry.id === id)!;
+  expect(node("p").layout).toEqual({ direction: "down", lanes: ["ingest", "2"] });
+  expect(node("p/a").lane).toBe("ingest");
+  expect(node("p/b").lane).toBe("2");
+  expect(node("p/c").lane).toBeUndefined();
+  expect(result.problems).toEqual([]);
+  // The stored layout puts the two lanes one below the other.
+  const rects = result.map!.layout!.rects;
+  expect(rects["p/b"]![1]).toBeGreaterThan(rects["p/a"]![1] + rects["p/a"]![3]);
+});

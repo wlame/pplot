@@ -20,6 +20,8 @@ export interface LayoutHints {
   direction?: "right" | "down";
   /** Fixed number of columns for the grid strategy. */
   columns?: number;
+  /** The order of the lanes, for the lanes strategy. Lanes that are not listed follow. */
+  lanes?: string[];
 }
 
 /** One item on the map. A node with children is a container. */
@@ -43,6 +45,8 @@ export interface MapNode {
   stats?: Stat[];
   /** Short text shown at medium detail. */
   summary?: string;
+  /** The lane of the node inside its container, for example "ingest". See the lanes layout. */
+  lane?: string;
   /** A list of named parts shown on the card: the columns of a table, the members of a class. */
   fields?: Field[];
   /** The file type for the chip on a file's card, for example "ts". Default: the extension of the label. */

@@ -11,6 +11,7 @@ export * from "./kinds";
 export * from "./links";
 export * from "./layout/compute";
 export { chooseColumnCount, gridLayout } from "./layout/grid";
+export * from "./layout/lanes";
 export { layeredLayout } from "./layout/layered";
 export * from "./layout/registry";
 export * from "./layout/strategy";

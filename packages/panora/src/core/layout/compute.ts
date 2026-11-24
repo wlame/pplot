@@ -23,6 +23,8 @@ export interface LayoutTable {
 const DEFAULT_STRATEGY = "grid";
 /** Used for a container whose children are linked, unless a hint says otherwise. */
 const LINKED_STRATEGY = "layered";
+/** Used for a container whose children have lanes, unless a hint says otherwise. */
+const LANES_STRATEGY = "lanes";
 
 /** True for a weight that an author may give: a finite number above 0. */
 function isUsableWeight(weight: unknown): weight is number {
@@ -88,7 +90,16 @@ export function computeLayout(
       to: positionOf.get(to)!,
       weight,
     }));
-    const automatic = siblingLinks.length > 0 ? LINKED_STRATEGY : DEFAULT_STRATEGY;
+    // Children with lanes are placed in their lanes, linked or not.
+    const hasLanes = kids.some((ix) => {
+      const lane = index.nodes[ix]!.lane;
+      return typeof lane === "string" && lane.trim() !== "";
+    });
+    const automatic = hasLanes
+      ? LANES_STRATEGY
+      : siblingLinks.length > 0
+        ? LINKED_STRATEGY
+        : DEFAULT_STRATEGY;
     let strategy = getLayout(hints.strategy ?? automatic);
     if (!strategy) {
       problems.push({
@@ -106,6 +117,7 @@ export function computeLayout(
       return {
         weight: isUsableWeight(given) ? given : contentWeight(inside[ix]!, settings),
         ratio: CARD_RATIO,
+        lane: typeof index.nodes[ix]!.lane === "string" ? index.nodes[ix]!.lane : undefined,
       };
     });
     const raw = strategy({
@@ -126,6 +138,14 @@ export function computeLayout(
       minY = Math.min(minY, raw[i * 4 + 1]!);
       maxX = Math.max(maxX, raw[i * 4]! + raw[i * 4 + 2]!);
       maxY = Math.max(maxY, raw[i * 4 + 1]! + raw[i * 4 + 3]!);
+    }
+    // A strategy may ask for more room than the box around the children.
+    if (raw.length >= (kids.length + 1) * 4) {
+      const at = kids.length * 4;
+      minX = Math.min(minX, raw[at]!);
+      minY = Math.min(minY, raw[at + 1]!);
+      maxX = Math.max(maxX, raw[at]! + raw[at + 2]!);
+      maxY = Math.max(maxY, raw[at + 1]! + raw[at + 3]!);
     }
     const boxWidth = maxX - minX;
     const boxHeight = maxY - minY;

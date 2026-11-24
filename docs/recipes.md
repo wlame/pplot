@@ -143,7 +143,9 @@ links:
 - **Label:** what moves ("orders of the day", "PII removed").
 - **Fields:** the columns of each dataset. A step that changes the shape of the data is
   then visible by comparing the two cards.
-- **Layout:** give the top container `layout: { direction: right }`.
+- **Layout:** put the datasets and steps into lanes, one lane per stage: `Sources`,
+  `Processing`, `Outputs`. The reader then sees at once how far along the path a dataset
+  is. Without lanes, give the top container `layout: { direction: right }`.
 - **Tags:** `pii`, `freshness/hourly`, `owner/…`. One scenario per data product, with its
   steps from the source to the report.
 - **Evidence:** job definitions (Airflow, dbt, Spark), SQL `FROM` and `INSERT INTO`,
@@ -155,14 +157,20 @@ title: Data flow of the sales report
 nodes:
   - id: pipeline
     kind: area
-    layout: { direction: right }
+    layout: { lanes: [Sources, Processing, Outputs] }
     children:
-      - { id: orders, kind: table, fields: { id: uuid, customer_email: text, total: numeric } }
-      - { id: clean, kind: function, summary: Removes personal data and test orders. }
-      - { id: orders_clean, kind: table, fields: { id: uuid, total: numeric } }
-      - { id: aggregate, kind: function, summary: Sums the orders per day. }
-      - { id: daily_sales, kind: table, fields: { day: date, total: numeric } }
-      - { id: report.pdf, kind: file }
+      - id: orders
+        kind: table
+        lane: Sources
+        fields: { id: uuid, customer_email: text, total: numeric }
+      - id: clean
+        kind: function
+        lane: Processing
+        summary: Removes personal data and test orders.
+      - { id: orders_clean, kind: table, lane: Processing, fields: { id: uuid, total: numeric } }
+      - { id: aggregate, kind: function, lane: Processing, summary: Sums the orders per day. }
+      - { id: daily_sales, kind: table, lane: Outputs, fields: { day: date, total: numeric } }
+      - { id: report.pdf, kind: file, lane: Outputs }
 links:
   - { from: pipeline/orders, to: pipeline/clean, kind: flows, label: raw orders, tags: [pii] }
   - { from: pipeline/clean, to: pipeline/orders_clean, kind: flows, label: without email }

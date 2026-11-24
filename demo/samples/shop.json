@@ -2,9 +2,15 @@
   "version": 1,
   "title": "Online shop",
   "nodes": [
-    { "id": "shop", "kind": "area", "label": "Online shop" },
+    {
+      "id": "shop",
+      "kind": "area",
+      "label": "Online shop",
+      "layout": { "lanes": ["Edge", "Services", "Messaging", "Data"] }
+    },
     {
       "id": "shop/web-app",
+      "lane": "Edge",
       "parentId": "shop",
       "kind": "service",
       "label": "Web app",
@@ -16,6 +22,7 @@
     },
     {
       "id": "shop/api-gateway",
+      "lane": "Edge",
       "parentId": "shop",
       "kind": "service",
       "label": "API gateway",
@@ -27,6 +34,7 @@
     },
     {
       "id": "shop/order-service",
+      "lane": "Services",
       "parentId": "shop",
       "kind": "service",
       "label": "Order service",
@@ -87,6 +95,7 @@
     },
     {
       "id": "shop/payment-service",
+      "lane": "Services",
       "parentId": "shop",
       "kind": "service",
       "label": "Payment service",
@@ -116,6 +125,7 @@
     },
     {
       "id": "shop/kafka",
+      "lane": "Messaging",
       "parentId": "shop",
       "kind": "queue",
       "label": "Kafka",
@@ -128,6 +138,7 @@
     { "id": "shop/kafka/payment-events", "parentId": "shop/kafka", "kind": "topic" },
     {
       "id": "shop/orders-db",
+      "lane": "Data",
       "parentId": "shop",
       "kind": "database",
       "label": "Orders DB",
@@ -161,6 +172,7 @@
     },
     {
       "id": "shop/payments-db",
+      "lane": "Data",
       "parentId": "shop",
       "kind": "database",
       "label": "Payments DB",

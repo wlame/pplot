@@ -71,6 +71,7 @@ const TEXT_FIELDS = [
   "doc",
   "url",
   "icon",
+  "lane",
 ] as const;
 const TONES: ReadonlySet<string> = new Set(["teal", "amber", "purple", "blue", "coral", "gray"]);
 /** A guard against include chains that never end. */
@@ -271,7 +272,12 @@ export function compileMap(
     if (isObject(source.meta)) node.meta = source.meta;
     if (isObject(source.layout)) {
       const hints: LayoutHints = {};
-      const { strategy, direction, columns } = source.layout;
+      const { strategy, direction, columns, lanes } = source.layout;
+      if (Array.isArray(lanes)) {
+        hints.lanes = lanes
+          .filter((lane) => typeof lane === "string" || typeof lane === "number")
+          .map(String);
+      }
       if (typeof strategy === "string") hints.strategy = strategy;
       if (direction === "right" || direction === "down") hints.direction = direction;
       if (typeof columns === "number") hints.columns = columns;

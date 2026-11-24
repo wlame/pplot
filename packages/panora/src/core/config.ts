@@ -35,6 +35,8 @@ export interface LayoutConfig {
   layerGapMax: number;
   /** Gap between the bands of a flow that wraps. */
   bandGap: number;
+  /** Gap between two lanes of the lanes layout. */
+  laneGap: number;
   /** A flow wraps into bands only when it has at least this many layers. */
   minColumnsToWrap: number;
   /** The largest number of bands of a flow that wraps. */
@@ -171,6 +173,7 @@ export const CONFIG_RULES: ConfigRules = {
     layerGapPerArrow: rule(0.045, 0, 1, "Added to a layer gap for every arrow through it."),
     layerGapMax: rule(0.45, 0, 4, "Largest gap between two layers, as a share of a card."),
     bandGap: rule(0.5, 0, 4, "Gap between the bands of a wrapped flow, as a share of a card."),
+    laneGap: rule(0.3, 0, 4, "Gap between two lanes, as a share of a card."),
     minColumnsToWrap: rule(5, 2, 1000, "A flow wraps only with at least this many layers.", true),
     maxBands: rule(4, 1, 12, "The largest number of bands of a wrapped flow.", true),
     maxChildWidth: rule(0.56, 0.05, 1, "Largest width of a plain child, as a share of its parent."),

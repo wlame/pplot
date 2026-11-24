@@ -96,6 +96,7 @@ nodes:
     stats: { endpoints: 12, owner: team-orders } # footer counters
     fields: { id: uuid, total: numeric } # named parts: columns of a table, members of a class
     icon: ts # file type of the chip on a file's card; default: the extension
+    lane: services # the lane of the node inside its container (section 8)
     weight: 2 # relative size; omit it (see below)
     layout: { direction: down } # section 8
     meta: { anything: you need } # kept in the data, shown nowhere
@@ -335,14 +336,49 @@ The layout is automatic. Each container arranges its own children:
 - **Links between the children:** a flow in layers that follows the arrows. Sources come
   first. The direction (to the right or down) is chosen to fit the container. A long flow
   may wrap into bands.
+- **Children with a `lane`:** named lanes. See below.
 
 Hints, per container, only when the automatic result is not good:
 
 ```yaml
-layout: { direction: right } # or down: the direction of a flow
+layout: { direction: right } # or down: the direction of a flow or of the lanes
 layout: { columns: 4 } # the number of columns of a grid
 layout: { strategy: grid } # force a grid although the children are linked
+layout: { lanes: [edge, services, data] } # the order of the lanes
 ```
+
+### Lanes
+
+Use lanes when the place of a card must carry a meaning that you choose: the stage of a
+pipeline, the tier of an architecture, the owner. Give each child of one container a
+`lane`, and the container shows one named band per lane with its cards inside.
+
+```yaml
+nodes:
+  - id: shop
+    kind: area
+    layout: { lanes: [Edge, Services, Data] }
+    children:
+      - { id: web, kind: service, lane: Edge }
+      - { id: gateway, kind: service, lane: Edge }
+      - { id: orders, kind: service, lane: Services }
+      - { id: orders-db, kind: database, lane: Data }
+```
+
+- The lanes follow the order in `layout.lanes`. A lane that is not listed comes after the
+  listed ones, in the order of first use. Always list the lanes: the order then does not
+  depend on the order of the children.
+- `direction: right` (the default) makes the lanes columns from the left to the right.
+  `direction: down` makes them rows from the top to the bottom.
+- Inside a lane, the cards keep the order in which you wrote them. A lane with many cards
+  continues on a second line inside its band.
+- The lane name is shown as written. Use a short name with a capital letter.
+- Lanes ignore the links: you decide the place. Order the lanes so that most arrows go one
+  way, from the first lane to the last.
+- A child without a lane is placed after the lanes, without a band. Give every child of a
+  container a lane, or none.
+- Lanes belong to one container. Its children may have lanes of their own inside.
+- Use 2 to 6 lanes. With more, the cards become small.
 
 The layout of one container never depends on another container. Adding a node changes only
 the container it is in, and sometimes the size of the containers around it.
@@ -379,6 +415,8 @@ layout:
   layerGapMax: 0.45
   # Gap between the bands of a wrapped flow, as a share of a card. Range 0 to 4.
   bandGap: 0.5
+  # Gap between two lanes, as a share of a card. Range 0 to 4.
+  laneGap: 0.3
   # A flow wraps only with at least this many layers. Range 2 to 1000.
   minColumnsToWrap: 5
   # The largest number of bands of a wrapped flow. Range 1 to 12.
