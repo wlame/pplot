@@ -41,8 +41,10 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
 - The search box at the top left finds items by name. Choosing a result selects the item and
   flies to it. Press "/" on the map to jump into the search box.
 - The ☰ button opens the map key and filters. Link kinds are chips with counts: press one to
-  hide that kind of arrow. Tags are chips too: press one to dim everything without that
-  tag. The key shows which mark stands for which kind. Filters are kept in the URL.
+  hide that kind of arrow. Tags are shown as a tree: press any number of them to dim
+  everything without those tags. A tag that describes a scenario highlights its calls,
+  numbers them on the arrows, and lists them in order. The key shows which mark stands for
+  which kind. Filters are kept in the URL.
 - Hover an arrow to see its label. Click an arrow to see every link behind it, with its
   protocol, comments and example payload (try the arrows of the online shop map).
 - Arrows run in horizontal and vertical pieces with rounded corners. Every arrow has its own
@@ -156,14 +158,16 @@ Rules:
   `bar: [{ value: 14, tone: teal }, { value: 3, tone: amber }]`), `stats` (footer counters:
   `stats: { endpoints: 12, team: orders }`). A container also shows how many items it holds
   and a preview list of the first ones.
-- `tags` on a node (a list of words, for example `tags: [payments, storage]`) appear as
-  filter chips in the map key.
+- `tags` on a node or a link (for example `tags: [team/payments, storage]`) appear in the
+  map key. A "/" makes a tree: `team/payments` lies below `team`, and choosing `team` also
+  chooses everything below it. See "Tags and scenarios" below.
 - Node fields: `id`, `kind`, `label` (defaults to the id), `summary` (shown on the card when
   there is room), `doc` (longer text for the detail panel), `url`, `tags`, `weight` (relative
   size; 4 doubles the card's width), `layout`, `children`.
 - Link fields: `from`, `to`, `kind`, `label` (the caption on the arrow), `protocol`,
   `description` (comments), `payload` (an example of what is sent: text, or any YAML or JSON
-  value, shown as formatted JSON), `weight`, `meta` (any other data).
+  value, shown as formatted JSON), `weight`, `tags`, `step` (the place of the link in the
+  order of a scenario), `meta` (any other data).
 - Built-in kinds: `group`, `area`, `service`, `database`, `table`, `queue`, `topic`,
   `module`, `class`, `function`, `external`, `note`, `folder`, `file`, `network`, `host`,
   `port`. A custom kind sets `extends`, `mark` (`square`, `circle`, `diamond`, `triangle`,
@@ -186,6 +190,41 @@ Rules:
 
 The compiler reports every problem with the file it is in: duplicate ids, unknown link
 ends, include cycles, files outside the map's folder, unknown kinds.
+
+## Tags and scenarios
+
+Tags need no declaration. Declare them at the top of a map file to give them a label, a
+description and an order in the map key:
+
+```yaml
+tags:
+  - id: team
+    label: Teams
+    children:
+      - { id: payments, label: Payments team }
+  - id: scenario
+    label: Scenarios
+    children:
+      - id: pay
+        label: Customer pays
+        description: From the page to the bank.
+        steps: # the calls of the scenario, in order
+          - { from: shop/web, to: shop/api, label: POST /pay }
+          - { from: shop/api, to: shop/bank, kind: calls, label: charge }
+```
+
+Each entry of `steps` is a link, written where the scenario is described. It gets the tag
+(`scenario/pay`) and its step number from its place in the list. A link written under
+`links:` can join a scenario too: `tags: [scenario/pay]` and `step: 3`.
+
+When the reader picks tags in the map key:
+
+- tags that are only on nodes keep those nodes bright, with the arrows between them;
+- a tag that is on links keeps exactly those links bright, with their ends. The arrows show
+  the step numbers, and the map key lists the steps in order. Clicking a step flies to it.
+
+Tags are one tree for the whole map. A file that is included under a node keeps its tag
+names as they are written; only node references follow the mount point.
 
 ## Settings
 
@@ -232,23 +271,23 @@ The compiled map is plain JSON and can also be assigned directly: `map.data = { 
 nodes: [...], links: [...] }`. In that form every node carries its full `id` and its
 `parentId`. A map without a stored layout is laid out when it loads.
 
-| Member                                                               | Description                                                                       |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `data`                                                               | Property. The map to show, or `null`.                                             |
-| `src`                                                                | Attribute and property. URL of a compiled map.                                    |
-| `status`                                                             | Read-only: `empty`, `loading`, `ready` or `error`.                                |
-| `selected`                                                           | Read-only. Id of the selected node, or `null`.                                    |
-| `fit()`                                                              | Shows the whole map.                                                              |
-| `zoomBy(factor)`                                                     | Zooms about the centre of the view.                                               |
-| `flyTo(id)`                                                          | Flies to a node. Resolves when the move ends or is interrupted.                   |
-| `up()`                                                               | Flies one level up.                                                               |
-| `select(id)`                                                         | Selects a node, or nothing with `null`.                                           |
-| `getViewState()` / `setViewState(state)`                             | Saves and restores the view as small plain data.                                  |
-| `getFilters()` / `setFilters(filters)`                               | Reads and sets the filters: `{ hiddenKinds: ["calls"], tag: "payments" }`.        |
-| `find(text, limit?)`                                                 | Returns the ids of items whose label or id contains the text, best matches first. |
-| `no-animation`                                                       | Attribute. Camera moves are instant.                                              |
-| `controls="none"`, `panel="none"`, `tooltip="none"`, `search="none"` | Attributes. Hide the buttons, the detail panel, the tooltip or the search box.    |
-| `link-style="curved"`                                                | Attribute. Draws bowed arrows instead of right-angle ones.                        |
+| Member                                                               | Description                                                                        |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `data`                                                               | Property. The map to show, or `null`.                                              |
+| `src`                                                                | Attribute and property. URL of a compiled map.                                     |
+| `status`                                                             | Read-only: `empty`, `loading`, `ready` or `error`.                                 |
+| `selected`                                                           | Read-only. Id of the selected node, or `null`.                                     |
+| `fit()`                                                              | Shows the whole map.                                                               |
+| `zoomBy(factor)`                                                     | Zooms about the centre of the view.                                                |
+| `flyTo(id)`                                                          | Flies to a node. Resolves when the move ends or is interrupted.                    |
+| `up()`                                                               | Flies one level up.                                                                |
+| `select(id)`                                                         | Selects a node, or nothing with `null`.                                            |
+| `getViewState()` / `setViewState(state)`                             | Saves and restores the view as small plain data.                                   |
+| `getFilters()` / `setFilters(filters)`                               | Reads and sets the filters: `{ hiddenKinds: ["calls"], tags: ["team/payments"] }`. |
+| `find(text, limit?)`                                                 | Returns the ids of items whose label or id contains the text, best matches first.  |
+| `no-animation`                                                       | Attribute. Camera moves are instant.                                               |
+| `controls="none"`, `panel="none"`, `tooltip="none"`, `search="none"` | Attributes. Hide the buttons, the detail panel, the tooltip or the search box.     |
+| `link-style="curved"`                                                | Attribute. Draws bowed arrows instead of right-angle ones.                         |
 
 Events (all bubble and cross shadow boundaries): `node-select`, `link-select`, `node-hover`,
 `view-change`, `filter-change`, `data-error`. They report what the reader did. Calling a method or setting a property does

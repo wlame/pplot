@@ -31,6 +31,64 @@ kinds:
   channel: { extends: topic, mark: bar, tone: purple }
   schema: { extends: database, surface: tint }
   index: { extends: table, tone: gray }
+tags:
+  - id: scenario
+    label: Scenarios
+    description: "Paths through the application. Pick one to see its calls in order."
+    children:
+      - id: create-order
+        label: Create an order
+        description: "The CreateOrderSaga: validate the consumer, create the ticket, authorize the payment, then approve the order."
+        steps:
+          - { from: ftgo/api-gateway, to: ftgo/order-service, kind: calls, label: "POST /orders" }
+          - {
+              from: ftgo/order-service/sagas.createorder/CreateOrderSaga,
+              to: ftgo/kafka/consumerService,
+              kind: sends,
+              label: ValidateOrderByConsumer,
+            }
+          - {
+              from: ftgo/kafka/consumerService,
+              to: ftgo/consumer-service,
+              kind: delivers,
+              label: validate order,
+            }
+          - {
+              from: ftgo/order-service/sagas.createorder/CreateOrderSaga,
+              to: ftgo/kafka/kitchenService,
+              kind: sends,
+              label: CreateTicket,
+            }
+          - {
+              from: ftgo/kafka/kitchenService,
+              to: ftgo/kitchen-service,
+              kind: delivers,
+              label: create ticket,
+            }
+          - {
+              from: ftgo/order-service/sagas.createorder/CreateOrderSaga,
+              to: ftgo/kafka/accountingService,
+              kind: sends,
+              label: AuthorizeCommand,
+            }
+          - {
+              from: ftgo/kafka/accountingService,
+              to: ftgo/accounting-service,
+              kind: delivers,
+              label: authorize,
+            }
+          - {
+              from: ftgo/order-service/sagas.createorder/CreateOrderSaga,
+              to: ftgo/kafka/orderService,
+              kind: sends,
+              label: ApproveOrderCommand,
+            }
+  - id: pattern
+    label: Patterns
+  - id: tech
+    label: Technology
+  - id: port
+    label: Ports
 nodes:
   - id: ftgo
     kind: area

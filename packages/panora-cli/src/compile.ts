@@ -18,8 +18,11 @@ import {
   type Problem,
   siblingLinks,
   type Stat,
+  type TagDef,
+  tagsOf,
   type Tone,
   mergeOverrides,
+  normalizeTag,
   resolveConfig,
   validateMap,
 } from "../../panora/src/core/index";
@@ -123,6 +126,8 @@ export function compileMap(
   /** Mount points whose existence is checked once all files are read. */
   const mounts: Array<{ id: string; file: string }> = [];
   let title: string | undefined;
+  /** Declared tags by full id, in the order they were first declared. */
+  const declaredTags = new Map<string, TagDef>();
   /** The `config` of the root file, as written. It is checked when the map is validated. */
   let rootConfig: unknown;
 
@@ -178,8 +183,8 @@ export function compileMap(
           `Field "weight" of node "${id}" must be a number. It is ignored.`,
         );
     }
-    if (Array.isArray(source.tags))
-      node.tags = source.tags.filter((tag) => typeof tag === "string");
+    const nodeTags = tagsOf(source);
+    if (nodeTags.length > 0) node.tags = nodeTags;
     if (typeof source.badgeTone === "string" && TONES.has(source.badgeTone)) {
       node.badgeTone = source.badgeTone as Tone;
     }
@@ -228,7 +233,13 @@ export function compileMap(
     for (const child of source.children) addNode(child, id, file);
   }
 
-  function addLink(source: unknown, position: number, mount: string, file: string): void {
+  function addLink(
+    source: unknown,
+    position: number,
+    mount: string,
+    file: string,
+    asStep?: { tag: string; number: number },
+  ): void {
     if (!isObject(source) || typeof source.from !== "string" || typeof source.to !== "string") {
       error(file, "bad-link", `Link ${position + 1} in ${file} needs a "from" and a "to".`);
       return;
@@ -243,8 +254,60 @@ export function compileMap(
     if (typeof source.weight === "number") link.weight = source.weight;
     if (source.payload !== undefined && source.payload !== null) link.payload = source.payload;
     if (isObject(source.meta)) link.meta = source.meta;
+    const linkTags = tagsOf(source);
+    // A link written as a step of a tag carries that tag and its place in the order.
+    if (asStep && !linkTags.includes(asStep.tag)) linkTags.push(asStep.tag);
+    if (linkTags.length > 0) link.tags = linkTags;
+    const step = source.step ?? asStep?.number;
+    if (step !== undefined) {
+      if (typeof step === "number" && Number.isFinite(step) && step > 0) link.step = step;
+      else
+        warning(
+          file,
+          "bad-field",
+          `Field "step" of link ${position + 1} in ${file} must be a number above 0. It is ignored.`,
+        );
+    }
     links.push(link);
     linkFile.push(file);
+  }
+
+  /**
+   * Adds a declared tag and the tags below it. A tag may list `steps`: links that are
+   * written where the scenario is described. Each becomes an ordinary link with this tag
+   * and a step number that follows the written order.
+   */
+  function addTag(source: unknown, parent: string, mount: string, file: string): void {
+    const local = isObject(source) ? normalizeTag(source.id) : "";
+    if (!isObject(source) || local === "") {
+      error(file, "bad-tag", `A tag in ${file} needs an "id".`);
+      return;
+    }
+    const id = join(parent, local);
+    if (declaredTags.has(id)) {
+      warning(
+        file,
+        "duplicate-tag",
+        `The tag "${id}" is declared more than once. The first one is used.`,
+      );
+    } else {
+      const def: TagDef = { id };
+      if (typeof source.label === "string") def.label = source.label;
+      if (typeof source.description === "string") def.description = source.description;
+      declaredTags.set(id, def);
+    }
+    if (Array.isArray(source.steps)) {
+      source.steps.forEach((step, position) => {
+        addLink(step, position, mount, file, { tag: id, number: position + 1 });
+      });
+    } else if (source.steps !== undefined && source.steps !== null) {
+      error(file, "bad-tag", `"steps" of the tag "${id}" must be a list of links.`);
+    }
+    if (Array.isArray(source.children)) {
+      for (const child of source.children) addTag(child, id, mount, file);
+    } else if (source.children !== undefined && source.children !== null) {
+      error(file, "bad-tag", `"children" of the tag "${id}" must be a list.`);
+    }
   }
 
   /** Files being read, to detect a file that includes itself through others. */
@@ -347,6 +410,14 @@ export function compileMap(
       error(path, "bad-file", `"links" in ${path} must be a list.`);
     }
 
+    // Tags are one tree for the whole map: a file's mount point does not change their ids.
+    // The links written as steps of a tag do follow the mount point, like all links.
+    if (Array.isArray(document.tags)) {
+      for (const tag of document.tags) addTag(tag, "", mount, path);
+    } else if (document.tags !== undefined && document.tags !== null) {
+      error(path, "bad-file", `"tags" in ${path} must be a list.`);
+    }
+
     if (Array.isArray(document.include)) {
       for (const entry of document.include) {
         const file = isObject(entry) ? entry.file : entry;
@@ -397,6 +468,7 @@ export function compileMap(
   if (title !== undefined) draft.title = title;
   if (links.length > 0) draft.links = links;
   if (Object.keys(kinds).length > 0) draft.kinds = kinds;
+  if (declaredTags.size > 0) draft.tags = [...declaredTags.values()];
   // Settings: the root file's, then those given from outside. Unusable values are reported
   // here and left out of the result.
   for (const [source, given] of [

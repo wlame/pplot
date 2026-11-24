@@ -7,7 +7,7 @@ nodes:
     label: "delivery-service"
     summary: "Schedules deliveries and assigns couriers from order, ticket and restaurant events."
     url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-delivery-service"
-    tags: ["spring-boot", "port-8089"]
+    tags: ["tech/spring-boot", "port/8089"]
     children:
       - id: "domain"
         kind: module

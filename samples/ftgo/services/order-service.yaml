@@ -7,7 +7,7 @@ nodes:
     label: "order-service"
     summary: "Manages orders and orchestrates the create, cancel and revise order sagas."
     url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-service"
-    tags: ["spring-boot", "saga-orchestrator", "port-8082"]
+    tags: ["tech/spring-boot", "pattern/saga/orchestrator", "port/8082"]
     children:
       - id: "domain"
         kind: module

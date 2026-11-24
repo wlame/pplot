@@ -262,7 +262,9 @@ canvas.over-node { cursor: pointer; }
 [part="legend"] .tagrow { margin-block: 2px; }
 [part="legend"] button.chip:disabled { opacity: 0.75; cursor: default; }
 [part="legend"] ol.steps { margin: 0; padding-inline-start: 22px; }
-[part="legend"] ol.steps button { all: unset; cursor: pointer; }
+[part="legend"] ol.steps li { margin-block: 3px; }
+[part="legend"] ol.steps button { all: unset; display: block; cursor: pointer; }
+[part="legend"] ol.steps .ends { display: block; opacity: 0.7; }
 [part="legend"] ol.steps button:hover { text-decoration: underline; }
 [part="legend"] ol.steps button:focus-visible { outline: 2px solid #378ADD; outline-offset: 1px; }
 [part="legend"] .count { color: #8A877E; margin-inline-start: 4px; }
@@ -1415,8 +1417,10 @@ export class PanoraMapElement extends BaseElement {
       item.value = marks.steps[position]!;
       const names = `${labelOf(scene.index.nodes[from]!)} → ${labelOf(scene.index.nodes[to]!)}`;
       const caption = link.label ?? link.protocol ?? link.kind ?? "";
-      const button = this.#add(item, "button", caption === "" ? names : `${names}: ${caption}`);
+      // The caption of the call first, then its two ends on a second, quieter line.
+      const button = this.#add(item, "button", caption === "" ? names : caption);
       (button as HTMLButtonElement).type = "button";
+      if (caption !== "") this.#add(button, "span", names, "ends");
       button.addEventListener("click", () => {
         void this.#flyToNode(lowestCommonAncestor(scene.index, from, to), true);
       });

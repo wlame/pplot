@@ -107,7 +107,7 @@ nodes:
     label: "Eventuate CDC service"
     summary: "Reads the MySQL binlog of each service schema and publishes outbox messages and events to Kafka."
     url: "https://github.com/microservices-patterns/ftgo-application/blob/master/docker-compose.yml"
-    tags: ["eventuate-tram", "eventuate-local"]
+    tags: ["tech/eventuate-tram", "tech/eventuate-local"]
   - id: "zookeeper"
     kind: external
     label: "Apache ZooKeeper"

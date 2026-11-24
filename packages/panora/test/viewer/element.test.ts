@@ -1420,7 +1420,7 @@ test("a scenario in focus highlights only its links and lists its steps in order
   await nextFrame();
   openLegend(el);
   const steps = [...legendOf(el).querySelectorAll("ol.steps li")];
-  expect(steps.map((li) => li.textContent)).toEqual(["web → api: POST /pay", "api → bank: charge"]);
+  expect(steps.map((li) => li.textContent)).toEqual(["POST /payweb → api", "chargeapi → bank"]);
   expect(steps.map((li) => (li as HTMLLIElement).value)).toEqual([1, 2]);
   // The arrows of the scenario are drawn in the accent colour and carry their step number.
   // The arrow from web to bank joins two nodes of the scenario but is not a step of it.

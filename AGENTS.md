@@ -39,6 +39,11 @@ canvas. Read `README.md` first for what a user sees and for the map format.
   property. Add a new tuning number there, not as a constant in a module. Functions take
   their section of the settings as a parameter with the defaults as fallback. Internal
   tolerances and numbers that define the card shape (`core/geometry.ts`) stay constants.
+- **Tags are a tree by their names.** A tag is a path (`scenario/checkout`); `core/tags.ts`
+  builds the tree from declared tags (`tags` at the top of the map) and from every tag in
+  use. Choosing a tag covers the tags below it. Tags on nodes mark a set of nodes. Tags on
+  links mark a path: then only arrows with a marked link are bright (`LinkGroup.marked`),
+  and a link's `step` number is shown on its arrow and in the list of steps.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,

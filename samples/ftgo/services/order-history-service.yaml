@@ -7,7 +7,7 @@ nodes:
     label: "order-history-service"
     summary: "Maintains a CQRS view of order history in DynamoDB from order events."
     url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-order-history-service"
-    tags: ["spring-boot", "cqrs", "port-8086"]
+    tags: ["tech/spring-boot", "pattern/cqrs", "port/8086"]
     children:
       - id: "orderhistory"
         kind: module

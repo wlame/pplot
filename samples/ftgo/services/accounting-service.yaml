@@ -7,7 +7,7 @@ nodes:
     label: "accounting-service"
     summary: "Authorizes consumer payments with an event-sourced Account aggregate."
     url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-accounting-service"
-    tags: ["spring-boot", "event-sourcing", "saga-participant", "port-8085"]
+    tags: ["tech/spring-boot", "pattern/event-sourcing", "pattern/saga/participant", "port/8085"]
     children:
       - id: "domain"
         kind: module

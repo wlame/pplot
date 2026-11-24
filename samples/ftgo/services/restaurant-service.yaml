@@ -7,7 +7,7 @@ nodes:
     label: "restaurant-service"
     summary: "Manages restaurants and their menus and publishes restaurant events."
     url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-restaurant-service"
-    tags: ["spring-boot", "port-8084"]
+    tags: ["tech/spring-boot", "port/8084"]
     children:
       - id: "restaurantservice"
         kind: module

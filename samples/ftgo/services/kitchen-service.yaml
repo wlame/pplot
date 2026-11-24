@@ -7,7 +7,7 @@ nodes:
     label: "kitchen-service"
     summary: "Manages the tickets that a restaurant kitchen prepares for orders."
     url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-kitchen-service"
-    tags: ["spring-boot", "saga-participant", "port-8083"]
+    tags: ["tech/spring-boot", "pattern/saga/participant", "port/8083"]
     children:
       - id: "domain"
         kind: module

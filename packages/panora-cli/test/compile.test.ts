@@ -425,3 +425,65 @@ test("the layout settings of a map are used for its stored layout", () => {
     compileMap("root.yaml", memory({ "root.yaml": source(gap) })).map!.layout!.rects["box/a"]![2];
   expect(widthOfA(1.5)).toBeLessThan(widthOfA(0.05));
 });
+
+test("tags are declared as a tree, and the steps of a tag become numbered links", () => {
+  const root = `
+panora: 1
+include: [{ file: part.yaml, under: shop }]
+tags:
+  - id: scenario
+    label: Scenarios
+    children:
+      - id: pay
+        label: Customer pays
+        description: From the page to the bank.
+        steps:
+          - { from: web, to: shop/api, label: POST /pay }
+          - { from: shop/api, to: bank, kind: calls, tags: [money] }
+  - id: scenario
+nodes:
+  - { id: web, tags: [" team / front ", 7] }
+  - { id: bank }
+  - { id: shop }
+links:
+  - { from: web, to: bank, tags: [scenario/pay], step: 9 }
+  - { from: web, to: shop, step: -1 }
+`;
+  const part = `
+panora: 1
+tags:
+  - id: scenario
+    children: [{ id: refund, steps: [{ from: api, to: /bank }] }]
+nodes: [{ id: api }]
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root, "part.yaml": part }));
+  const map = result.map!;
+  expect(map.tags).toEqual([
+    { id: "scenario", label: "Scenarios" },
+    { id: "scenario/pay", label: "Customer pays", description: "From the page to the bank." },
+    { id: "scenario/refund" },
+  ]);
+  expect(map.nodes.find((node) => node.id === "web")!.tags).toEqual(["team/front"]);
+  expect(map.links).toEqual([
+    { from: "web", to: "bank", tags: ["scenario/pay"], step: 9 },
+    { from: "web", to: "shop" },
+    { from: "web", to: "shop/api", label: "POST /pay", tags: ["scenario/pay"], step: 1 },
+    { from: "shop/api", to: "bank", kind: "calls", tags: ["money", "scenario/pay"], step: 2 },
+    // A step in an included file: its ends follow the mount point, its tag does not.
+    { from: "shop/api", to: "bank", tags: ["scenario/refund"], step: 1 },
+  ]);
+  const codes = result.problems.map((p) => p.code).sort();
+  expect(codes).toEqual(["bad-field", "duplicate-tag", "duplicate-tag"]);
+});
+
+test("tags that cannot be read are errors", () => {
+  const compile = (tags: string) =>
+    compileMap(
+      "root.yaml",
+      memory({ "root.yaml": `panora: 1\nnodes: [{ id: a }]\ntags: ${tags}\n` }),
+    );
+  expect(compile("5").map).toBeNull();
+  expect(compile("[{ label: no id }]").map).toBeNull();
+  expect(compile("[{ id: x, steps: 5 }]").map).toBeNull();
+  expect(compile("[{ id: x, children: 5 }]").map).toBeNull();
+});

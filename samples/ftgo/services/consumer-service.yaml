@@ -7,7 +7,7 @@ nodes:
     label: "consumer-service"
     summary: "Manages consumers and validates that a consumer can place an order."
     url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-consumer-service"
-    tags: ["spring-boot", "saga-participant", "port-8081"]
+    tags: ["tech/spring-boot", "pattern/saga/participant", "port/8081"]
     children:
       - id: "domain"
         kind: module

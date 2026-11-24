@@ -7,7 +7,7 @@ nodes:
     label: "api-gateway"
     summary: "Spring Cloud Gateway that routes REST requests to the services and composes order details."
     url: "https://github.com/microservices-patterns/ftgo-application/tree/master/ftgo-api-gateway"
-    tags: ["spring-cloud-gateway", "port-8087"]
+    tags: ["tech/spring-cloud-gateway", "port/8087"]
     children:
       - id: "apiagateway"
         kind: module
