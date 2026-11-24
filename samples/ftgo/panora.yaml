@@ -31,6 +31,29 @@ kinds:
   channel: { extends: topic, mark: bar, tone: purple }
   schema: { extends: database, surface: tint }
   index: { extends: table, tone: gray }
+perspectives:
+  - id: overview
+    label: Overview
+    description: "All services and everything that connects them."
+  - id: create-order
+    label: Create an order, on the map
+    description: "The calls of the CreateOrderSaga, numbered on the map."
+    tags: [scenario/create-order]
+  - id: create-order-sequence
+    label: Create an order, as a sequence
+    description: "The same calls as a sequence diagram."
+    tags: [scenario/create-order]
+    sequence: true
+  - id: messaging
+    label: Messaging
+    description: "Only the messages that go through Kafka."
+    only: [sends, delivers, publishes, consumes]
+    focus: ftgo/kafka
+  - id: data
+    label: Data
+    description: "Who reads and writes which schema."
+    only: [reads, writes]
+    focus: ftgo/mysql
 tags:
   - id: scenario
     label: Scenarios

@@ -1568,6 +1568,148 @@ test("the list of steps in the map key opens the sequence", async () => {
   expect(el.sequenceOpen).toBe(true);
 });
 
+// ---- Perspectives ----------------------------------------------------------------
+
+/** The scenario map with three perspectives. */
+function perspectiveMap(): CompiledMap {
+  return {
+    ...deepScenarioMap(),
+    links: [
+      ...deepScenarioMap().links!,
+      { from: "web", to: "bank", kind: "uses" },
+      { from: "api", to: "bank", kind: "reads" },
+    ],
+    perspectives: [
+      { id: "all", label: "Everything", description: "The whole map." },
+      { id: "pay", label: "Paying", tags: ["scenario/pay"], sequence: true },
+      { id: "data", label: "Data <b>only</b>", onlyKinds: ["reads"], focus: "api" },
+      { id: "broken", focus: "nowhere" },
+    ],
+  };
+}
+
+const menuOf = (el: PanoraMapElement) =>
+  el.shadowRoot!.querySelector<HTMLSelectElement>("[part=perspectives] select")!;
+const menuBoxOf = (el: PanoraMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=perspectives]")!;
+/** Chooses an entry of the menu the way a reader does. */
+function choose(el: PanoraMapElement, id: string) {
+  menuOf(el).value = id;
+  menuOf(el).dispatchEvent(new Event("change"));
+}
+
+test("the menu lists the perspectives of the map, and is hidden for a map without any", async () => {
+  const el = await ready(perspectiveMap());
+  expect(menuBoxOf(el).hidden).toBe(false);
+  expect([...menuOf(el).options].map((option) => option.textContent)).toEqual([
+    "Perspective…",
+    "Everything",
+    "Paying",
+    "Data <b>only</b>",
+    "broken",
+  ]);
+  expect(menuOf(el).querySelector("b")).toBeNull();
+  expect(el.perspectives[0]).toEqual({
+    id: "all",
+    label: "Everything",
+    description: "The whole map.",
+  });
+  expect(el.perspective).toBeNull();
+  el.data = shopMap();
+  expect(menuBoxOf(el).hidden).toBe(true);
+  expect(el.perspectives).toEqual([]);
+});
+
+test("choosing a perspective sets its filters, its sequence and its start, and tells the page", async () => {
+  const el = await ready(perspectiveMap());
+  const changes = listen("perspective-change");
+  const filters = listen("filter-change");
+  const views = listen("view-change");
+  choose(el, "pay");
+  await nextFrame();
+  expect(el.perspective).toBe("pay");
+  expect(el.getFilters().tags).toEqual(["scenario/pay"]);
+  expect(el.sequenceOpen).toBe(true);
+  expect(changes.map((event) => event.detail)).toEqual([{ perspective: "pay" }]);
+  expect(filters).toHaveLength(1);
+  expect(views.length).toBeGreaterThan(0);
+  expect(el.getViewState()!.perspective).toBe("pay");
+
+  choose(el, "data");
+  await nextFrame();
+  // Only the "reads" links stay; the tags and the sequence of the earlier perspective go.
+  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "uses"], tags: [] });
+  expect(el.sequenceOpen).toBe(false);
+  expect(el.getViewState()!.w).toBeLessThan(0.9); // the view moved in to "api"
+  expect(menuOf(el).value).toBe("data");
+});
+
+test("a perspective is no longer in use after the reader changes a filter by hand", async () => {
+  const el = await ready(perspectiveMap());
+  choose(el, "data");
+  const changes = listen("perspective-change");
+  openLegend(el);
+  chip(el, "uses").click();
+  expect(el.perspective).toBeNull();
+  expect(menuOf(el).value).toBe("");
+  expect(changes.map((event) => event.detail)).toEqual([{ perspective: null }]);
+  // Choosing "no perspective" in the menu keeps the view and drops only the name.
+  choose(el, "pay");
+  choose(el, "");
+  expect(el.perspective).toBeNull();
+  expect(el.getFilters().tags).toEqual(["scenario/pay"]);
+});
+
+test("showPerspective switches without events, and an unknown id changes nothing", async () => {
+  const el = await ready(perspectiveMap());
+  const changes = listen("perspective-change");
+  expect(await el.showPerspective("nope")).toBe(false);
+  expect(await el.showPerspective("pay")).toBe(true);
+  expect(el.perspective).toBe("pay");
+  expect(el.sequenceOpen).toBe(true);
+  expect(changes).toHaveLength(0);
+  // A perspective whose start does not exist starts on the whole map.
+  expect(await el.showPerspective("broken")).toBe(true);
+  expect(el.getViewState()!.w).toBeGreaterThan(0.9);
+  el.setFilters({ tags: [] });
+  expect(el.perspective).toBeNull();
+});
+
+test("the perspective attribute names the perspective a map starts with", async () => {
+  const el = make();
+  el.setAttribute("no-animation", "");
+  el.setAttribute("perspective", "data");
+  el.data = perspectiveMap();
+  triggerResize(el, 1000, 600);
+  await nextFrame();
+  expect(el.perspective).toBe("data");
+  expect(el.getFilters().hiddenKinds).toEqual(["", "uses"]);
+  expect(el.getViewState()!.w).toBeLessThan(0.9); // it starts on "api", not on the whole map
+  // Changing the attribute later switches the perspective.
+  el.setAttribute("perspective", "pay");
+  await nextFrame();
+  expect(el.perspective).toBe("pay");
+  expect(el.sequenceOpen).toBe(true);
+});
+
+test("a saved view keeps the perspective; a view with only its name takes its filters", async () => {
+  const source = await ready(perspectiveMap());
+  await source.showPerspective("data");
+  const saved = JSON.parse(JSON.stringify(source.getViewState()));
+  expect(saved.perspective).toBe("data");
+  const el = await ready(perspectiveMap());
+  el.setViewState(saved);
+  expect(el.perspective).toBe("data");
+  expect(el.getFilters().hiddenKinds).toEqual(["", "uses"]);
+  // Written by hand: a place and the name of a perspective, nothing else.
+  const short = await ready(perspectiveMap());
+  short.setViewState({ node: null, x: 0.5, y: 0.5, w: 1, perspective: "pay" });
+  expect(short.getFilters().tags).toEqual(["scenario/pay"]);
+  expect(short.sequenceOpen).toBe(true);
+  short.setViewState({ node: null, x: 0.5, y: 0.5, w: 1, perspective: "gone" });
+  expect(short.perspective).toBeNull();
+});
+
 // ---- Right-angle arrows (the default style) ------------------------------------------
 
 /** A sized, ready element with the default arrow style. */

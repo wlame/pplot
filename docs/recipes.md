@@ -7,7 +7,9 @@ One rule is the same in every recipe: **a map states only what you can point at 
 source.** For each recipe, "Evidence" lists where the facts come from.
 
 A map can combine recipes. The usual combination is the architecture (recipe 1) as the tree,
-with scenarios (recipe 4) and a data model (recipe 5) inside it.
+with scenarios (recipe 4) and a data model (recipe 5) inside it. Then give the reader one
+perspective per recipe (guide, section 7): "Overview", one per scenario with
+`sequence: true`, and "Data" with `only: [reads, writes]`. Each view is then one click away.
 
 | You want to show                        | Recipe | Tree is                            | Links are               |
 | --------------------------------------- | ------ | ---------------------------------- | ----------------------- |

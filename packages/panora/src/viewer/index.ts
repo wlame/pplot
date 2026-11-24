@@ -7,6 +7,7 @@ export {
   type MapStatus,
   type NodeEventDetail,
   PanoraMapElement,
+  type PerspectiveEventDetail,
   safeHref,
   type ViewChangeDetail,
   type ViewState,

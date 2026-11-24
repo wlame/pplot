@@ -246,6 +246,23 @@ When the reader picks tags in the map key:
 Tags are one tree for the whole map. A file that is included under a node keeps its tag
 names as they are written; only node references follow the mount point.
 
+## Perspectives
+
+A perspective is a prepared way to look at the map: tags in focus, link kinds shown, the
+node the view starts on, and whether a scenario opens as a sequence. The reader picks one
+from a menu at the top.
+
+```yaml
+perspectives:
+  - { id: overview, label: Overview }
+  - { id: checkout, label: Checkout, tags: [scenario/pay], sequence: true }
+  - { id: data, label: Data, only: [reads, writes], focus: shop/orders-db }
+```
+
+`hide: [uses]` switches kinds off; `only: [...]` shows only the listed kinds. A page can
+start on a perspective (`<panora-map perspective="data">`) and switch with
+`map.showPerspective("checkout")`. The demo keeps it in the URL: `?map=…&p=data`.
+
 ## Settings
 
 Every tuning number of the viewer is a setting with a default and a permitted range: when a
@@ -291,24 +308,26 @@ The compiled map is plain JSON and can also be assigned directly: `map.data = { 
 nodes: [...], links: [...] }`. In that form every node carries its full `id` and its
 `parentId`. A map without a stored layout is laid out when it loads.
 
-| Member                                                               | Description                                                                        |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `data`                                                               | Property. The map to show, or `null`.                                              |
-| `src`                                                                | Attribute and property. URL of a compiled map.                                     |
-| `status`                                                             | Read-only: `empty`, `loading`, `ready` or `error`.                                 |
-| `selected`                                                           | Read-only. Id of the selected node, or `null`.                                     |
-| `fit()`                                                              | Shows the whole map.                                                               |
-| `zoomBy(factor)`                                                     | Zooms about the centre of the view.                                                |
-| `flyTo(id)`                                                          | Flies to a node. Resolves when the move ends or is interrupted.                    |
-| `up()`                                                               | Flies one level up.                                                                |
-| `select(id)`                                                         | Selects a node, or nothing with `null`.                                            |
-| `getViewState()` / `setViewState(state)`                             | Saves and restores the view as small plain data.                                   |
-| `getFilters()` / `setFilters(filters)`                               | Reads and sets the filters: `{ hiddenKinds: ["calls"], tags: ["team/payments"] }`. |
-| `showSequence()` / `hideSequence()`                                  | Shows the scenario in focus as a sequence diagram; goes back to the map.           |
-| `find(text, limit?)`                                                 | Returns the ids of items whose label or id contains the text, best matches first.  |
-| `no-animation`                                                       | Attribute. Camera moves are instant.                                               |
-| `controls="none"`, `panel="none"`, `tooltip="none"`, `search="none"` | Attributes. Hide the buttons, the detail panel, the tooltip or the search box.     |
-| `link-style="curved"`                                                | Attribute. Draws bowed arrows instead of right-angle ones.                         |
+| Member                                                               | Description                                                                           |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `data`                                                               | Property. The map to show, or `null`.                                                 |
+| `src`                                                                | Attribute and property. URL of a compiled map.                                        |
+| `status`                                                             | Read-only: `empty`, `loading`, `ready` or `error`.                                    |
+| `selected`                                                           | Read-only. Id of the selected node, or `null`.                                        |
+| `fit()`                                                              | Shows the whole map.                                                                  |
+| `zoomBy(factor)`                                                     | Zooms about the centre of the view.                                                   |
+| `flyTo(id)`                                                          | Flies to a node. Resolves when the move ends or is interrupted.                       |
+| `up()`                                                               | Flies one level up.                                                                   |
+| `select(id)`                                                         | Selects a node, or nothing with `null`.                                               |
+| `getViewState()` / `setViewState(state)`                             | Saves and restores the view as small plain data.                                      |
+| `getFilters()` / `setFilters(filters)`                               | Reads and sets the filters: `{ hiddenKinds: ["calls"], tags: ["team/payments"] }`.    |
+| `showSequence()` / `hideSequence()`                                  | Shows the scenario in focus as a sequence diagram; goes back to the map.              |
+| `showPerspective(id)`, `perspective`, `perspectives`                 | Switches to a perspective of the map; the one in use; all of them.                    |
+| `find(text, limit?)`                                                 | Returns the ids of items whose label or id contains the text, best matches first.     |
+| `no-animation`                                                       | Attribute. Camera moves are instant.                                                  |
+| `controls="none"`, `panel="none"`, `tooltip="none"`, `search="none"` | Attributes. Hide the buttons, the detail panel, the tooltip or the search box.        |
+| `link-style="curved"`                                                | Attribute. Draws bowed arrows instead of right-angle ones.                            |
+| `perspective="<id>"`                                                 | Attribute. The perspective the map starts with. `perspectives="none"` hides the menu. |
 
 Events (all bubble and cross shadow boundaries): `node-select`, `link-select`, `node-hover`,
 `view-change`, `filter-change`, `data-error`. They report what the reader did. Calling a method or setting a property does

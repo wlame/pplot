@@ -62,6 +62,10 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   participants below the overview level are grouped by their container at that level. `viewer/sequence-view.ts` draws them as SVG in an overlay
   (`part="sequence"`), not on the canvas: the picture scrolls, its text is real text, and
   its items take keyboard focus. All text goes in through `textContent`.
+- **Perspectives are presets, not modes.** `core/perspectives.ts` reads the `perspectives`
+  of a map into checked records. Using one sets the same state a reader can set by hand:
+  the filters, the sequence, and the node the view starts on. The element only remembers
+  its id (`perspective`), and forgets it when a filter is changed by hand.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,

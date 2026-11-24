@@ -112,6 +112,26 @@ export interface TagDef {
   description?: string;
 }
 
+/**
+ * A perspective as it is written in a map: a named way to look at the map. Every field but
+ * `id` is optional. See `core/perspectives.ts`.
+ */
+export interface PerspectiveDef {
+  id: string;
+  label?: string;
+  description?: string;
+  /** The tags in focus. */
+  tags?: string[];
+  /** Link kinds to switch off. "" stands for links without a kind. */
+  hiddenKinds?: string[];
+  /** The only link kinds to show. Use this or `hiddenKinds`, not both. */
+  onlyKinds?: string[];
+  /** The node the view starts on. Without it, the view starts on the whole map. */
+  focus?: NodeId;
+  /** True to open the scenario in focus as a sequence. */
+  sequence?: boolean;
+}
+
 /** Shape of the small mark drawn next to a card's label. */
 export type MarkShape = "square" | "circle" | "diamond" | "triangle" | "bar";
 
@@ -179,6 +199,8 @@ export interface CompiledMap {
   layout?: LayoutJson;
   /** Declared tags, in display order. Tags that are only used need no declaration. */
   tags?: TagDef[];
+  /** Named ways to look at the map, in the order of the menu. */
+  perspectives?: PerspectiveDef[];
   /** Settings of the viewer that this map changes. Anything left out keeps its default. */
   config?: ConfigOverrides;
 }
@@ -201,6 +223,7 @@ export type ProblemCode =
   | "bad-layout"
   | "unknown-layout"
   | "bad-config"
+  | "bad-perspective"
   | "load-failed";
 
 /** One finding about a map. An "error" makes the map unusable; a "warning" does not. */

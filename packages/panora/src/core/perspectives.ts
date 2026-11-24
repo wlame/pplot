@@ -1,0 +1,118 @@
+/**
+ * Perspectives: named ways to look at one map.
+ *
+ * A perspective is a preset that the author of a map writes: which tags are in focus, which
+ * link kinds are shown, where the view starts, and whether a scenario opens as a sequence.
+ * The reader picks one from a menu. A perspective changes only what is shown; the map, its
+ * tree and its layout stay the same.
+ */
+import { normalizeTag } from "./tags";
+import type { NodeId, PerspectiveDef } from "./types";
+
+/** A perspective with every field filled in and checked. */
+export interface Perspective {
+  id: string;
+  /** The text in the menu: the written label, or the id. */
+  label: string;
+  description: string;
+  /** The tags in focus, in their plain form. */
+  tags: string[];
+  /** Link kinds to switch off. "" stands for links without a kind. Null when `onlyKinds` is used. */
+  hiddenKinds: string[] | null;
+  /** The only link kinds to show; all others are switched off. Null when not given. */
+  onlyKinds: string[] | null;
+  /** The node the view starts on, or null for the whole map. */
+  focus: NodeId | null;
+  /** True when the scenario in focus opens as a sequence. */
+  sequence: boolean;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The texts of a list, or null when the value is not a list. Other entries are dropped. */
+function texts(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return value.filter((entry): entry is string => typeof entry === "string");
+}
+
+/**
+ * Reads the perspectives of a map. Nothing here throws: an entry that cannot be used is
+ * reported and left out, and a field that cannot be used is reported and ignored.
+ *
+ * @param written The `perspectives` value of the map, as it is.
+ * @param hasNode Says whether a node id exists in the map.
+ */
+export function readPerspectives(
+  written: unknown,
+  hasNode: (id: string) => boolean,
+): { perspectives: Perspective[]; problems: string[] } {
+  const perspectives: Perspective[] = [];
+  const problems: string[] = [];
+  if (written === undefined || written === null) return { perspectives, problems };
+  if (!Array.isArray(written)) {
+    problems.push('"perspectives" must be a list.');
+    return { perspectives, problems };
+  }
+  const seen = new Set<string>();
+  written.forEach((entry, position) => {
+    const def = entry as PerspectiveDef;
+    if (!isRecord(entry) || typeof def.id !== "string" || def.id.trim() === "") {
+      problems.push(`Perspective ${position + 1} needs an "id". It is left out.`);
+      return;
+    }
+    const id = def.id.trim();
+    if (seen.has(id)) {
+      problems.push(`The perspective "${id}" is written more than once. The first one is used.`);
+      return;
+    }
+    seen.add(id);
+
+    const tags = (texts(def.tags) ?? []).map(normalizeTag).filter((tag) => tag !== "");
+    if (def.tags !== undefined && !Array.isArray(def.tags)) {
+      problems.push(`"tags" of the perspective "${id}" must be a list. It is ignored.`);
+    }
+    for (const field of ["hiddenKinds", "onlyKinds"] as const) {
+      if (def[field] !== undefined && !Array.isArray(def[field])) {
+        problems.push(`"${field}" of the perspective "${id}" must be a list. It is ignored.`);
+      }
+    }
+    const onlyKinds = texts(def.onlyKinds);
+    let hiddenKinds = texts(def.hiddenKinds);
+    if (onlyKinds && hiddenKinds) {
+      problems.push(
+        `The perspective "${id}" has both "onlyKinds" and "hiddenKinds". "onlyKinds" is used.`,
+      );
+      hiddenKinds = null;
+    }
+    let focus: NodeId | null = null;
+    if (typeof def.focus === "string" && hasNode(def.focus)) {
+      focus = def.focus;
+    } else if (def.focus !== undefined && def.focus !== null) {
+      problems.push(
+        `The perspective "${id}" starts on a node that does not exist. It starts on the whole map.`,
+      );
+    }
+    perspectives.push({
+      id,
+      label: typeof def.label === "string" && def.label !== "" ? def.label : id,
+      description: typeof def.description === "string" ? def.description : "",
+      tags,
+      hiddenKinds: onlyKinds ? null : (hiddenKinds ?? []),
+      onlyKinds,
+      focus,
+      sequence: def.sequence === true,
+    });
+  });
+  return { perspectives, problems };
+}
+
+/**
+ * The link kinds that a perspective switches off, for a map with the given kinds.
+ * "" stands for links without a kind. With `onlyKinds`, everything else is switched off.
+ */
+export function hiddenKindsOf(perspective: Perspective, kindNames: readonly string[]): string[] {
+  if (perspective.onlyKinds === null) return perspective.hiddenKinds ?? [];
+  const shown = new Set(perspective.onlyKinds);
+  return [...kindNames, ""].filter((kind) => !shown.has(kind));
+}

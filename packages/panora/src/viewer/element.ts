@@ -43,6 +43,7 @@ import {
   type LinkTable,
   siblingLinks,
 } from "../core/links";
+import { hiddenKindsOf, type Perspective, readPerspectives } from "../core/perspectives";
 import { buildSequence, overviewDepth } from "../core/sequence";
 import { buildTagTree, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
 import { buildIndex, labelOf, lowestCommonAncestor, type MapIndex, ROOT } from "../core/tree";
@@ -119,6 +120,13 @@ export interface ViewState {
   tags?: string[];
   /** True while the scenario in focus is shown as a sequence, not on the map. */
   sequence?: boolean;
+  /** The id of the perspective that is in use, if one is. */
+  perspective?: string;
+}
+
+/** Detail of the `perspective-change` event. `perspective` is null when none is in use any more. */
+export interface PerspectiveEventDetail {
+  perspective: string | null;
 }
 
 /** Detail of the `view-change` event. */
@@ -138,6 +146,8 @@ interface Scene {
   groups: Map<number, LinkGroup>;
   /** The tags of the map, as a tree. */
   tagTree: TagTree;
+  /** The perspectives of the map, in the order of the menu. */
+  perspectives: Perspective[];
 }
 
 /** A camera move in progress. */
@@ -227,6 +237,18 @@ canvas.over-node { cursor: pointer; }
   font: 13px/1.4 system-ui, sans-serif; color: #2C2C2A;
 }
 [part="search"][hidden] { display: none; }
+[part="perspectives"] {
+  position: absolute; inset-block-start: 12px; inset-inline-start: 284px;
+  max-inline-size: calc(100% - 296px); font: 13px/1.4 system-ui, sans-serif;
+}
+[part="perspectives"][hidden] { display: none; }
+:host([perspectives="none"]) [part="perspectives"] { display: none; }
+:host([search="none"]) [part="perspectives"] { inset-inline-start: 12px; max-inline-size: calc(100% - 24px); }
+[part="perspectives"] select {
+  font: inherit; color: #2C2C2A; max-inline-size: 100%; box-sizing: border-box; padding: 5px 8px;
+  border: 1px solid #D8D4CA; border-radius: 8px; background: #FFFFFF;
+}
+[part="perspectives"] select:focus-visible { outline: 2px solid #378ADD; outline-offset: 1px; }
 :host([search="none"]) [part="search"] { display: none; }
 [part="search"] input {
   box-sizing: border-box; inline-size: 100%; padding: 6px 10px; border: 1px solid #D8D4CA; border-radius: 8px;
@@ -360,6 +382,7 @@ canvas.over-node { cursor: pointer; }
   [part="panel"], [part="tooltip"], [part="legend"] { background: #2B2A27; border-color: #45433E; color: #ECEAE3; }
   [part="search"] { color: #ECEAE3; }
   [part="search"] input, [part="search"] ul { background: #2B2A27; border-color: #45433E; }
+  [part="perspectives"] select { background: #2B2A27; border-color: #45433E; color: #ECEAE3; }
   [part="search"] li button:hover, [part="search"] li button:focus-visible { background: #3A3935; }
   [part="search"] .where, [part="search"] .none { color: #A8A69D; }
   [part="legend"] h3, [part="legend"] .note, [part="legend"] .count { color: #A8A69D; }
@@ -420,7 +443,7 @@ const BaseElement: typeof HTMLElement =
  */
 export class PanoraMapElement extends BaseElement {
   /** The attributes whose changes the browser reports to `attributeChangedCallback`. */
-  static observedAttributes = ["src", "link-style"];
+  static observedAttributes = ["src", "link-style", "perspective"];
 
   // `#name` fields are private to this class.
   #canvas: HTMLCanvasElement;
@@ -434,6 +457,13 @@ export class PanoraMapElement extends BaseElement {
   /** The level of the participants chosen by the reader. Null: the overview level. */
   #sequenceDepth: number | null = null;
   #search: HTMLElement;
+  /** The menu of perspectives. It is shown only for a map that has perspectives. */
+  #perspectiveBox: HTMLElement;
+  #perspectiveMenu: HTMLSelectElement;
+  /** The id of the perspective in use, or null. */
+  #perspective: string | null = null;
+  /** The node the view starts on: the focus of the start perspective, or the whole map. */
+  #startNode: number = ROOT;
   #searchInput: HTMLInputElement;
   #searchResults: HTMLElement;
   /** Link kinds that are switched off. "" stands for links without a kind. */
@@ -542,6 +572,16 @@ export class PanoraMapElement extends BaseElement {
     this.#searchResults = document.createElement("ul");
     this.#searchResults.hidden = true;
     this.#search.append(this.#searchInput, this.#searchResults);
+    this.#perspectiveBox = document.createElement("div");
+    this.#perspectiveBox.setAttribute("part", "perspectives");
+    this.#perspectiveBox.hidden = true;
+    this.#perspectiveMenu = document.createElement("select");
+    this.#perspectiveMenu.setAttribute(
+      "aria-label",
+      "Perspective: a prepared way to look at the map",
+    );
+    this.#perspectiveMenu.addEventListener("change", () => this.#choosePerspective());
+    this.#perspectiveBox.append(this.#perspectiveMenu);
     this.#searchInput.addEventListener("input", () => this.#renderSearch());
     this.#searchInput.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
@@ -561,6 +601,7 @@ export class PanoraMapElement extends BaseElement {
       this.#controls,
       this.#panel,
       this.#search,
+      this.#perspectiveBox,
       this.#legend,
       this.#sequenceBox,
       this.#tooltip,
@@ -680,6 +721,35 @@ export class PanoraMapElement extends BaseElement {
     return findNodes(scene.index, text, limit).map((ix) => scene.index.nodes[ix]!.id);
   }
 
+  /** The perspectives of the map, in the order of the menu. */
+  get perspectives(): Array<{ id: string; label: string; description: string }> {
+    return (this.#scene?.perspectives ?? []).map(({ id, label, description }) => ({
+      id,
+      label,
+      description,
+    }));
+  }
+
+  /** The id of the perspective in use, or null. It is null again after a filter is changed by hand. */
+  get perspective(): string | null {
+    return this.#perspective;
+  }
+
+  /**
+   * Switches to a perspective of the map: sets its tags and link kinds, opens or closes the
+   * sequence, and flies to its start. Resolves to false, and changes nothing, when the map
+   * has no perspective with this id. Fires no event.
+   * @example await map.showPerspective("checkout");
+   */
+  async showPerspective(id: string): Promise<boolean> {
+    const perspective = this.#perspectiveById(id);
+    if (!perspective) return false;
+    this.#usePerspective(perspective);
+    this.#setSelected(null);
+    await this.#flyToNode(this.#startNode, false);
+    return true;
+  }
+
   /** True while the scenario in focus is shown as a sequence. */
   get sequenceOpen(): boolean {
     return !this.#sequenceBox.hidden;
@@ -711,6 +781,8 @@ export class PanoraMapElement extends BaseElement {
    * @example map.setFilters({ hiddenKinds: ["co-changes"], tags: ["team/payments"] });
    */
   setFilters(filters: Partial<MapFilters>): void {
+    // The view no longer is what a perspective prepared.
+    this.#markPerspective(null);
     this.#applyFilters({
       hiddenKinds: Array.isArray(filters.hiddenKinds)
         ? filters.hiddenKinds
@@ -732,6 +804,7 @@ export class PanoraMapElement extends BaseElement {
       ...(this.#hiddenKinds.size > 0 ? { hiddenKinds: [...this.#hiddenKinds].sort() } : {}),
       ...(this.#tags.size > 0 ? { tags: [...this.#tags].sort() } : {}),
       ...(this.sequenceOpen ? { sequence: true } : {}),
+      ...(this.#perspective !== null ? { perspective: this.#perspective } : {}),
     };
   }
 
@@ -791,6 +864,13 @@ export class PanoraMapElement extends BaseElement {
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (name === "link-style") {
       this.#schedule(); // only the look of the arrows changes
+      return;
+    }
+    if (name === "perspective") {
+      // Before the map is ready, the attribute is read when the map loads.
+      if (newValue !== null && oldValue !== newValue && this.#scene) {
+        void this.showPerspective(newValue);
+      }
       return;
     }
     if (name !== "src" || oldValue === newValue) return;
@@ -861,10 +941,19 @@ export class PanoraMapElement extends BaseElement {
       placements: new FramePlacements(index, layout),
       groups: new Map(),
       tagTree: buildTagTree(result.map),
+      perspectives: readPerspectives(result.map.perspectives, (id) => index.ixById.has(id))
+        .perspectives,
     };
+    this.#renderPerspectiveMenu();
     this.#setStatus("ready");
-    if (this.#pendingView) this.#applyPendingView();
-    else this.#fit();
+    if (this.#pendingView) {
+      this.#applyPendingView();
+    } else {
+      // The host page may name the perspective that the map starts with.
+      const start = this.#perspectiveById(this.getAttribute("perspective"));
+      if (start) this.#usePerspective(start);
+      this.#fit();
+    }
   }
 
   #fail(problems: Problem[]): void {
@@ -938,6 +1027,7 @@ export class PanoraMapElement extends BaseElement {
     this.#controls.hidden = status !== "ready";
     if (status !== "ready") this.#legend.hidden = true;
     this.#search.hidden = status !== "ready";
+    this.#perspectiveBox.hidden = status !== "ready" || !this.#scene?.perspectives.length;
     if (status === "ready") {
       this.#statusElement.textContent = "";
       return;
@@ -995,7 +1085,14 @@ export class PanoraMapElement extends BaseElement {
       return;
     }
     this.#fitPending = false;
-    this.#camera = fitNode(this.#scene.index, this.#scene.layout, ROOT, this.#viewport);
+    const start = this.#startNode;
+    this.#camera = fitNode(
+      this.#scene.index,
+      this.#scene.layout,
+      start,
+      this.#viewport,
+      start === ROOT ? undefined : this.#paddingAround(start),
+    );
     this.#schedule();
   }
 
@@ -1044,6 +1141,15 @@ export class PanoraMapElement extends BaseElement {
         hiddenKinds: Array.isArray(state.hiddenKinds) ? state.hiddenKinds : [...this.#hiddenKinds],
         tags: Array.isArray(state.tags) ? state.tags : [...this.#tags],
       });
+    }
+    if (typeof state.perspective === "string") {
+      const perspective = this.#perspectiveById(state.perspective);
+      // A view that names a perspective but no filters takes the filters of the perspective.
+      if (perspective && state.hiddenKinds === undefined && state.tags === undefined) {
+        this.#usePerspective(perspective);
+      } else {
+        this.#markPerspective(perspective?.id ?? null);
+      }
     }
     if (state.sequence === true) this.#renderSequence();
     else if (state.sequence === false) this.hideSequence();
@@ -1465,11 +1571,97 @@ export class PanoraMapElement extends BaseElement {
 
   /** A filter change made by the reader: apply it and tell the page. */
   #filterByReader(filters: MapFilters): void {
+    if (this.#perspective !== null) {
+      this.#markPerspective(null);
+      this.#emit<PerspectiveEventDetail>("perspective-change", { perspective: null });
+    }
     this.#applyFilters(filters);
     this.#emit<MapFilters>("filter-change", this.getFilters());
     // The filters are part of the view, so pages that store the view hear about it too.
     this.#movedByReader = true;
     this.#schedule();
+  }
+
+  // ---- Perspectives ----------------------------------------------------------------
+
+  #perspectiveById(id: string | null): Perspective | null {
+    if (id === null) return null;
+    return this.#scene?.perspectives.find((perspective) => perspective.id === id) ?? null;
+  }
+
+  /** Fills the menu with the perspectives of the current map. */
+  #renderPerspectiveMenu(): void {
+    const menu = this.#perspectiveMenu;
+    menu.replaceChildren();
+    // The first entry stands for "no perspective": the reader's own view.
+    const addOption = (text: string, value: string, title: string) => {
+      const option = document.createElement("option");
+      option.textContent = text;
+      option.value = value;
+      if (title !== "") option.title = title;
+      menu.append(option);
+    };
+    addOption("Perspective…", "", "");
+    for (const { label, id, description } of this.#scene?.perspectives ?? []) {
+      addOption(label, id, description);
+    }
+    this.#markPerspective(null);
+  }
+
+  /** Remembers which perspective is in use and shows it in the menu. Changes nothing else. */
+  #markPerspective(id: string | null): void {
+    this.#perspective = id;
+    this.#perspectiveMenu.value = id ?? "";
+    this.#perspectiveMenu.title = this.#perspectiveById(id)?.description ?? "";
+  }
+
+  /**
+   * Puts a perspective into force, except for the camera: filters, sequence, and the node
+   * that the view starts on. Fires no event.
+   */
+  #usePerspective(perspective: Perspective): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    this.#applyFilters({
+      hiddenKinds: hiddenKindsOf(perspective, scene.links.kindNames),
+      tags: perspective.tags,
+    });
+    if (perspective.sequence) this.#renderSequence();
+    else this.hideSequence();
+    this.#startNode =
+      perspective.focus === null ? ROOT : (scene.index.ixById.get(perspective.focus) ?? ROOT);
+    this.#markPerspective(perspective.id);
+  }
+
+  /** The reader chose an entry of the menu. */
+  #choosePerspective(): void {
+    const perspective = this.#perspectiveById(this.#perspectiveMenu.value);
+    if (!perspective) {
+      // "No perspective": the view stays as it is; only the name is dropped.
+      if (this.#perspective === null) return;
+      this.#markPerspective(null);
+      this.#emit<PerspectiveEventDetail>("perspective-change", { perspective: null });
+      this.#viewChangedByReader();
+      return;
+    }
+    const hadLink = this.#selectedLink !== null;
+    const hadNode = this.#selected !== null;
+    this.#usePerspective(perspective);
+    this.#setSelected(null);
+    if (hadLink) this.#emit("link-select", this.#linkDetail(null));
+    if (hadNode) this.#emit("node-select", this.#nodeDetail(null));
+    this.#emit<MapFilters>("filter-change", this.getFilters());
+    this.#emit<PerspectiveEventDetail>("perspective-change", { perspective: perspective.id });
+    const about = perspective.description === "" ? "" : ` ${perspective.description}`;
+    this.#mirror.announce(`Perspective ${perspective.label}.${about}`);
+    this.#viewChangedByReader();
+    void this.#flyToNode(this.#startNode, true);
+  }
+
+  /** Free space around a node that the view is fitted to, as a share of the view. */
+  #paddingAround(ix: number): number {
+    const isLeaf = this.#scene?.index.children[ix]?.length === 0;
+    return isLeaf ? this.#config.view.flyPaddingLeaf : this.#config.view.flyPaddingContainer;
   }
 
   #toggleLegend(): void {
@@ -1990,6 +2182,8 @@ export class PanoraMapElement extends BaseElement {
     this.#tagMarks = null;
     this.hideSequence();
     this.#sequenceDepth = null;
+    this.#perspective = null;
+    this.#startNode = ROOT;
     this.#legend.hidden = true;
     this.#searchInput.value = "";
     this.#renderSearch();

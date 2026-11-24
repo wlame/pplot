@@ -5,6 +5,7 @@
  */
 import { resolveConfig } from "./config";
 import { resolveKinds } from "./kinds";
+import { readPerspectives } from "./perspectives";
 import type { CompiledMap, KindDef, MapLink, MapNode, Problem, ValidationResult } from "./types";
 
 /** One segment of an id path: letters, digits, underscore, dot and dash. */
@@ -147,6 +148,12 @@ export function validateMap(input: unknown): ValidationResult {
       });
     }
   });
+
+  // Perspectives that cannot be used are reported; the viewer leaves them out.
+  const perspectives = readPerspectives(input.perspectives, (id) => firstIndexById.has(id));
+  for (const message of perspectives.problems) {
+    problems.push({ severity: "warning", code: "bad-perspective", message });
+  }
 
   if (problems.some((p) => p.severity === "error")) return { ok: false, problems };
   return { ok: true, map: input as unknown as CompiledMap, problems };

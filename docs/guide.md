@@ -62,6 +62,7 @@ include: # other files, paths relative to this file
 kinds: # your own kinds (section 5)
   saga: { extends: class, mark: triangle, tone: purple }
 tags: [] # declared tags and scenarios (section 7)
+perspectives: [] # prepared ways to look at the map (section 7)
 config: {} # viewer settings (section 9), root file only
 nodes: [] # section 4
 links: [] # section 6
@@ -327,6 +328,50 @@ Rules for scenarios:
 - Group tags by their question at the top level: `team/…`, `tech/…`, `scenario/…`,
   `zone/…`. Never mix questions in one group.
 
+### Perspectives
+
+A perspective is a prepared way to look at the map, with a name. The reader picks it from
+a menu at the top of the map. Use perspectives to answer the questions of the purpose
+directly: "the checkout", "only the data", "what the payments team owns".
+
+```yaml
+perspectives:
+  - id: overview
+    label: Overview
+    description: All services and everything that connects them.
+  - id: checkout
+    label: Checkout, step by step
+    description: What happens when a customer pays.
+    tags: [scenario/checkout] # the tags in focus
+    sequence: true # open the scenario as a sequence
+  - id: data
+    label: Data
+    description: Who reads and writes which table.
+    only: [reads, writes] # show only these link kinds
+    focus: shop/orders-db # the view starts on this node
+  - id: payments-team
+    label: Payments team
+    tags: [team/payments]
+    hide: [uses] # switch these link kinds off
+```
+
+- `id` is required: letters, digits, "_", "." and "-". It is what links and the host page use.
+- `tags` are put in focus, exactly as if the reader picked them in the map key.
+- `only` lists the link kinds to show; all others are switched off. `hide` lists the kinds
+  to switch off. Use one of the two. Write `null` in the list for links without a kind.
+- `focus` is the node the view flies to. Without it, the view shows the whole map. In an
+  included file, the reference follows the mount point, like a link.
+- `sequence: true` opens the scenario of the `tags` as a sequence.
+- A perspective changes only what is shown. It cannot change the tree or the layout.
+- After choosing a perspective, the reader is free: any filter change by hand ends it.
+
+Rules:
+
+- Write the first perspective as the plain overview, with no filters.
+- Write one perspective for each question in the purpose of the map, 3 to 7 in total.
+- A `label` says what the reader will see. A `description` says what question it answers.
+- Give each scenario that matters a perspective, so that it is one click away.
+
 ## 8. Layout
 
 The layout is automatic. Each container arranges its own children:
@@ -512,15 +557,17 @@ search box), open the map key (☰) to filter link kinds and pick tags, use the 
 Enter selects, Escape clears the selection or goes up one level, "+" and "-" zoom, "0"
 shows the whole map).
 
-| Attribute             | Meaning                               |
-| --------------------- | ------------------------------------- |
-| `src`                 | URL of a compiled map.                |
-| `no-animation`        | Camera moves are instant.             |
-| `controls="none"`     | Hides the zoom buttons.               |
-| `panel="none"`        | Hides the detail panel.               |
-| `tooltip="none"`      | Hides the tooltip.                    |
-| `search="none"`       | Hides the search box.                 |
-| `link-style="curved"` | Draws curves, not right-angle arrows. |
+| Attribute             | Meaning                                                                    |
+| --------------------- | -------------------------------------------------------------------------- |
+| `src`                 | URL of a compiled map.                                                     |
+| `no-animation`        | Camera moves are instant.                                                  |
+| `controls="none"`     | Hides the zoom buttons.                                                    |
+| `panel="none"`        | Hides the detail panel.                                                    |
+| `tooltip="none"`      | Hides the tooltip.                                                         |
+| `search="none"`       | Hides the search box.                                                      |
+| `link-style="curved"` | Draws curves, not right-angle arrows.                                      |
+| `perspective="<id>"`  | The perspective the map starts with. Changing it switches the perspective. |
+| `perspectives="none"` | Hides the menu of perspectives.                                            |
 
 | Property or method                  | Meaning                                                          |
 | ----------------------------------- | ---------------------------------------------------------------- |
@@ -536,8 +583,10 @@ shows the whole map).
 | `getFilters()`, `setFilters(f)`     | `{ hiddenKinds: ["calls"], tags: ["scenario/checkout"] }`.       |
 | `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map. |
 | `sequenceOpen`                      | True while the sequence is shown.                                |
+| `perspectives`, `perspective`       | The perspectives of the map; the id of the one in use, or null.  |
+| `showPerspective(id)`               | Switches to a perspective: filters, sequence and start view.     |
 
-Events: `data-error`, `node-select`, `link-select`, `node-hover`, `view-change`,
+Events: `data-error`, `node-select`, `link-select`, `node-hover`, `view-change`, `perspective-change`,
 `filter-change`. To link to a scenario from documentation, store the view state in the
 page URL; the demo page (`demo/index.html`) shows how.
 
@@ -594,6 +643,7 @@ For the tree, the link kinds and the evidence of each common kind of diagram, se
 - Every link comes from evidence.
 - Tags are grouped by question (`team/…`, `tech/…`, `scenario/…`).
 - Each scenario has 4 to 12 steps in the real order, and a `label` that says what happens.
+- The map has an overview perspective and one perspective per question of its purpose.
 - You opened the result and read every level as the reader would.
 
 ## 14. A complete small example
@@ -603,6 +653,14 @@ panora: 1
 title: Online shop
 kinds:
   controller: { extends: class, mark: square, tone: blue }
+perspectives:
+  - { id: overview, label: Overview, description: The whole shop. }
+  - id: place-order
+    label: Placing an order
+    description: What happens when a customer places an order.
+    tags: [scenario/place-order]
+    sequence: true
+  - { id: orders-team, label: Orders team, tags: [team/orders], focus: shop }
 tags:
   - id: team
     label: Teams

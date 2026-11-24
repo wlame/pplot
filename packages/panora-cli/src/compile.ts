@@ -18,6 +18,7 @@ import {
   type MapNode,
   type Problem,
   siblingLinks,
+  type PerspectiveDef,
   type Stat,
   type TagDef,
   tagsOf,
@@ -171,6 +172,8 @@ export function compileMap(
   /** Mount points whose existence is checked once all files are read. */
   const mounts: Array<{ id: string; file: string }> = [];
   let title: string | undefined;
+  /** The perspectives in the order they were written. */
+  const perspectives: PerspectiveDef[] = [];
   /** Declared tags by full id, in the order they were first declared. */
   const declaredTags = new Map<string, TagDef>();
   /** The `config` of the root file, as written. It is checked when the map is validated. */
@@ -357,6 +360,58 @@ export function compileMap(
   }
 
   /**
+   * Adds a perspective. In the source, link kinds are written as `hide` or `only`, and
+   * `focus` is a node reference that follows the mount point of its file.
+   */
+  function addPerspective(source: unknown, mount: string, file: string): void {
+    if (!isObject(source) || typeof source.id !== "string" || !ID_SEGMENT.test(source.id)) {
+      error(
+        file,
+        "bad-perspective",
+        `A perspective in ${file} needs an "id" of letters, digits, "_", "." and "-".`,
+      );
+      return;
+    }
+    const id = source.id;
+    if (perspectives.some((earlier) => earlier.id === id)) {
+      warning(
+        file,
+        "duplicate-perspective",
+        `The perspective "${id}" is written more than once. The first one is used.`,
+      );
+      return;
+    }
+    const def: PerspectiveDef = { id };
+    if (typeof source.label === "string") def.label = source.label;
+    if (typeof source.description === "string") def.description = source.description;
+    const tags = tagsOf(source);
+    if (tags.length > 0) def.tags = tags;
+    /** A list of link kinds. Null stands for "no kind" and is stored as "". */
+    const kinds = (value: unknown): string[] | undefined =>
+      Array.isArray(value)
+        ? value
+            .filter((kind) => typeof kind === "string" || kind === null)
+            .map((kind) => (kind === null ? "" : (kind as string)))
+        : undefined;
+    for (const [written, stored] of [
+      ["hide", "hiddenKinds"],
+      ["only", "onlyKinds"],
+    ] as const) {
+      const list = kinds(source[written]);
+      if (list) def[stored] = list;
+      else if (source[written] !== undefined && source[written] !== null)
+        warning(
+          file,
+          "bad-field",
+          `Field "${written}" of the perspective "${id}" must be a list of link kinds. It is ignored.`,
+        );
+    }
+    if (typeof source.focus === "string") def.focus = resolveRef(source.focus, mount);
+    if (source.sequence === true) def.sequence = true;
+    perspectives.push(def);
+  }
+
+  /**
    * Adds a declared tag and the tags below it. A tag may list `steps`: links that are
    * written where the scenario is described. Each becomes an ordinary link with this tag
    * and a step number that follows the written order.
@@ -494,6 +549,12 @@ export function compileMap(
       error(path, "bad-file", `"links" in ${path} must be a list.`);
     }
 
+    if (Array.isArray(document.perspectives)) {
+      for (const perspective of document.perspectives) addPerspective(perspective, mount, path);
+    } else if (document.perspectives !== undefined && document.perspectives !== null) {
+      error(path, "bad-file", `"perspectives" in ${path} must be a list.`);
+    }
+
     // Tags are one tree for the whole map: a file's mount point does not change their ids.
     // The links written as steps of a tag do follow the mount point, like all links.
     if (Array.isArray(document.tags)) {
@@ -553,6 +614,7 @@ export function compileMap(
   if (links.length > 0) draft.links = links;
   if (Object.keys(kinds).length > 0) draft.kinds = kinds;
   if (declaredTags.size > 0) draft.tags = [...declaredTags.values()];
+  if (perspectives.length > 0) draft.perspectives = perspectives;
   // Settings: the root file's, then those given from outside. Unusable values are reported
   // here and left out of the result.
   for (const [source, given] of [

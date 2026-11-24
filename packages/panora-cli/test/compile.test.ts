@@ -552,3 +552,46 @@ nodes:
   const rects = result.map!.layout!.rects;
   expect(rects["p/b"]![1]).toBeGreaterThan(rects["p/a"]![1] + rects["p/a"]![3]);
 });
+
+test("perspectives are compiled, with link kinds as hide or only and a focus that follows the mount", () => {
+  const root = `
+panora: 1
+include: [{ file: part.yaml, under: shop }]
+perspectives:
+  - id: overview
+    label: Overview
+    description: Everything.
+  - { id: data, only: [reads, null], focus: shop/api, tags: [" team / data "] }
+  - { id: overview, label: Again }
+nodes: [{ id: shop }]
+`;
+  const part = `
+panora: 1
+perspectives:
+  - { id: inner, hide: [uses], focus: api, sequence: true }
+  - { id: far, focus: /shop, hide: uses }
+nodes: [{ id: api }]
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root, "part.yaml": part }));
+  expect(result.map!.perspectives).toEqual([
+    { id: "overview", label: "Overview", description: "Everything." },
+    { id: "data", tags: ["team/data"], onlyKinds: ["reads", ""], focus: "shop/api" },
+    { id: "inner", hiddenKinds: ["uses"], focus: "shop/api", sequence: true },
+    { id: "far", focus: "shop" },
+  ]);
+  expect(result.problems.map((p) => p.code).sort()).toEqual(["bad-field", "duplicate-perspective"]);
+});
+
+test("perspectives that cannot be read are errors, and an unknown focus is a warning", () => {
+  const compile = (perspectives: string) =>
+    compileMap(
+      "root.yaml",
+      memory({ "root.yaml": `panora: 1\nnodes: [{ id: a }]\nperspectives: ${perspectives}\n` }),
+    );
+  expect(compile("5").map).toBeNull();
+  expect(compile("[{ label: no id }]").map).toBeNull();
+  expect(compile("[{ id: has space }]").map).toBeNull();
+  const lost = compile("[{ id: x, focus: nowhere }]");
+  expect(lost.map).not.toBeNull();
+  expect(lost.problems.map((p) => p.code)).toEqual(["bad-perspective"]);
+});

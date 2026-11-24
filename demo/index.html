@@ -45,7 +45,7 @@
       // This page shows how a host keeps the view in the URL. The element never touches the
       // URL itself: it reports changes with events, and the page decides what to store.
       //
-      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&seq=1
+      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&seq=1&p=<perspective>
       //
       // Reload, Back and a pasted link all rebuild the same view.
 
@@ -78,9 +78,11 @@
                 tags: params.has("tags") ? params.get("tags").split(",") : [],
                 // True while a scenario is shown as a sequence.
                 sequence: params.get("seq") === "1",
+                // The perspective in use. It is only a name here: the filters above say what is shown.
+                perspective: params.get("p") || undefined,
               }
             : null;
-        return { file, view };
+        return { file, view, perspective: params.get("p") };
       }
 
       /** Builds the URL for a map file and an optional view. */
@@ -93,14 +95,18 @@
           if (view.hiddenKinds && view.hiddenKinds.length > 0) params.set("hide", view.hiddenKinds.join(","));
           if (view.tags && view.tags.length > 0) params.set("tags", view.tags.join(","));
           if (view.sequence) params.set("seq", "1");
+          if (view.perspective) params.set("p", view.perspective);
         }
         return `${location.pathname}?${params}`;
       }
 
       /** Makes the page show what the URL says. Used on load and on Back and Forward. */
       function applyUrl() {
-        const { file, view } = readUrl();
+        const { file, view, perspective } = readUrl();
         picker.value = file;
+        // A short link may name only a perspective (?map=…&p=data): the map starts with it.
+        if (!view && perspective) map.setAttribute("perspective", perspective);
+        else map.removeAttribute("perspective");
         if (map.src !== file) map.src = file;
         if (view) map.setViewState(view);
         else if (map.status === "ready") map.fit();
