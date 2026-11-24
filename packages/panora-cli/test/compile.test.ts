@@ -487,3 +487,25 @@ test("tags that cannot be read are errors", () => {
   expect(compile("[{ id: x, steps: 5 }]").map).toBeNull();
   expect(compile("[{ id: x, children: 5 }]").map).toBeNull();
 });
+
+test("the fields of a node can be written as a mapping, as text or as a list of mappings", () => {
+  const source = `
+panora: 1
+nodes:
+  - { id: a, kind: table, fields: { id: uuid, total: 12 } }
+  - { id: b, fields: ["id: uuid", "name", " : x", 5] }
+  - { id: c, fields: [{ name: id, type: uuid }, { type: lost }, { name: plain }], icon: sql }
+  - { id: d, fields: 7 }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": source }));
+  const node = (id: string) => result.map!.nodes.find((entry) => entry.id === id)!;
+  expect(node("a").fields).toEqual([
+    { name: "id", type: "uuid" },
+    { name: "total", type: "12" },
+  ]);
+  expect(node("b").fields).toEqual([{ name: "id", type: "uuid" }, { name: "name" }]);
+  expect(node("c").fields).toEqual([{ name: "id", type: "uuid" }, { name: "plain" }]);
+  expect(node("c").icon).toBe("sql");
+  expect(node("d").fields).toBeUndefined();
+  expect(result.problems.map((p) => p.code)).toEqual(["bad-field"]);
+});

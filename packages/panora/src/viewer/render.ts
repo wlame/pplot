@@ -7,6 +7,7 @@
 import type { Camera, Viewport } from "../core/camera";
 import { DEFAULT_CONFIG, type TextConfig } from "../core/config";
 import { type DetailSettings, MIN_VISIBLE_ALPHA, walkDetail } from "../core/detail";
+import { fileTypeOf } from "../core/filetypes";
 import { clamp, HEADER_FRACTION } from "../core/geometry";
 import { kindOf } from "../core/kinds";
 import type { LayoutTable } from "../core/layout/compute";
@@ -31,6 +32,7 @@ export type Ctx2D = Pick<
   | "roundRect"
   | "rect"
   | "arc"
+  | "ellipse"
   | "moveTo"
   | "lineTo"
   | "bezierCurveTo"
@@ -104,6 +106,20 @@ const OPEN_BORDER_ALPHA = 0.35;
 const FRAME_OPENNESS = 0.5;
 const MAX_CORNER_RADIUS = 10;
 const SELECTED_LINE_WIDTH = 2;
+/** Corner radius of a "pill" card, as a share of its height. */
+const PILL_RADIUS_FRACTION = 0.3;
+/** The dash pattern of the border of a "dashed" card. */
+const DASHED_BORDER = [5, 4];
+/** Below this width a card shows no shape decoration (lid, folded corner). */
+const MIN_DECORATION_PX = 28;
+/** Text size of a file-type chip, as a share of the title size. */
+const FILE_CHIP_FONT_FRACTION = 0.62;
+
+/** Half the height of the lid of a cylinder card. */
+function lidHeight(cardHeight: number): number {
+  return Math.min(cardHeight * 0.06, 9);
+}
+
 /** Distance of the keyboard focus ring from the card. */
 const FOCUS_RING_GAP = 4;
 const CORNER_RADIUS_FRACTION = 0.06;
@@ -275,7 +291,13 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       node.subtitle !== undefined ||
       node.badge !== undefined ||
       node.bar !== undefined ||
-      node.stats !== undefined;
+      node.stats !== undefined ||
+      node.fields !== undefined ||
+      kind.shape === "table";
+    // What a shape adds to a card belongs to the closed card: it fades while a container opens.
+    const shapeAlpha = shown * (1 - titleMove);
+    // A cylinder has a lid line at the top; the content starts below it.
+    const lid = kind.shape === "cylinder" ? lidHeight(height) * 2 : 0;
 
     // ---- Title (with the kind mark, and the badge at the right) ----
     const closedFont = clamp(
@@ -298,13 +320,22 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       setFont(roundToStep(closedFont * 0.85), 600);
       badgeWidth = Math.min(measure(node.badge), inner * 0.4);
     }
+    // A file shows a chip with its type ("TS", "SQL") in place of the kind mark.
+    const fileType = kind.shape === "document" ? fileTypeOf(node) : null;
+    const chipFont = roundToStep(titleFont * FILE_CHIP_FONT_FRACTION);
+    let chipWidth = 0;
+    if (fileType) {
+      setFont(chipFont, 700);
+      chipWidth = measure(fileType.label) + chipFont * 0.7;
+    }
     setFont(titleFont, 500);
     const markSize = titleFont * MARK_SIZE_FRACTION;
+    const markWidth = fileType ? chipWidth : markSize;
     const markGap = titleFont * MARK_GAP_FRACTION;
-    const titleRoom = inner - markSize - markGap - (badgeWidth > 0 ? badgeWidth + markGap : 0);
+    const titleRoom = inner - markWidth - markGap - (badgeWidth > 0 ? badgeWidth + markGap : 0);
     const label = truncateToWidth(labelOf(node), titleRoom, measure);
     if (label === "") return;
-    const groupWidth = markSize + markGap + measure(label);
+    const groupWidth = markWidth + markGap + measure(label);
 
     // Summary lines are needed before the title is placed, because a plain card centres both.
     const summaryFont = small;
@@ -324,17 +355,44 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
     const headerY = top + headerHeight / 2 + padding * 0.2;
     const closedX = isRich ? left + padding : left + (width - groupWidth) / 2;
     const closedY = isRich
-      ? top + padding + closedFont / 2
-      : top + height / 2 - (summaryHeight > 0 ? (summaryHeight + closedFont * 0.4) / 2 : 0);
+      ? top + padding + closedFont / 2 + lid * 0.6
+      : top +
+        lid * 0.4 +
+        height / 2 -
+        (summaryHeight > 0 ? (summaryHeight + closedFont * 0.4) / 2 : 0);
     const titleX = lerp(closedX, headerX, titleMove);
     const titleY = lerp(closedY, headerY, titleMove);
 
+    // A table has a header band behind its title, like the header row of a table.
+    const bandBottom = closedY + closedFont * 0.5 + padding * 0.55;
+    if (kind.shape === "table" && shapeAlpha >= MIN_VISIBLE_ALPHA) {
+      const radius = Math.min(MAX_CORNER_RADIUS, width * CORNER_RADIUS_FRACTION);
+      ctx.globalAlpha = shapeAlpha;
+      ctx.fillStyle = theme.tints[kind.tone];
+      ctx.beginPath();
+      ctx.roundRect(left + 1, top + 1, width - 2, bandBottom - top - 1, [radius, radius, 0, 0]);
+      ctx.fill();
+    }
+
     ctx.globalAlpha = shown;
     ctx.textAlign = "left";
-    ctx.fillStyle = theme.tones[kind.tone];
-    drawMark(ctx, kind.mark, titleX, titleY - markSize / 2, markSize);
+    ctx.fillStyle = theme.tones[fileType ? fileType.tone : kind.tone];
+    if (fileType) {
+      const chipHeight = chipFont * 1.5;
+      ctx.beginPath();
+      ctx.roundRect(titleX, titleY - chipHeight / 2, chipWidth, chipHeight, chipHeight * 0.25);
+      ctx.fill();
+      setFont(chipFont, 700);
+      ctx.textAlign = "center";
+      ctx.fillStyle = theme.cardFill;
+      ctx.fillText(fileType.label, titleX + chipWidth / 2, titleY);
+      ctx.textAlign = "left";
+      setFont(titleFont, 500);
+    } else {
+      drawMark(ctx, kind.mark, titleX, titleY - markSize / 2, markSize);
+    }
     ctx.fillStyle = theme.text;
-    ctx.fillText(label, titleX + markSize + markGap, titleY);
+    ctx.fillText(label, titleX + markWidth + markGap, titleY);
 
     if (!showBody) return;
     ctx.globalAlpha = bodyAlpha;
@@ -363,6 +421,7 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
 
     // `cursor` is the vertical position below which the next piece of content goes.
     let cursor = closedY + closedFont * 0.75;
+    if (kind.shape === "table") cursor = Math.max(cursor, bandBottom + small * 0.35);
     const lineHeight = small * LINE_HEIGHT;
 
     // ---- Subtitle ----
@@ -436,6 +495,37 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       }
     }
 
+    // ---- The fields of an item without children: name at the left, type at the right ----
+    const fields = isContainer ? [] : (node.fields ?? []);
+    if (fields.length > 0 && width >= MIN_PREVIEW_PX) {
+      cursor += small * 0.2;
+      const rows = Math.floor((floor - cursor) / lineHeight);
+      if (rows < 1) return;
+      const listed = fields.length <= rows ? fields.length : rows - 1;
+      setFont(small, 400);
+      for (let i = 0; i < listed; i++) {
+        const field = fields[i]!;
+        const y = cursor + lineHeight / 2;
+        const type = truncateToWidth(field.type ?? "", inner * 0.45, measure);
+        const typeWidth = type === "" ? 0 : measure(type) + small * 0.6;
+        ctx.textAlign = "left";
+        ctx.fillStyle = theme.text;
+        ctx.fillText(truncateToWidth(field.name, inner - typeWidth, measure), left + padding, y);
+        if (type !== "") {
+          ctx.textAlign = "right";
+          ctx.fillStyle = theme.textMuted;
+          ctx.fillText(type, left + width - padding, y);
+        }
+        cursor += lineHeight;
+      }
+      if (listed < fields.length) {
+        ctx.textAlign = "left";
+        ctx.fillStyle = theme.textMuted;
+        ctx.fillText(`+${fields.length - listed} more`, left + padding, cursor + lineHeight / 2);
+      }
+      return;
+    }
+
     // ---- A preview of the inner items: the first few, then "+N more" ----
     if (!isContainer || width < MIN_PREVIEW_PX) return;
     cursor += small * 0.35;
@@ -504,13 +594,15 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       // The card itself.
       ctx.globalAlpha = shown;
       ctx.beginPath();
-      ctx.roundRect(
-        left,
-        top,
-        width,
-        height,
-        Math.min(MAX_CORNER_RADIUS, width * CORNER_RADIUS_FRACTION),
-      );
+      const plainRadius = Math.min(MAX_CORNER_RADIUS, width * CORNER_RADIUS_FRACTION);
+      // What a shape adds is at full strength on a closed card and gone on an open frame.
+      const closedShare = 1 - stage(open, 0, TITLE_MOVE_END);
+      // A pill has strongly rounded corners while it is closed.
+      const radius =
+        kind.shape === "pill"
+          ? lerp(plainRadius, height * PILL_RADIUS_FRACTION, closedShare)
+          : plainRadius;
+      ctx.roundRect(left, top, width, height, radius);
       // Once a container is fully open its inner cards stand for it, and its own frame only
       // adds clutter: the frame of a plain card fades away. A tinted area keeps its background,
       // because the tint itself carries meaning.
@@ -519,6 +611,8 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       ctx.globalAlpha = shown * (1 - frameFade);
       ctx.fill();
       ctx.globalAlpha = shown * (1 - frameFade * (1 - OPEN_BORDER_ALPHA));
+      // Something outside the system has a dashed border.
+      if (kind.shape === "dashed") ctx.setLineDash(DASHED_BORDER);
       if (ix === selected) {
         ctx.strokeStyle = theme.accent;
         ctx.lineWidth = SELECTED_LINE_WIDTH;
@@ -527,6 +621,27 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       } else {
         ctx.strokeStyle = ix === hovered ? theme.cardBorderHover : theme.cardBorder;
         ctx.stroke();
+      }
+      if (kind.shape === "dashed") ctx.setLineDash([]);
+      const decorationAlpha = shown * closedShare;
+      if (decorationAlpha >= MIN_VISIBLE_ALPHA && width >= MIN_DECORATION_PX) {
+        ctx.globalAlpha = decorationAlpha;
+        ctx.strokeStyle = ix === selected ? theme.accent : theme.cardBorder;
+        if (kind.shape === "cylinder") {
+          // The lid of a cylinder: the front half of an ellipse just below the top edge.
+          const ry = lidHeight(height);
+          ctx.beginPath();
+          ctx.ellipse(left + width / 2, top + ry, width / 2 - radius * 0.3, ry, 0, 0, Math.PI);
+          ctx.stroke();
+        } else if (kind.shape === "document") {
+          // The folded corner of a sheet of paper, at the top right.
+          const fold = Math.min(width * 0.09, 16);
+          ctx.beginPath();
+          ctx.moveTo(left + width - fold, top);
+          ctx.lineTo(left + width - fold, top + fold);
+          ctx.lineTo(left + width, top + fold);
+          ctx.stroke();
+        }
       }
       if (ix === frame.cursor) {
         // The keyboard focus ring: dashed, a little outside the card, so it is visible on any card.

@@ -248,6 +248,8 @@ canvas.over-node { cursor: pointer; }
   font: 12px/1.45 system-ui, sans-serif;
 }
 [part="legend"][hidden] { display: none; }
+[part="panel"] dl.fields { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 6px 0; }
+[part="panel"] dl.fields dd { margin: 0; opacity: 0.7; }
 [part="legend"] h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 600; color: #5F5E5A; letter-spacing: 0.04em; text-transform: uppercase; }
 [part="legend"] h3:first-child { margin-block-start: 0; }
 [part="legend"] .chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -1145,6 +1147,14 @@ export class PanoraMapElement extends BaseElement {
     this.#add(panel, "h2", labelOf(node));
     this.#add(panel, "div", `${kindOf(scene.kinds, node, isContainer).name} · ${node.id}`, "kind");
     if (node.summary) this.#add(panel, "p", node.summary);
+    if (node.fields && node.fields.length > 0) {
+      // The fields in full: a card shows only as many as fit.
+      const list = this.#add(panel, "dl", "", "fields");
+      for (const field of node.fields) {
+        this.#add(list, "dt", field.name);
+        this.#add(list, "dd", field.type ?? "");
+      }
+    }
     if (node.doc) this.#add(panel, "pre", node.doc);
     const href = safeHref(node.url);
     if (href) {

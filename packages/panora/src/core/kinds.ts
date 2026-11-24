@@ -11,8 +11,9 @@ function kind(
   mark: ResolvedKind["mark"],
   tone: ResolvedKind["tone"],
   surface: ResolvedKind["surface"] = "card",
+  shape: ResolvedKind["shape"] = "card",
 ): ResolvedKind {
-  return { name, mark, tone, surface };
+  return { name, mark, tone, surface, shape };
 }
 
 /**
@@ -24,20 +25,20 @@ export const BUILT_IN_KINDS: Readonly<Record<string, ResolvedKind>> = Object.fre
   // Generic structure.
   group: kind("group", "square", "gray"),
   area: kind("area", "square", "gray", "tint"),
-  external: kind("external", "diamond", "gray"),
+  external: kind("external", "diamond", "gray", "card", "dashed"),
   note: kind("note", "bar", "gray"),
   // System architecture.
   service: kind("service", "square", "teal"),
-  database: kind("database", "circle", "purple"),
-  table: kind("table", "bar", "purple"),
+  database: kind("database", "circle", "purple", "card", "cylinder"),
+  table: kind("table", "bar", "purple", "card", "table"),
   queue: kind("queue", "circle", "amber"),
-  topic: kind("topic", "bar", "amber"),
+  topic: kind("topic", "bar", "amber", "card", "pill"),
   // Code.
   module: kind("module", "square", "blue"),
   class: kind("class", "diamond", "blue"),
   function: kind("function", "triangle", "blue"),
   folder: kind("folder", "square", "coral"),
-  file: kind("file", "bar", "coral"),
+  file: kind("file", "bar", "coral", "card", "document"),
   // Network.
   network: kind("network", "circle", "gray", "tint"),
   host: kind("host", "diamond", "coral"),
@@ -52,6 +53,14 @@ const LEAF_FALLBACK = "note";
 const MARKS: ReadonlySet<string> = new Set(["square", "circle", "diamond", "triangle", "bar"]);
 const TONES: ReadonlySet<string> = new Set(["teal", "amber", "purple", "blue", "coral", "gray"]);
 const SURFACES: ReadonlySet<string> = new Set(["card", "tint"]);
+const SHAPES: ReadonlySet<string> = new Set([
+  "card",
+  "cylinder",
+  "table",
+  "document",
+  "pill",
+  "dashed",
+]);
 
 /**
  * Combines the built-in kinds with the kinds declared in a map.
@@ -138,6 +147,7 @@ export function resolveKinds(custom: Record<string, KindDef> = {}): {
         mark: pick(member, "mark", def.mark, MARKS, base.mark),
         tone: pick(member, "tone", def.tone, TONES, base.tone),
         surface: pick(member, "surface", def.surface, SURFACES, base.surface),
+        shape: pick(member, "shape", def.shape, SHAPES, base.shape),
       };
       kinds.set(member, resolved);
       base = resolved;

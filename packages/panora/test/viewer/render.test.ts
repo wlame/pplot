@@ -8,7 +8,7 @@ import { DEFAULT_DETAIL } from "../../src/core/detail";
 import { createRenderCaches, drawFrame, type Frame } from "../../src/viewer/render";
 import { ARROW_HIT_PX, arrowAt } from "../../src/viewer/render-links";
 import { DARK_THEME, LIGHT_THEME } from "../../src/viewer/theme";
-import { shopMap } from "../fixtures";
+import { n, shopMap } from "../fixtures";
 import { type FakeContext, fakeContext } from "./fake-context";
 
 const VP = { width: 1000, height: 600 };
@@ -146,4 +146,47 @@ test("the frame of a fully open plain container fades, and a tinted area keeps i
   };
   expect(alphasFor("service")).toBe(0); // the fill of the open container is gone
   expect(alphasFor("area")).toBe(1); // the tint stays
+});
+
+// ---- Shapes of kinds ---------------------------------------------------------------
+
+/** Draws a map of top-level cards and returns the recorded canvas calls. */
+function drawCards(nodes: CompiledMap["nodes"]): FakeContext {
+  const ctx = fakeContext();
+  drawFrame(ctx, frameFor({ version: 1, nodes }), createRenderCaches());
+  return ctx;
+}
+
+test("a database card has a lid, and a file card a folded corner and a type chip", () => {
+  const database = drawCards([n("db", { kind: "database" }), n("plain")]);
+  expect(database.calls.filter((c) => c.op === "ellipse")).toHaveLength(1);
+  const file = drawCards([n("app.ts", { kind: "file" }), n("plain")]);
+  expect(file.calls.some((c) => c.op === "ellipse")).toBe(false);
+  expect(texts(file)).toContain("TS");
+  // The chip takes the place of the kind mark, so the name is still there.
+  expect(texts(file)).toContain("app.ts");
+});
+
+test("a topic card has strongly rounded corners, and an external card a dashed border", () => {
+  const radiusOfFirstCard = (ctx: FakeContext) =>
+    ctx.calls.find((c) => c.op === "roundRect")!.args as number[];
+  const [, , , pillHeight, pillRadius] = radiusOfFirstCard(drawCards([n("t", { kind: "topic" })]));
+  expect(pillRadius).toBeCloseTo(pillHeight! * 0.3, 6);
+  const [, , , height, radius] = radiusOfFirstCard(drawCards([n("p")]));
+  expect(radius).toBeLessThan(height! * 0.1);
+  const dashes = (ctx: FakeContext) =>
+    ctx.calls.filter((c) => c.op === "setLineDash" && (c.args[0] as number[]).length > 0);
+  expect(dashes(drawCards([n("x", { kind: "external" })]))).toHaveLength(1);
+  expect(dashes(drawCards([n("p")]))).toHaveLength(0);
+});
+
+test("a table card lists its fields with their types, and says how many do not fit", () => {
+  const fields = Array.from({ length: 40 }, (_, i) => ({ name: `column_${i}`, type: "text" }));
+  const ctx = drawCards([n("orders", { kind: "table", fields })]);
+  const drawn = texts(ctx);
+  expect(drawn).toContain("column_0");
+  expect(drawn).toContain("text");
+  const more = drawn.find((t) => typeof t === "string" && /^\+\d+ more$/.test(t));
+  expect(more).toBeDefined();
+  expect(drawn).not.toContain("column_39");
 });

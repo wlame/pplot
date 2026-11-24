@@ -43,6 +43,10 @@ export interface MapNode {
   stats?: Stat[];
   /** Short text shown at medium detail. */
   summary?: string;
+  /** A list of named parts shown on the card: the columns of a table, the members of a class. */
+  fields?: Field[];
+  /** The file type for the chip on a file's card, for example "ts". Default: the extension of the label. */
+  icon?: string;
   /** Longer text shown in the detail panel. */
   doc?: string;
   url?: string;
@@ -106,6 +110,22 @@ export type Tone = "teal" | "amber" | "purple" | "blue" | "coral" | "gray";
 /** "card" is a white card. "tint" is a pale coloured background, used for areas. */
 export type Surface = "card" | "tint";
 
+/**
+ * How a card is drawn. The body is always a rounded rectangle, so text, arrows and clicks
+ * work the same for every shape; the shape adds what makes the kind recognisable.
+ * "cylinder": a lid line, for stores of data. "table": a header band and a list of fields.
+ * "document": a folded corner and a file-type chip. "pill": strongly rounded corners, for
+ * channels. "dashed": a dashed border, for things outside the system.
+ */
+export type CardShape = "card" | "cylinder" | "table" | "document" | "pill" | "dashed";
+
+/** One line of a node's field list: a column of a table, a member of a class. */
+export interface Field {
+  name: string;
+  /** Shown at the right, quieter: a data type, a return type, a note. */
+  type?: string;
+}
+
 /** A kind as an author writes it: every field is optional and can be inherited. */
 export interface KindDef {
   /** Name of the kind to inherit unset fields from. Defaults to "group". */
@@ -113,6 +133,7 @@ export interface KindDef {
   mark?: MarkShape;
   tone?: Tone;
   surface?: Surface;
+  shape?: CardShape;
 }
 
 /** A kind with every field filled in. */
@@ -121,6 +142,7 @@ export interface ResolvedKind {
   mark: MarkShape;
   tone: Tone;
   surface: Surface;
+  shape: CardShape;
 }
 
 /**

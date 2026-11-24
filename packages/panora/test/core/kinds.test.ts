@@ -41,6 +41,7 @@ test("a custom kind inherits unset fields from the kind it extends", () => {
     mark: "triangle",
     tone: "blue",
     surface: "card",
+    shape: "card",
   });
 });
 
@@ -51,6 +52,7 @@ test("a custom kind without extends inherits from group", () => {
     mark: "square",
     tone: "teal",
     surface: "card",
+    shape: "card",
   });
 });
 
@@ -63,7 +65,13 @@ test("an extends cycle is reported and both kinds fall back to group", () => {
 test("extending an unknown kind is reported and falls back to group", () => {
   const { kinds, problems } = resolveKinds({ x: { extends: "nowhere", tone: "amber" } });
   expect(problems.map((p) => p.code)).toEqual(["unknown-kind"]);
-  expect(kinds.get("x")).toEqual({ name: "x", mark: "square", tone: "amber", surface: "card" });
+  expect(kinds.get("x")).toEqual({
+    name: "x",
+    mark: "square",
+    tone: "amber",
+    surface: "card",
+    shape: "card",
+  });
 });
 
 test("an unknown kind falls back by role", () => {
@@ -110,7 +118,28 @@ test("unknown field values and redefined built-in kinds are reported and ignored
     "bad-kind",
     "bad-kind",
   ]);
-  expect(kinds.get("odd")).toEqual({ name: "odd", mark: "square", tone: "gray", surface: "card" });
+  expect(kinds.get("odd")).toEqual({
+    name: "odd",
+    mark: "square",
+    tone: "gray",
+    surface: "card",
+    shape: "card",
+  });
   expect(kinds.get("service")!.tone).toBe("teal");
   expect(kinds.has("broken")).toBe(false);
+});
+
+test("a kind takes its shape from the kind it extends, and can set its own", () => {
+  const { kinds, problems } = resolveKinds({
+    schema: { extends: "database" },
+    view: { extends: "table", shape: "card" },
+    odd: { shape: "star" } as never,
+  });
+  expect(kinds.get("schema")!.shape).toBe("cylinder");
+  expect(kinds.get("view")!.shape).toBe("card");
+  expect(kinds.get("odd")!.shape).toBe("card");
+  expect(problems.map((p) => p.code)).toEqual(["bad-kind"]);
+  expect(BUILT_IN_KINDS.file!.shape).toBe("document");
+  expect(BUILT_IN_KINDS.topic!.shape).toBe("pill");
+  expect(BUILT_IN_KINDS.external!.shape).toBe("dashed");
 });

@@ -136,8 +136,29 @@
       "stats": [{ "label": "size", "value": "48 GB" }],
       "tags": ["orders", "storage"]
     },
-    { "id": "shop/orders-db/orders", "parentId": "shop/orders-db", "kind": "table" },
-    { "id": "shop/orders-db/order_items", "parentId": "shop/orders-db", "kind": "table" },
+    {
+      "id": "shop/orders-db/orders",
+      "parentId": "shop/orders-db",
+      "kind": "table",
+      "fields": [
+        { "name": "id", "type": "uuid" },
+        { "name": "customer_id", "type": "uuid" },
+        { "name": "status", "type": "text" },
+        { "name": "total", "type": "numeric" },
+        { "name": "created_at", "type": "timestamptz" }
+      ]
+    },
+    {
+      "id": "shop/orders-db/order_items",
+      "parentId": "shop/orders-db",
+      "kind": "table",
+      "fields": [
+        { "name": "order_id", "type": "uuid" },
+        { "name": "sku", "type": "text" },
+        { "name": "quantity", "type": "int" },
+        { "name": "price", "type": "numeric" }
+      ]
+    },
     {
       "id": "shop/payments-db",
       "parentId": "shop",
@@ -148,7 +169,17 @@
       "stats": [{ "label": "size", "value": "6 GB" }],
       "tags": ["payments", "storage"]
     },
-    { "id": "shop/payments-db/payments", "parentId": "shop/payments-db", "kind": "table" },
+    {
+      "id": "shop/payments-db/payments",
+      "parentId": "shop/payments-db",
+      "kind": "table",
+      "fields": [
+        { "name": "id", "type": "uuid" },
+        { "name": "order_id", "type": "uuid" },
+        { "name": "amount", "type": "numeric" },
+        { "name": "state", "type": "text" }
+      ]
+    },
     { "id": "customer", "kind": "external", "label": "Customer", "subtitle": "Web and mobile" }
   ],
   "links": [

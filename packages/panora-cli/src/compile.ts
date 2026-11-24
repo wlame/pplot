@@ -9,6 +9,7 @@ import {
   buildIndex,
   buildLinks,
   type CompiledMap,
+  type Field,
   computeLayout,
   type KindDef,
   type LayoutHints,
@@ -61,13 +62,56 @@ export interface CompileResult {
 const SUPPORTED_FORMAT = 1;
 const ID_SEGMENT = /^[A-Za-z0-9_.-]+$/;
 /** Node fields that are copied from the source as they are, after a type check. */
-const TEXT_FIELDS = ["label", "kind", "subtitle", "badge", "summary", "doc", "url"] as const;
+const TEXT_FIELDS = [
+  "label",
+  "kind",
+  "subtitle",
+  "badge",
+  "summary",
+  "doc",
+  "url",
+  "icon",
+] as const;
 const TONES: ReadonlySet<string> = new Set(["teal", "amber", "purple", "blue", "coral", "gray"]);
 /** A guard against include chains that never end. */
 const MAX_FILES = 2000;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Reads the `fields` of a node. Three ways of writing are accepted:
+ * a mapping (`{ id: uuid, total: decimal }`), a list of text (`["id: uuid", "total"]`), and
+ * a list of mappings (`[{ name: id, type: uuid }]`). Returns null when it is none of them.
+ */
+function readFields(source: unknown): Field[] | null {
+  const text = (value: unknown): string | undefined =>
+    typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+      ? String(value)
+      : undefined;
+  const entries: Array<[unknown, unknown]> = [];
+  if (Array.isArray(source)) {
+    for (const item of source) {
+      if (isObject(item)) entries.push([item.name, item.type]);
+      else if (typeof item === "string") {
+        const cut = item.indexOf(":");
+        entries.push(cut < 0 ? [item, undefined] : [item.slice(0, cut), item.slice(cut + 1)]);
+      }
+    }
+  } else if (isObject(source)) {
+    entries.push(...Object.entries(source));
+  } else {
+    return null;
+  }
+  const fields: Field[] = [];
+  for (const [rawName, rawType] of entries) {
+    const name = text(rawName)?.trim();
+    if (!name) continue;
+    const type = text(rawType)?.trim();
+    fields.push(type ? { name, type } : { name });
+  }
+  return fields;
 }
 
 /** Joins a mount point and a local path into a full id. */
@@ -213,6 +257,16 @@ export function compileMap(
       if (stats.length > 0) node.stats = stats;
     } else if (source.stats !== undefined && source.stats !== null) {
       warning(file, "bad-field", `Field "stats" of node "${id}" must be a mapping. It is ignored.`);
+    }
+    if (source.fields !== undefined && source.fields !== null) {
+      const fields = readFields(source.fields);
+      if (fields === null)
+        warning(
+          file,
+          "bad-field",
+          `Field "fields" of node "${id}" must be a list or a mapping. It is ignored.`,
+        );
+      else if (fields.length > 0) node.fields = fields;
     }
     if (isObject(source.meta)) node.meta = source.meta;
     if (isObject(source.layout)) {
