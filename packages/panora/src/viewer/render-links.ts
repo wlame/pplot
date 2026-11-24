@@ -582,7 +582,10 @@ export function drawLinks(
           ? `${kindName} ${group.count}`
           : `${group.count} links`
         : kindName;
-    const caption = group.count === 1 && related && own !== "" ? own : summary;
+    const plain = group.count === 1 && related && own !== "" ? own : summary;
+    // An arrow that is a numbered step of the scenario in focus shows its number first.
+    const numbered = related && group.marked && group.step > 0;
+    const caption = numbered ? (plain === "" ? `${group.step}` : `${group.step}. ${plain}`) : plain;
     if (caption === "") continue;
     // A caption that is too long for its arrow is never squeezed. A merged arrow falls back
     // to its bare count, which is the part that matters most; other text is cut with an ellipsis.

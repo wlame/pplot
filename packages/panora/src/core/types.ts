@@ -82,7 +82,19 @@ export interface MapLink {
   payload?: unknown;
   /** Default 1. Weights are summed when links are merged. */
   weight?: number;
+  /** Tags of the link, for example the scenarios it takes part in: "scenario/checkout". */
+  tags?: string[];
+  /** The position of this link in the order of a scenario: 1 for the first call, and so on. */
+  step?: number;
   meta?: Record<string, unknown>;
+}
+
+/** A declared tag. Declaring a tag is optional; it gives the tag a label and a place in the order. */
+export interface TagDef {
+  /** The full path of the tag, for example "scenario/checkout". */
+  id: string;
+  label?: string;
+  description?: string;
 }
 
 /** Shape of the small mark drawn next to a card's label. */
@@ -132,6 +144,8 @@ export interface CompiledMap {
   links?: MapLink[];
   kinds?: Record<string, KindDef>;
   layout?: LayoutJson;
+  /** Declared tags, in display order. Tags that are only used need no declaration. */
+  tags?: TagDef[];
   /** Settings of the viewer that this map changes. Anything left out keeps its default. */
   config?: ConfigOverrides;
 }

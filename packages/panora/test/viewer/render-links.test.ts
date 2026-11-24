@@ -37,7 +37,17 @@ function drawPairs(rects: Array<[number, number, number, number]>, weights: numb
   const groups = new Map<number, LinkGroup>(
     weights.map((weight, i) => [
       i,
-      { from: 2 * i, to: 2 * i + 1, strength: 1, weight, count: 1, firstLink: i, kind: -1 },
+      {
+        from: 2 * i,
+        to: 2 * i + 1,
+        strength: 1,
+        weight,
+        count: 1,
+        firstLink: i,
+        kind: -1,
+        marked: false,
+        step: 0,
+      },
     ]),
   );
   const shapes: ArrowShape[] = [];

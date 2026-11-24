@@ -39,10 +39,12 @@ import {
   groupLinks,
   isAncestorOrSelf,
   type LinkGroup,
+  type LinkMarks,
   type LinkTable,
   siblingLinks,
 } from "../core/links";
-import { buildIndex, labelOf, type MapIndex, ROOT } from "../core/tree";
+import { buildTagTree, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
+import { buildIndex, labelOf, lowestCommonAncestor, type MapIndex, ROOT } from "../core/tree";
 import type {
   CompiledMap,
   MapLink,
@@ -83,12 +85,15 @@ export interface LinkEventDetail {
   links: MapLink[];
 }
 
-/** The filters of the map: which link kinds are hidden and which tag is in focus. */
+/** The filters of the map: which link kinds are hidden and which tags are in focus. */
 export interface MapFilters {
   /** Link kinds that are switched off. "" stands for links without a kind. */
   hiddenKinds: string[];
-  /** The tag in focus, or null. Everything without the tag is dimmed. */
-  tag: string | null;
+  /**
+   * The tags in focus. Everything that carries none of them is dimmed. A tag also stands
+   * for all tags below it: "scenario" covers "scenario/checkout".
+   */
+  tags: string[];
 }
 
 /**
@@ -108,8 +113,8 @@ export interface ViewState {
   selected?: NodeId | null;
   /** Link kinds that are switched off. "" stands for links without a kind. */
   hiddenKinds?: string[];
-  /** The tag in focus: everything without it is dimmed. */
-  tag?: string | null;
+  /** The tags in focus: everything without one of them is dimmed. */
+  tags?: string[];
 }
 
 /** Detail of the `view-change` event. */
@@ -127,6 +132,8 @@ interface Scene {
   placements: FramePlacements;
   /** The arrows of the current frame. The map object is reused between frames. */
   groups: Map<number, LinkGroup>;
+  /** The tags of the map, as a tree. */
+  tagTree: TagTree;
 }
 
 /** A camera move in progress. */
@@ -252,6 +259,12 @@ canvas.over-node { cursor: pointer; }
 [part="legend"] button.chip.tag[aria-pressed="false"] { text-decoration: none; color: inherit; }
 [part="legend"] button.chip.tag[aria-pressed="true"] { border-color: #2F6FD0; background: #E6F1FB; }
 [part="legend"] button.chip:focus-visible { outline: 2px solid #378ADD; outline-offset: 1px; }
+[part="legend"] .tagrow { margin-block: 2px; }
+[part="legend"] button.chip:disabled { opacity: 0.75; cursor: default; }
+[part="legend"] ol.steps { margin: 0; padding-inline-start: 22px; }
+[part="legend"] ol.steps button { all: unset; cursor: pointer; }
+[part="legend"] ol.steps button:hover { text-decoration: underline; }
+[part="legend"] ol.steps button:focus-visible { outline: 2px solid #378ADD; outline-offset: 1px; }
 [part="legend"] .count { color: #8A877E; margin-inline-start: 4px; }
 [part="legend"] .key { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; }
 [part="legend"] .key span.mark { display: inline-block; inline-size: 1.2em; }
@@ -373,8 +386,10 @@ export class PanoraMapElement extends BaseElement {
   #hiddenKinds = new Set<string>();
   /** The same filter as one flag per kind, in the form the link grouping reads. */
   #hiddenKindFlags: Uint8Array | undefined;
-  /** The tag in focus, or null. */
-  #tag: string | null = null;
+  /** The tags in focus. */
+  #tags = new Set<string>();
+  /** What the tags in focus mark in the map. Null while no tag is in focus. */
+  #tagMarks: { nodes: number[]; links: LinkMarks | null } | null = null;
   #context: Ctx2D | null = null;
 
   #status: MapStatus = "empty";
@@ -600,21 +615,21 @@ export class PanoraMapElement extends BaseElement {
     return findNodes(scene.index, text, limit).map((ix) => scene.index.nodes[ix]!.id);
   }
 
-  /** The current filters: hidden link kinds and the tag in focus. */
+  /** The current filters: hidden link kinds and the tags in focus. */
   getFilters(): MapFilters {
-    return { hiddenKinds: [...this.#hiddenKinds].sort(), tag: this.#tag };
+    return { hiddenKinds: [...this.#hiddenKinds].sort(), tags: [...this.#tags].sort() };
   }
 
   /**
    * Sets the filters. Kinds and tags that the map does not have are ignored. Fires no event.
-   * @example map.setFilters({ hiddenKinds: ["co-changes"], tag: "payments" });
+   * @example map.setFilters({ hiddenKinds: ["co-changes"], tags: ["team/payments"] });
    */
   setFilters(filters: Partial<MapFilters>): void {
     this.#applyFilters({
       hiddenKinds: Array.isArray(filters.hiddenKinds)
         ? filters.hiddenKinds
         : [...this.#hiddenKinds],
-      tag: filters.tag === undefined ? this.#tag : filters.tag,
+      tags: Array.isArray(filters.tags) ? filters.tags : [...this.#tags],
     });
   }
 
@@ -629,7 +644,7 @@ export class PanoraMapElement extends BaseElement {
       w: this.#viewport.width / anchor.width,
       selected: this.#idOf(this.#selected),
       ...(this.#hiddenKinds.size > 0 ? { hiddenKinds: [...this.#hiddenKinds].sort() } : {}),
-      ...(this.#tag !== null ? { tag: this.#tag } : {}),
+      ...(this.#tags.size > 0 ? { tags: [...this.#tags].sort() } : {}),
     };
   }
 
@@ -758,6 +773,7 @@ export class PanoraMapElement extends BaseElement {
       links,
       placements: new FramePlacements(index, layout),
       groups: new Map(),
+      tagTree: buildTagTree(result.map),
     };
     this.#setStatus("ready");
     if (this.#pendingView) this.#applyPendingView();
@@ -936,10 +952,10 @@ export class PanoraMapElement extends BaseElement {
     }
     this.#camera = restored;
     // Filters are part of a saved view. A view without them leaves the filters as they are.
-    if (state.hiddenKinds !== undefined || state.tag !== undefined) {
+    if (state.hiddenKinds !== undefined || state.tags !== undefined) {
       this.#applyFilters({
         hiddenKinds: Array.isArray(state.hiddenKinds) ? state.hiddenKinds : [...this.#hiddenKinds],
-        tag: state.tag === undefined ? this.#tag : state.tag,
+        tags: Array.isArray(state.tags) ? state.tags : [...this.#tags],
       });
     }
     if (state.selected !== undefined) {
@@ -1295,17 +1311,6 @@ export class PanoraMapElement extends BaseElement {
 
   // ---- Filters and the legend ---------------------------------------------------
 
-  /** The nodes that carry a tag. */
-  #taggedNodes(tag: string): number[] {
-    const scene = this.#scene;
-    if (!scene) return [];
-    const nodes: number[] = [];
-    scene.index.nodes.forEach((node, ix) => {
-      if (node.tags?.includes(tag)) nodes.push(ix);
-    });
-    return nodes;
-  }
-
   /** Sets the filters, keeping only values that exist in the current map. Fires no event. */
   #applyFilters(filters: MapFilters): void {
     const scene = this.#scene;
@@ -1326,8 +1331,27 @@ export class PanoraMapElement extends BaseElement {
       });
       this.#hiddenKindFlags = flags;
     }
-    const known = typeof filters.tag === "string" && this.#taggedNodes(filters.tag).length > 0;
-    this.#tag = known ? filters.tag : null;
+    // Only tags that the map has are kept.
+    const tags = new Set<string>();
+    for (const tag of filters.tags) {
+      const plain = normalizeTag(tag);
+      if (scene?.tagTree.ixById.has(plain)) tags.add(plain);
+    }
+    this.#tags = tags;
+    this.#tagMarks = null;
+    if (scene && this.#map && tags.size > 0) {
+      const marks = marksOfTags(scene.index, this.#map, tags);
+      const source = this.#map.links ?? [];
+      this.#tagMarks = {
+        nodes: marks.nodes,
+        links: marks.links && {
+          flags: marks.links,
+          steps: Float64Array.from(source, (link) =>
+            typeof link.step === "number" && link.step > 0 ? link.step : 0,
+          ),
+        },
+      };
+    }
     if (!this.#legend.hidden) this.#renderLegend();
     this.#schedule();
   }
@@ -1365,6 +1389,40 @@ export class PanoraMapElement extends BaseElement {
     return button;
   }
 
+  /**
+   * Lists the numbered links of the tags in focus, in their order: the steps of a scenario.
+   * Clicking a step flies to the smallest container that holds both of its ends.
+   */
+  #renderSteps(legend: HTMLElement): void {
+    const scene = this.#scene;
+    const marks = this.#tagMarks?.links;
+    if (!scene || !marks || !this.#map) return;
+    const source = this.#map.links ?? [];
+    const steps = source
+      .map((link, position) => ({ link, position }))
+      .filter(({ position }) => marks.flags[position] === 1 && marks.steps[position]! > 0)
+      .sort(
+        (a, b) => marks.steps[a.position]! - marks.steps[b.position]! || a.position - b.position,
+      );
+    if (steps.length === 0) return;
+    this.#add(legend, "h3", "Steps");
+    const list = this.#add(legend, "ol", "", "steps");
+    for (const { link, position } of steps) {
+      const from = scene.index.ixById.get(link.from);
+      const to = scene.index.ixById.get(link.to);
+      if (from === undefined || to === undefined) continue;
+      const item = this.#add(list, "li", "") as HTMLLIElement;
+      item.value = marks.steps[position]!;
+      const names = `${labelOf(scene.index.nodes[from]!)} → ${labelOf(scene.index.nodes[to]!)}`;
+      const caption = link.label ?? link.protocol ?? link.kind ?? "";
+      const button = this.#add(item, "button", caption === "" ? names : `${names}: ${caption}`);
+      (button as HTMLButtonElement).type = "button";
+      button.addEventListener("click", () => {
+        void this.#flyToNode(lowestCommonAncestor(scene.index, from, to), true);
+      });
+    }
+  }
+
   /** Builds the legend: link kinds and tags as chips, and a key for the kind marks. */
   #renderLegend(): void {
     const legend = this.#legend;
@@ -1388,27 +1446,46 @@ export class PanoraMapElement extends BaseElement {
           const hidden = new Set(this.#hiddenKinds);
           if (hidden.has(kind)) hidden.delete(kind);
           else hidden.add(kind);
-          this.#filterByReader({ hiddenKinds: [...hidden], tag: this.#tag });
+          this.#filterByReader({ hiddenKinds: [...hidden], tags: [...this.#tags] });
         });
       }
     }
 
-    // Tags. At most one is in focus; pressing it again clears the focus.
-    const tagCounts = new Map<string, number>();
-    for (const node of scene.index.nodes) {
-      for (const tag of node.tags ?? []) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
-    }
-    if (tagCounts.size > 0) {
+    // Tags, as a tree. Any number can be in focus. A tag in focus covers the tags below it.
+    const tree = scene.tagTree;
+    if (tree.tags.length > 0) {
       this.#add(legend, "h3", "Tags");
-      const chips = this.#add(legend, "div", "", "chips");
-      for (const [tag, count] of [...tagCounts].sort((a, b) => a[0].localeCompare(b[0]))) {
-        const button = this.#addChip(chips, tag, count, this.#tag === tag, () => {
-          const next = this.#tag === tag ? null : tag;
-          this.#filterByReader({ hiddenKinds: [...this.#hiddenKinds], tag: next });
-        });
-        button.classList.add("tag");
-      }
-      this.#add(legend, "div", "Pick a tag to dim everything without it.", "note");
+      const list = this.#add(legend, "div", "", "tags");
+      list.setAttribute("role", "group");
+      list.setAttribute("aria-label", "Tags");
+      const addRows = (positions: readonly number[], covered: boolean) => {
+        for (const position of positions) {
+          const tag = tree.tags[position]!;
+          const chosen = this.#tags.has(tag.id);
+          const row = this.#add(list, "div", "", "tagrow");
+          row.style.paddingInlineStart = `${tag.depth * 14}px`;
+          const button = this.#addChip(
+            row,
+            tag.label,
+            tag.nodeCount + tag.linkCount,
+            chosen || covered,
+            () => {
+              const next = new Set(this.#tags);
+              if (chosen) next.delete(tag.id);
+              else next.add(tag.id);
+              this.#filterByReader({ hiddenKinds: [...this.#hiddenKinds], tags: [...next] });
+            },
+          );
+          button.classList.add("tag");
+          if (tag.description) button.title = tag.description;
+          // A tag below a chosen tag is in focus through its parent; it has no own switch.
+          if (covered && !chosen) button.disabled = true;
+          addRows(tag.children, covered || chosen);
+        }
+      };
+      addRows(tree.top, false);
+      this.#add(legend, "div", "Pick tags to dim everything without them.", "note");
+      this.#renderSteps(legend);
     }
 
     // The key: which mark stands for which kind, for the kinds this map uses.
@@ -1425,9 +1502,9 @@ export class PanoraMapElement extends BaseElement {
       mark.style.color = this.#theme.tones[kind.tone];
       row.append(kind.name);
     }
-    if (this.#hiddenKinds.size > 0 || this.#tag !== null) {
+    if (this.#hiddenKinds.size > 0 || this.#tags.size > 0) {
       const reset = this.#addChip(legend, "Show everything", null, true, () => {
-        this.#filterByReader({ hiddenKinds: [], tag: null });
+        this.#filterByReader({ hiddenKinds: [], tags: [] });
       });
       reset.style.marginBlockStart = "8px";
     }
@@ -1678,7 +1755,8 @@ export class PanoraMapElement extends BaseElement {
     this.#mirror.clear();
     this.#hiddenKinds = new Set();
     this.#hiddenKindFlags = undefined;
-    this.#tag = null;
+    this.#tags = new Set();
+    this.#tagMarks = null;
     this.#legend.hidden = true;
     this.#searchInput.value = "";
     this.#renderSearch();
@@ -1729,7 +1807,14 @@ export class PanoraMapElement extends BaseElement {
     // Arrows are grouped first, because the focus highlight on the cards depends on them.
     const scene = this.#scene;
     scene.placements.begin(this.#camera, this.#viewport, this.#config.detail);
-    groupLinks(scene.index, scene.links, scene.placements, scene.groups, this.#hiddenKindFlags);
+    groupLinks(
+      scene.index,
+      scene.links,
+      scene.placements,
+      scene.groups,
+      this.#hiddenKindFlags,
+      this.#tagMarks?.links,
+    );
     // The focus is, in this order: the hovered node, the selected arrow, the selected node.
     const focus = this.#hovered ?? (this.#selectedLink ? null : this.#selected);
     const pair = this.#selectedLink;
@@ -1738,8 +1823,13 @@ export class PanoraMapElement extends BaseElement {
         ? emphasisFor(scene.index, scene.groups, focus)
         : pair
           ? emphasisForPair(scene.index, scene.groups, pair.from, pair.to)
-          : this.#tag !== null
-            ? emphasisForNodes(scene.index, scene.groups, this.#taggedNodes(this.#tag))
+          : this.#tagMarks !== null
+            ? emphasisForNodes(
+                scene.index,
+                scene.groups,
+                this.#tagMarks.nodes,
+                this.#tagMarks.links !== null,
+              )
             : null;
     const frame = {
       index: this.#scene.index,

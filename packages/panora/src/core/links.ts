@@ -266,6 +266,18 @@ export interface LinkGroup {
   firstLink: number;
   /** The kind shared by all members (a position in `kindNames`), -1 for none, -2 when they differ. */
   kind: number;
+  /** True when at least one member is a marked link (see `groupLinks`). */
+  marked: boolean;
+  /** The smallest step number among the marked members, or 0 when none has one. */
+  step: number;
+}
+
+/** Marked links, by their position in the map's `links` list. */
+export interface LinkMarks {
+  /** 1 for a marked link. */
+  flags: Uint8Array;
+  /** The step number of each link, 0 for none. */
+  steps: Float64Array;
 }
 
 /** Value of `LinkGroup.kind` for an arrow whose links have different kinds. */
@@ -285,6 +297,8 @@ const MIN_END_PX = 6;
  * opening two do. A pair is left out only when both stand-ins are far from the view and
  * the line between them does not pass through it.
  *
+ * @param marks Optional: which links are marked (by the chosen tags). A group remembers
+ *   whether it has a marked member, and the smallest step number among them.
  * @param hiddenKinds Optional filter: one flag per link kind (at position `kind + 1`; position
  *   0 is for links without a kind). Links whose flag is set are left out.
  */
@@ -294,6 +308,7 @@ export function groupLinks(
   placements: FramePlacements,
   into: Map<number, LinkGroup> = new Map(),
   hiddenKinds?: Uint8Array,
+  marks?: LinkMarks | null,
 ): Map<number, LinkGroup> {
   into.clear();
   const n = index.nodes.length;
@@ -333,10 +348,16 @@ export function groupLinks(
         if (strength < MIN_VISIBLE_ALPHA) continue;
         const key = a * n + b;
         const group = into.get(key);
+        const marked = marks ? marks.flags[links.original[i]!] === 1 : false;
+        const step = marked ? (marks?.steps[links.original[i]!] ?? 0) : 0;
         if (group) {
           group.weight += links.weight[i]!;
           group.count++;
           if (group.kind !== links.kind[i]!) group.kind = MIXED_KINDS;
+          if (marked) {
+            group.marked = true;
+            if (step > 0 && (group.step === 0 || step < group.step)) group.step = step;
+          }
         } else {
           into.set(key, {
             from: a,
@@ -346,6 +367,8 @@ export function groupLinks(
             count: 1,
             firstLink: i,
             kind: links.kind[i]!,
+            marked,
+            step,
           });
         }
       }
@@ -480,11 +503,15 @@ export function linksOfPair(index: MapIndex, links: LinkTable, from: number, to:
 /**
  * What stays bright while a tag is in focus: the nodes that carry the tag (with everything
  * inside them), the containers around them, and the arrows that join two bright nodes.
+ * With `onlyMarkedArrows`, the bright arrows are instead those with a marked link: the tags
+ * then describe a path through the map, and an arrow that merely joins two of its nodes is
+ * not part of it.
  */
 export function emphasisForNodes(
   index: MapIndex,
   groups: Map<number, LinkGroup>,
   nodes: readonly number[],
+  onlyMarkedArrows = false,
 ): Emphasis {
   const whole = new Set<number>(nodes);
   const path = new Set<number>();
@@ -499,7 +526,7 @@ export function emphasisForNodes(
   };
   const matching = new Set<number>();
   for (const [key, group] of groups) {
-    if (bright(group.from) && bright(group.to)) matching.add(key);
+    if (onlyMarkedArrows ? group.marked : bright(group.from) && bright(group.to)) matching.add(key);
   }
   return { whole, path, groups: matching };
 }

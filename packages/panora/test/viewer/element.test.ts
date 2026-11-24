@@ -1302,13 +1302,13 @@ test("switching a link kind off removes its arrows and fires filter-change and v
   chip(el, "calls").click();
   expect(chip(el, "calls").getAttribute("aria-pressed")).toBe("false");
   expect(await curveCount(el)).toBe(2);
-  expect(filterEvents.map((e) => e.detail)).toEqual([{ hiddenKinds: ["calls"], tag: null }]);
+  expect(filterEvents.map((e) => e.detail)).toEqual([{ hiddenKinds: ["calls"], tags: [] }]);
   expect(viewEvents.length).toBeGreaterThan(0);
   expect(el.getViewState()!.hiddenKinds).toEqual(["calls"]);
   chip(el, "other").click(); // links without a kind
   expect(await curveCount(el)).toBe(1);
   chip(el, "Show everything").click();
-  expect(el.getFilters()).toEqual({ hiddenKinds: [], tag: null });
+  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [] });
   expect(await curveCount(el)).toBe(4);
 });
 
@@ -1326,45 +1326,118 @@ test("a tag in focus dims the cards without it, and pressing it again clears it"
   openLegend(el);
   chip(el, "edge").click();
   expect(chip(el, "edge").getAttribute("aria-pressed")).toBe("true");
-  expect(el.getFilters().tag).toBe("edge");
+  expect(el.getFilters().tags).toEqual(["edge"]);
   expect(await dimmed()).toBe(true);
   chip(el, "edge").click();
-  expect(el.getFilters().tag).toBeNull();
+  expect(el.getFilters().tags).toEqual([]);
   expect(await dimmed()).toBe(false);
 });
 
 test("setFilters ignores unknown kinds and tags and fires no event", async () => {
   const el = await ready(filterMap());
   const events = listen("filter-change");
-  el.setFilters({ hiddenKinds: ["calls", "nope", ""], tag: "nope" });
-  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tag: null });
-  el.setFilters({ tag: "core" });
-  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tag: "core" });
+  el.setFilters({ hiddenKinds: ["calls", "nope", ""], tags: ["nope"] });
+  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tags: [] });
+  el.setFilters({ tags: ["core"] });
+  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tags: ["core"] });
   expect(events).toHaveLength(0);
 });
 
 test("filters are part of a saved view and are reset by a new map", async () => {
   const source = await ready(filterMap());
-  source.setFilters({ hiddenKinds: ["reads"], tag: "core" });
+  source.setFilters({ hiddenKinds: ["reads"], tags: ["core"] });
   const saved = JSON.parse(JSON.stringify(source.getViewState()));
   expect(saved.hiddenKinds).toEqual(["reads"]);
-  expect(saved.tag).toBe("core");
+  expect(saved.tags).toEqual(["core"]);
   const el = await ready(filterMap());
   el.setViewState(saved);
-  expect(el.getFilters()).toEqual({ hiddenKinds: ["reads"], tag: "core" });
+  expect(el.getFilters()).toEqual({ hiddenKinds: ["reads"], tags: ["core"] });
   el.data = shopMap();
-  expect(el.getFilters()).toEqual({ hiddenKinds: [], tag: null });
+  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [] });
   expect(legendOf(el).hidden).toBe(true);
 });
 
 test("tag and kind names from the map are shown as text in the legend", async () => {
   const map = filterMap();
-  map.nodes[2] = n("c", { tags: ["<b>x</b>"] });
+  map.nodes[2] = n("c", { tags: ["<b>x<b>"] });
   map.links![2] = { from: "c", to: "d", kind: "<i>k</i>" };
   const el = await ready(map);
   openLegend(el);
   expect(legendOf(el).querySelector("b, i")).toBeNull();
-  expect(chipsOf(el).some((c) => c.textContent === "<b>x</b>1")).toBe(true);
+  expect(chipsOf(el).some((c) => c.textContent === "<b>x<b>1")).toBe(true);
+});
+
+/** A map with a tree of tags and a scenario whose links are numbered. */
+function scenarioMap(): CompiledMap {
+  return {
+    version: 1,
+    tags: [
+      { id: "scenario", label: "Scenarios" },
+      { id: "scenario/pay", label: "Customer pays", description: "From the page to the bank." },
+    ],
+    nodes: [
+      n("web", { tags: ["team/front"] }),
+      n("api", { tags: ["team/back"] }),
+      n("bank", { tags: ["team/back"] }),
+      n("mail"),
+    ],
+    links: [
+      { from: "api", to: "bank", label: "charge", tags: ["scenario/pay"], step: 2 },
+      { from: "web", to: "api", label: "POST /pay", tags: ["scenario/pay"], step: 1 },
+      { from: "api", to: "mail", label: "receipt" },
+      { from: "web", to: "bank" },
+    ],
+  };
+}
+
+test("tags are shown as a tree, and several can be in focus at once", async () => {
+  const el = await ready(scenarioMap());
+  openLegend(el);
+  const tagChips = () => chipsOf(el).filter((c) => c.classList.contains("tag"));
+  // Declared tags first, with their labels; then the tags that are only used.
+  expect(tagChips().map((c) => c.textContent)).toEqual([
+    "Scenarios2",
+    "Customer pays2",
+    "team3",
+    "back2",
+    "front1",
+  ]);
+  expect(chip(el, "Customer pays").title).toBe("From the page to the bank.");
+  chip(el, "front").click();
+  chip(el, "Scenarios").click();
+  expect(el.getFilters().tags).toEqual(["scenario", "team/front"]);
+  // A tag below a chosen tag is covered by it and has no own switch.
+  expect(chip(el, "Customer pays").getAttribute("aria-pressed")).toBe("true");
+  expect(chip(el, "Customer pays").disabled).toBe(true);
+  chip(el, "Scenarios").click();
+  expect(el.getFilters().tags).toEqual(["team/front"]);
+  expect(chip(el, "Customer pays").disabled).toBe(false);
+});
+
+test("a scenario in focus highlights only its links and lists its steps in order", async () => {
+  const el = await ready(scenarioMap());
+  el.setFilters({ tags: ["scenario/pay"] });
+  await nextFrame();
+  openLegend(el);
+  const steps = [...legendOf(el).querySelectorAll("ol.steps li")];
+  expect(steps.map((li) => li.textContent)).toEqual(["web → api: POST /pay", "api → bank: charge"]);
+  expect(steps.map((li) => (li as HTMLLIElement).value)).toEqual([1, 2]);
+  // The arrows of the scenario are drawn in the accent colour and carry their step number.
+  // The arrow from web to bank joins two nodes of the scenario but is not a step of it.
+  contextOf(el).calls.length = 0;
+  await el.zoomBy(1.0001);
+  await nextFrame();
+  const texts = contextOf(el)
+    .calls.filter((c) => c.op === "fillText")
+    .map((c) => String(c.args[0]));
+  expect(texts.some((t) => t.startsWith("1. POST"))).toBe(true); // cut to the room on its arrow
+  expect(texts).toContain("2. charge");
+  expect(texts.some((t) => t.includes("receipt"))).toBe(false);
+  // Without a scenario nothing is listed.
+  el.setFilters({ tags: ["team/back"] });
+  openLegend(el);
+  openLegend(el);
+  expect(legendOf(el).querySelector("ol.steps")).toBeNull();
 });
 
 // ---- Right-angle arrows (the default style) ------------------------------------------
