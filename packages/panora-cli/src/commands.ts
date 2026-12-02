@@ -13,6 +13,7 @@
  * and the tests run it on every example of the table.
  */
 import { BUILT_IN_KINDS } from "../../panora/src/core/index";
+import { DOCUMENTS as BUILT_IN_DOCUMENTS } from "./documents";
 import { type Schema, sourceSchema } from "./schema";
 
 /** One option of a command. Long options are always written with "=": `--out=map.json`. */
@@ -242,6 +243,30 @@ export const COMMANDS: readonly CommandSpec[] = [
         : `Give "source" (the YAML files) or "map" (the compiled JSON), not "${positional[0]}".`,
   },
   {
+    name: "docs",
+    summary: "Print one of the documents for map authors, as Markdown: the ones of this version.",
+    positional: [
+      {
+        name: Object.keys(BUILT_IN_DOCUMENTS).join("|"),
+        description: Object.entries(BUILT_IN_DOCUMENTS)
+          .map(([name, document]) => `${name}: ${document.what}`)
+          .join("; "),
+      },
+    ],
+    options: [],
+    output: "The document on standard output.",
+    sideEffects: "none",
+    notes: ["Read them in this order before writing a map: guide, recipes, method."],
+    examples: [
+      { args: ["docs", "guide"], correct: true, note: "The reference of the format." },
+      { args: ["docs", "all"], correct: false, note: "One document at a time, by its name." },
+    ],
+    check: (positional) =>
+      Object.hasOwn(BUILT_IN_DOCUMENTS, positional[0]!)
+        ? null
+        : `Give one of: ${Object.keys(BUILT_IN_DOCUMENTS).join(", ")}.`,
+  },
+  {
     name: "config",
     summary:
       "Print every viewer setting with its default, range and meaning, as a YAML settings file.",
@@ -443,17 +468,16 @@ const PITFALLS: readonly string[] = [
   'Long options take their value after "=": `--out=map.json`. Run the commands through `just panora ...`: the compiler needs Bun, which runs in Docker.',
 ];
 
-/** The documents to read next, as paths in the Panora repository. */
-const DOCUMENTS: ReadonlyArray<readonly [path: string, what: string]> = [
-  ["llms.txt", "the index of these documents"],
-  ["docs/guide.md", "the full reference of the format, with rules and a checklist"],
-  ["docs/recipes.md", "one recipe per kind of diagram, each with a complete map"],
+/** The documents to read next: the built-in ones (`panora docs`), then the schemas. */
+const DOCUMENTS: ReadonlyArray<readonly [what: string, where: string]> = [
+  ...Object.entries(BUILT_IN_DOCUMENTS).map(
+    ([name, document]) => [`\`panora docs ${name}\` (${document.path})`, document.what] as const,
+  ),
   [
-    "docs/describing-systems.md",
-    "the method for mapping a real system: plan, evidence, workflow, proposals",
+    "`panora schema source` (schemas/panora-source.schema.json)",
+    "the JSON Schema of the source files",
   ],
-  ["schemas/panora-source.schema.json", "the JSON Schema of the source files"],
-  ["schemas/panora-map.schema.json", "the JSON Schema of the compiled map"],
+  ["`panora schema map` (schemas/panora-map.schema.json)", "the JSON Schema of the compiled map"],
 ];
 
 /** A command line as it is typed, with `just` in front (how this repository runs it). */
@@ -531,8 +555,13 @@ export function llmHelp(): string {
   }
   out.push("## A complete example", "", "```yaml", EXAMPLE_MAP.trimEnd(), "```", "");
   out.push("## Mistakes to avoid", "", ...PITFALLS.map((rule) => `- ${rule}`), "");
-  out.push("## Read next", "", "In the Panora repository:", "");
-  for (const [path, what] of DOCUMENTS) out.push(`- \`${path}\`: ${what}`);
+  out.push(
+    "## Read next",
+    "",
+    "Each is printed by the command, and lies at the path in the Panora repository:",
+    "",
+  );
+  for (const [where, what] of DOCUMENTS) out.push(`- ${where}: ${what}`);
   return `${out.join("\n")}\n`;
 }
 
@@ -546,7 +575,7 @@ export function llmHelpJson(): string {
       exitCodes: EXIT_CODES.map(([code, meaning]) => ({ code, meaning })),
       exampleMap: EXAMPLE_MAP,
       pitfalls: PITFALLS,
-      documents: DOCUMENTS.map(([path, what]) => ({ path, what })),
+      documents: DOCUMENTS.map(([where, what]) => ({ where, what })),
       sourceSchema: sourceSchema(),
     },
     null,

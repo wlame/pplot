@@ -68,6 +68,9 @@ just panora config
   the one of the compiled JSON; `--out=<file>` writes it to a file. The repository has both in `schemas/`, and the package
   ships them (`panora/schemas/panora-source.schema.json`).
 - `panora config` prints every setting with its default.
+- `panora docs index|guide|recipes|method` prints this guide and the other documents, as they
+  are in the version that runs. The Docker image `ghcr.io/wlame/panora` carries them, so an
+  agent outside this repository reads the documents of exactly the image it uses.
 - `panora --llm-help` prints a self-contained guide for agents: the commands with correct
   and wrong examples, a reference of every field (made from the schema), an example map and
   the common mistakes. `--llm-help=json` gives the same facts as data. `--help` is short.

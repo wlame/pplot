@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { checkArgs, COMMANDS, EXAMPLE_MAP, llmHelp, llmHelpJson, usageText } from "../src/commands";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { main } from "../src/cli";
 import { compileMap } from "../src/compile";
 import { sourceSchema } from "../src/schema";
@@ -93,4 +95,32 @@ test("--llm-help prints the guide, and --llm-help=json the same facts as data", 
   expect(data.sourceSchema.title).toBe("Panora map source file");
   expect(JSON.parse(llmHelpJson()).commands[0]).not.toHaveProperty("check");
   expect((await run("--help")).out).toBe(usageText());
+});
+
+test("docs prints each built-in document exactly as it is in the repository", async () => {
+  const repo = resolve(import.meta.dir, "../../..");
+  const files = {
+    index: "llms.txt",
+    guide: "docs/guide.md",
+    recipes: "docs/recipes.md",
+    method: "docs/describing-systems.md",
+  };
+  for (const [name, path] of Object.entries(files)) {
+    const out: string[] = [];
+    expect(
+      await main(
+        ["docs", name],
+        (text) => out.push(text),
+        () => {},
+      ),
+    ).toBe(0);
+    expect(out.join("\n")).toBe(readFileSync(resolve(repo, path), "utf8").trimEnd());
+  }
+  expect(
+    await main(
+      ["docs", "all"],
+      () => {},
+      () => {},
+    ),
+  ).toBe(2);
 });

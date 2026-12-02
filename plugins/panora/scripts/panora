@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Runs the panora command from its Docker image, in the current folder.
+#
+#   panora compile docs/map/panora.yaml --out=out/panora/map.json --html=out/panora/map.html
+#
+# Run it from the root of the repository and give paths relative to it: only the current
+# folder is visible inside the container. Files are written as the current user.
+#
+# PANORA_IMAGE chooses another image, for example a pinned version (ghcr.io/wlame/panora:1.2.0)
+# or a local build (panora:local, made by `just image` in the Panora repository).
+set -euo pipefail
+
+image="${PANORA_IMAGE:-ghcr.io/wlame/panora:1}"
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "panora runs in Docker, and docker was not found. Install Docker, or set up Docker Desktop." >&2
+    exit 127
+fi
+
+exec docker run --rm \
+    --user "$(id -u):$(id -g)" \
+    --volume "$PWD:/work" \
+    --workdir /work \
+    "$image" "$@"

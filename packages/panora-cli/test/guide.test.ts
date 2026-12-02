@@ -112,6 +112,7 @@ test("every relative link in the documents points at a file that exists", () => 
     "docs/guide.md",
     "docs/recipes.md",
     "docs/describing-systems.md",
+    "plugins/panora/README.md",
   ];
   const broken: string[] = [];
   for (const document of documents) {

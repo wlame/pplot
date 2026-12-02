@@ -114,6 +114,10 @@ dev:
 
 # ---- Release --------------------------------------------------------------
 
+# Build the Docker image of the panora command, tagged panora:<version> and panora:local
+image:
+    docker build --build-arg=VERSION={{version}} --tag=panora:{{version}} --tag=panora:local .
+
 # Build the package and make the tarball that would be published, in out/package
 pack: build
     just _bun run scripts/pack.ts {{version}}
@@ -152,6 +156,8 @@ release new_version:
         echo "  (no remote named origin is set; add one, then: git push origin v{{new_version}})"
     fi
     echo "  docker run --rm -it -v \"\$PWD:/app\" -w /app {{bun_image}} bun publish out/package/panora-{{new_version}}.tgz"
+    echo "Pushing the tag also runs .github/workflows/release.yml, which publishes the image"
+    echo "ghcr.io/wlame/panora:{{new_version}} (and the tags of its minor and major version, and latest)."
 
 # Tag the next release: just bump patch, just bump minor or just bump major
 bump part:

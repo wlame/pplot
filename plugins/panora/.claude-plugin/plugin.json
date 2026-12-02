@@ -1,0 +1,9 @@
+{
+  "name": "panora",
+  "description": "Build, extend, review and update Panora maps of your repository: architecture, scenarios as sequence diagrams, data flow and more, as one self-contained HTML page. Needs Docker.",
+  "author": { "name": "wlame", "url": "https://github.com/wlame" },
+  "homepage": "https://github.com/wlame/panora",
+  "repository": "https://github.com/wlame/panora",
+  "license": "MIT",
+  "keywords": ["architecture", "diagrams", "documentation", "sequence-diagram", "c4"]
+}

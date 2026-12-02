@@ -1,0 +1,17 @@
+{
+  "name": "panora",
+  "owner": { "name": "wlame" },
+  "metadata": {
+    "description": "Panora: zoomable maps of software systems, built by your coding agent from your own code.",
+    "homepage": "https://github.com/wlame/panora"
+  },
+  "plugins": [
+    {
+      "name": "panora",
+      "source": "./plugins/panora",
+      "description": "Build, extend, review and update Panora maps of your repository: architecture, scenarios as sequence diagrams, data flow and more, as one self-contained HTML page. Needs Docker.",
+      "license": "MIT",
+      "keywords": ["architecture", "diagrams", "documentation", "sequence-diagram", "c4"]
+    }
+  ]
+}

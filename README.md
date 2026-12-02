@@ -133,6 +133,32 @@ participants (default: the overview level), `--theme=dark` the dark look. In the
 with correct and wrong examples, every field of the format, a complete example map and the
 common mistakes. `--llm-help=json` gives the same facts as data.
 
+## Use it in your own repository
+
+Only Docker is needed. The image `ghcr.io/wlame/panora` carries the command, the viewer for
+the HTML pages, and the documents of its version:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/wlame/panora:1 compile docs/map/panora.yaml --html=out/map.html
+```
+
+Tags: `1.2.3` (exact), `1.2`, `1` (the newest of the major version, which keeps the map
+format) and `latest`. `docs guide|recipes|method|index` prints a document; `--llm-help`
+prints the guide for agents.
+
+With Claude Code, install the plugin and ask for a map in your own words, or run a workflow
+(`/panora-map`, `/panora-scenario`, `/panora-review`, `/panora-update`):
+
+```text
+/plugin marketplace add wlame/panora
+/plugin install panora@panora
+```
+
+The plugin (`plugins/panora`) has one skill that knows how to run the image and where the
+docs are, four commands for the workflows, and a wrapper script. It takes the documents from
+the image, so its advice always matches the version that runs. `just image` builds the image
+locally as `panora:local`; set `PANORA_IMAGE=panora:local` to let the plugin use it.
+
 ## Writing a map
 
 Two JSON Schemas describe the formats: `schemas/panora-source.schema.json` for the YAML

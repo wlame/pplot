@@ -32,6 +32,7 @@ import {
   usageText,
 } from "./commands";
 import { type CompilerHost, compileMap, formatProblems } from "./compile";
+import { DOCUMENTS } from "./documents";
 import { buildHtmlPage } from "./html";
 import { mapSchema, type Schema, sourceSchema } from "./schema";
 
@@ -54,8 +55,17 @@ export function folderHost(folder: string): CompilerHost {
   };
 }
 
-/** Bundles the viewer from source, for the single-file HTML output. */
+/** The file name of the bundled viewer that a built program carries next to itself. */
+export const PREBUILT_VIEWER = "panora-viewer.js";
+
+/**
+ * The viewer as one script, for the single-file HTML output: the prebuilt one when the
+ * program carries it, else bundled from source (in the repository).
+ */
 async function bundleViewer(): Promise<string> {
+  // A built program (the Docker image) carries the viewer, already bundled, next to itself.
+  const prebuilt = Bun.file(resolve(import.meta.dir, PREBUILT_VIEWER));
+  if (await prebuilt.exists()) return prebuilt.text();
   const entry = resolve(import.meta.dir, "../../panora/src/define.ts");
   const result = await Bun.build({
     entrypoints: [entry],
@@ -230,6 +240,10 @@ const RUNNERS: Readonly<Record<string, Runner>> = {
     runSequence(positional[0]!, flags, print, printError),
   schema: (positional, flags, print, printError) =>
     runSchema(positional[0]!, flags, print, printError),
+  docs: async (positional, _flags, print) => {
+    print(DOCUMENTS[positional[0]!]!.text.trimEnd());
+    return EXIT_OK;
+  },
   config: async (_positional, _flags, print) => {
     print(describeConfig().trimEnd());
     return EXIT_OK;

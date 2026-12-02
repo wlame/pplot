@@ -1,0 +1,14 @@
+# Only the sources, docs and licence go into the image build.
+.git
+.claude
+.serena
+node_modules
+**/node_modules
+out
+**/dist
+coverage
+demo
+samples
+schemas
+plugins
+*.log

@@ -127,6 +127,15 @@ complete map in the docs against the source schema.
   them when drawing (`laneBands`); the strategy returns one extra rectangle, the room it
   needs, so that the title strips of the lanes fit into the container.
 
+- **Distribution: an image and a plugin.** The `Dockerfile` bundles the command
+  (`cli.ts`, with the documents inside: `documents.ts` imports them as text) and the viewer
+  (`panora-viewer.js`, which `--html` uses when it lies next to the command). `just image`
+  builds it locally; `.github/workflows/release.yml` publishes `ghcr.io/wlame/panora` for
+  amd64 and arm64 when a version tag is pushed. The Claude Code plugin is
+  `plugins/panora` (skill, four commands, a wrapper that runs the image), listed by the
+  marketplace in `.claude-plugin/marketplace.json`. The plugin has no version field: it
+  pins the image's major tag and reads the documents from the image. `test/plugin.test.ts`
+  checks every command line written in the plugin against `checkArgs`.
 - **The command line is a table.** `packages/panora-cli/src/commands.ts` describes every
   command (`COMMANDS`: arguments, options, output, side effects, notes, examples marked
   correct or wrong). `--help`, `--llm-help` and `--llm-help=json` are made from it, and

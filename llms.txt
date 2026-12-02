@@ -17,12 +17,16 @@ To write a map, read the documents below in this order. They are complete: an ag
 
 ## Commands
 
-All commands run in Docker through `just`; nothing is installed on the host.
+In any repository, run the published image (only Docker is needed; paths are relative to the current folder):
+`docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/wlame/panora:1 <command>`.
+With Claude Code, the plugin does this for you: `/plugin marketplace add wlame/panora`, then `/plugin install panora@panora`.
+Inside the Panora repository, the same commands run through `just`:
 
 - `just panora compile <root.yaml> --out=<map.json>`: compile; prints problems, exit code 1 on errors.
 - `just html <root.yaml> [<page.html>]`: one self-contained page, no server needed.
 - `just panora sequence <root.yaml> --tag=<scenario> --out=<file.svg>`: a scenario as a sequence diagram.
 - `just panora schema source|map`: print a schema. `just panora config`: print every viewer setting.
+- `just panora docs index|guide|recipes|method`: print a document of this version (the image carries them).
 - `just panora --llm-help`: one self-contained guide for agents (commands with correct and wrong examples, every field, an example map, common mistakes); `--llm-help=json` gives the same as data.
 
 ## Optional
