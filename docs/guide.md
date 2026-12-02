@@ -799,4 +799,14 @@ nodes:
         label: Orders database
         tags: [team/orders]
         children:
+          - { id: orders, kind: table }
+          - { id: order_lines, kind: table }
+      - id: kafka
+        kind: queue
+        label: Kafka
+        tags: [team/platform]
+        children:
+          - { id: order-events, kind: topic }
+links:
+  - { from: shop/orders/web/OrderController, to: shop/orders-db/order_lines, kind: writes }
 ```
