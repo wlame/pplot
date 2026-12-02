@@ -10,6 +10,7 @@
     },
     {
       "id": "shop/web-app",
+      "status": "ok",
       "lane": "Edge",
       "parentId": "shop",
       "kind": "service",
@@ -22,6 +23,7 @@
     },
     {
       "id": "shop/api-gateway",
+      "status": "ok",
       "lane": "Edge",
       "parentId": "shop",
       "kind": "service",
@@ -34,6 +36,7 @@
     },
     {
       "id": "shop/order-service",
+      "status": "ok",
       "lane": "Services",
       "parentId": "shop",
       "kind": "service",
@@ -43,11 +46,12 @@
       "badge": "v3.1",
       "badgeTone": "teal",
       "bar": [
-        { "value": 14, "tone": "teal" },
-        { "value": 3, "tone": "amber" },
-        { "value": 1, "tone": "coral" }
+        { "value": 14, "tone": "teal", "label": "tests passed" },
+        { "value": 3, "tone": "amber", "label": "tests flaky" },
+        { "value": 1, "tone": "coral", "label": "tests failed" }
       ],
-      "stats": [{ "label": "endpoints", "value": 12 }, { "label": "team", "value": "orders" }],
+      "stats": [{ "label": "endpoints", "value": 12 }],
+      "owner": { "name": "Orders team", "url": "https://example.com/teams/orders" },
       "tags": ["orders"]
     },
     {
@@ -95,6 +99,7 @@
     },
     {
       "id": "shop/payment-service",
+      "status": "warn",
       "lane": "Services",
       "parentId": "shop",
       "kind": "service",
@@ -103,8 +108,12 @@
       "subtitle": "Kotlin",
       "badge": "v2.0",
       "badgeTone": "amber",
-      "bar": [{ "value": 6, "tone": "teal" }, { "value": 2, "tone": "amber" }],
-      "stats": [{ "label": "endpoints", "value": 5 }, { "label": "team", "value": "payments" }],
+      "bar": [
+        { "value": 6, "tone": "teal", "label": "tests passed" },
+        { "value": 2, "tone": "amber", "label": "tests flaky" }
+      ],
+      "stats": [{ "label": "endpoints", "value": 5 }],
+      "owner": { "name": "Payments team", "initials": "PAY" },
       "tags": ["payments"]
     },
     {
@@ -125,6 +134,7 @@
     },
     {
       "id": "shop/kafka",
+      "status": "ok",
       "lane": "Messaging",
       "parentId": "shop",
       "kind": "queue",
@@ -138,6 +148,7 @@
     { "id": "shop/kafka/payment-events", "parentId": "shop/kafka", "kind": "topic" },
     {
       "id": "shop/orders-db",
+      "status": "ok",
       "lane": "Data",
       "parentId": "shop",
       "kind": "database",
@@ -172,6 +183,7 @@
     },
     {
       "id": "shop/payments-db",
+      "status": "error",
       "lane": "Data",
       "parentId": "shop",
       "kind": "database",

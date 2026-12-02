@@ -6,6 +6,7 @@
 import { resolveConfig } from "./config";
 import { resolveKinds } from "./kinds";
 import { readPerspectives } from "./perspectives";
+import { STATUS_LABELS, statusOf } from "./status";
 import type { CompiledMap, KindDef, MapLink, MapNode, Problem, ValidationResult } from "./types";
 
 /** One segment of an id path: letters, digits, underscore, dot and dash. */
@@ -118,6 +119,12 @@ export function validateMap(input: unknown): ValidationResult {
     }
     if (node.weight !== undefined && !(Number.isFinite(node.weight) && node.weight > 0)) {
       warning("bad-weight", `Node "${id}" has an unusable weight. The weight 1 is used.`);
+    }
+    if (node.status !== undefined && statusOf(node) === null) {
+      warning(
+        "bad-status",
+        `Node "${id}" has the unknown status ${show(node.status)}. Use ${Object.keys(STATUS_LABELS).join(", ")}. It is not shown.`,
+      );
     }
     if (node.kind !== undefined && !kinds.has(node.kind)) {
       warning("unknown-kind", `Node "${id}" has the unknown kind ${show(node.kind)}.`);

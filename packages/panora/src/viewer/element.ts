@@ -53,6 +53,7 @@ import {
 } from "../core/links";
 import { hiddenKindsOf, type Perspective, readPerspectives } from "../core/perspectives";
 import { buildSequence, overviewDepth } from "../core/sequence";
+import { ownerOf, STATUS_LABELS, statusOf } from "../core/status";
 import { buildTagTree, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
 import { buildIndex, labelOf, lowestCommonAncestor, type MapIndex, ROOT } from "../core/tree";
 import type {
@@ -374,6 +375,10 @@ canvas.over-node { cursor: pointer; }
 [part="sequence"] button.chip:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 [part="panel"] dl.fields { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 6px 0; }
 [part="panel"] dl.fields dd { margin: 0; opacity: 0.7; }
+[part="panel"] .status, [part="panel"] .owner { margin-block: 2px; }
+[part="panel"] .dot { margin-inline-end: 6px; }
+[part="panel"] ul.bar { margin-block: 6px; }
+[part="panel"] ul.bar li { padding: 1px 0; }
 [part="legend"] h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 600; color: var(--_text-muted); letter-spacing: 0.04em; text-transform: uppercase; }
 [part="legend"] h3:first-child { margin-block-start: 0; }
 [part="legend"] .chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -1463,7 +1468,44 @@ export class PanoraMapElement extends BaseElement {
     const isContainer = index.children[ix]!.length > 0;
     this.#add(panel, "h2", labelOf(node));
     this.#add(panel, "div", `${kindOf(scene.kinds, node, isContainer).name} · ${node.id}`, "kind");
+    const status = statusOf(node);
+    if (status) {
+      const line = this.#add(panel, "div", "", "status");
+      const dot = this.#add(line, "span", "●", "dot");
+      dot.style.color = this.#theme.status[status];
+      dot.setAttribute("aria-hidden", "true");
+      line.append(`Status: ${STATUS_LABELS[status]}`);
+    }
+    const owner = ownerOf(node);
+    if (owner) {
+      const line = this.#add(panel, "div", "Owner: ", "owner");
+      // The owner may be a page in another system. Only a safe web address becomes a link.
+      const href = safeHref(owner.url);
+      if (href) {
+        const link = this.#add(line, "a", owner.name) as HTMLAnchorElement;
+        link.href = href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+      } else {
+        line.append(owner.name);
+      }
+    }
     if (node.summary) this.#add(panel, "p", node.summary);
+    const parts = node.bar ?? [];
+    if (parts.some((part) => part.label)) {
+      // What the parts of the bar mean, with their values and shares.
+      let total = 0;
+      for (const part of parts) total += part.value;
+      const list = this.#add(panel, "ul", "", "bar");
+      for (const part of parts) {
+        const item = this.#add(list, "li", "");
+        const dot = this.#add(item, "span", "■", "dot");
+        dot.style.color = this.#theme.tones[part.tone ?? "gray"];
+        dot.setAttribute("aria-hidden", "true");
+        const share = total > 0 ? Math.round((part.value / total) * 100) : 0;
+        item.append(`${part.label ?? "other"}: ${part.value} (${share}%)`);
+      }
+    }
     if (node.fields && node.fields.length > 0) {
       // The fields in full: a card shows only as many as fit.
       const list = this.#add(panel, "dl", "", "fields");
@@ -2509,6 +2551,20 @@ export class PanoraMapElement extends BaseElement {
       this.#add(tip, "div", inside > 0 ? `${kind} · ${inside} inside` : kind, "kind");
       this.#add(tip, "div", labelOf(data), "name");
       if (data.subtitle) this.#add(tip, "div", data.subtitle, "note");
+      const status = statusOf(data);
+      if (status) this.#add(tip, "div", `Status: ${STATUS_LABELS[status]}`);
+      const owner = ownerOf(data);
+      if (owner) this.#add(tip, "div", `Owner: ${owner.name}`);
+      // The bar itself has no room for words: its parts are named here.
+      const named = (data.bar ?? []).filter((part) => part.label);
+      if (named.length > 0) {
+        this.#add(
+          tip,
+          "div",
+          named.map((part) => `${part.label} ${part.value}`).join(" · "),
+          "note",
+        );
+      }
       if (data.tags && data.tags.length > 0) this.#add(tip, "div", data.tags.join(" · "), "note");
       const relations = this.#relationSummary(node);
       if (relations.out.size > 0) this.#add(tip, "div", `→ ${listKinds(relations.out)}`);

@@ -18,6 +18,7 @@ import {
   type MapNode,
   type Problem,
   siblingLinks,
+  type Owner,
   type PerspectiveDef,
   type Stat,
   type TagDef,
@@ -246,11 +247,34 @@ export function compileMap(
           isObject(part) && typeof part.tone === "string" && TONES.has(part.tone)
             ? (part.tone as Tone)
             : undefined;
-        parts.push(tone ? { value, tone } : { value });
+        const entry: BarPart = tone ? { value, tone } : { value };
+        if (isObject(part) && typeof part.label === "string" && part.label !== "") {
+          entry.label = part.label;
+        }
+        parts.push(entry);
       }
       if (parts.length > 0) node.bar = parts;
     } else if (source.bar !== undefined && source.bar !== null) {
       warning(file, "bad-field", `Field "bar" of node "${id}" must be a list. It is ignored.`);
+    }
+    if (typeof source.status === "string") node.status = source.status;
+    else if (source.status !== undefined && source.status !== null)
+      warning(file, "bad-field", `Field "status" of node "${id}" must be text. It is ignored.`);
+    if (source.owner !== undefined && source.owner !== null) {
+      // An owner is written as a name, or as a mapping with name, initials and url.
+      const written = isObject(source.owner) ? source.owner : { name: source.owner };
+      if (typeof written.name === "string" && written.name.trim() !== "") {
+        const owner: Owner = { name: written.name.trim() };
+        if (typeof written.initials === "string") owner.initials = written.initials;
+        if (typeof written.url === "string") owner.url = written.url;
+        node.owner = owner;
+      } else {
+        warning(
+          file,
+          "bad-field",
+          `Field "owner" of node "${id}" must be a name, or a mapping with a "name". It is ignored.`,
+        );
+      }
     }
     if (isObject(source.stats)) {
       // Written as a mapping: { endpoints: 12, owner: team-a }.

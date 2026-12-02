@@ -21,7 +21,8 @@ import { laneBands, lanesOf } from "../core/layout/lanes";
 import type { Emphasis } from "../core/links";
 import { truncateToWidth, wrapText } from "../core/text";
 import { labelOf, type MapIndex, ROOT } from "../core/tree";
-import type { MarkShape, ResolvedKind } from "../core/types";
+import { initialsOf, ownerOf, statusOf } from "../core/status";
+import type { MapNode, MarkShape, ResolvedKind } from "../core/types";
 import { MIN_LABEL_PX } from "../core/visit";
 import type { Theme } from "./theme";
 
@@ -115,6 +116,12 @@ const MAX_CORNER_RADIUS = 10;
 const SELECTED_LINE_WIDTH = 2;
 /** Corner radius of a "pill" card, as a share of its height. */
 const PILL_RADIUS_FRACTION = 0.3;
+/** Radius of the status dot beside a title, as a share of the title's text size. */
+const STATUS_RADIUS_FRACTION = 0.22;
+/** A card narrower than this shows no status dot: it is too small to carry one. */
+const MIN_STATUS_CARD_PX = 8;
+/** Text size of the owner's chip, as a share of the small text size. */
+const OWNER_CHIP_FONT_FRACTION = 0.9;
 /** Strength of the fill and of the border of a lane band, relative to its cards. */
 const LANE_FILL_ALPHA = 0.45;
 const LANE_BORDER_ALPHA = 0.7;
@@ -353,6 +360,8 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
     const titleMove = stage(open, 0, TITLE_MOVE_END);
     const bodyAlpha = shown * (1 - stage(open, 0, SUMMARY_FADE_END));
     const showBody = bodyAlpha >= MIN_VISIBLE_ALPHA;
+    const owner = ownerOf(node);
+    const status = statusOf(node);
     const isRich =
       isContainer ||
       node.subtitle !== undefined ||
@@ -360,6 +369,7 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       node.bar !== undefined ||
       node.stats !== undefined ||
       node.fields !== undefined ||
+      owner !== null ||
       kind.shape === "table";
     // What a shape adds to a card belongs to the closed card: it fades while a container opens.
     const shapeAlpha = shown * (1 - titleMove);
@@ -399,10 +409,19 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
     const markSize = titleFont * MARK_SIZE_FRACTION;
     const markWidth = fileType ? chipWidth : markSize;
     const markGap = titleFont * MARK_GAP_FRACTION;
-    const titleRoom = inner - markWidth - markGap - (badgeWidth > 0 ? badgeWidth + markGap : 0);
+    // The status dot stands right after the title, on the title's line.
+    const statusRadius = status ? titleFont * STATUS_RADIUS_FRACTION : 0;
+    const statusRoom = status ? markGap + statusRadius * 2 : 0;
+    const titleRoom =
+      inner - markWidth - markGap - statusRoom - (badgeWidth > 0 ? badgeWidth + markGap : 0);
     const label = truncateToWidth(labelOf(node), titleRoom, measure);
-    if (label === "") return;
-    const groupWidth = markWidth + markGap + measure(label);
+    if (label === "") {
+      // No room for the title: the status is still shown, in the middle of the card.
+      drawLoneStatus(node, left, top, width, height, shown);
+      return;
+    }
+    const labelWidth = measure(label);
+    const groupWidth = markWidth + markGap + labelWidth + statusRoom;
 
     // Summary lines are needed before the title is placed, because a plain card centres both.
     const summaryFont = small;
@@ -460,6 +479,13 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
     }
     ctx.fillStyle = theme.text;
     ctx.fillText(label, titleX + markWidth + markGap, titleY);
+    if (status) {
+      const dotX = titleX + markWidth + markGap + labelWidth + markGap + statusRadius;
+      ctx.fillStyle = theme.status[status];
+      ctx.beginPath();
+      ctx.arc(dotX, titleY, statusRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (!showBody) return;
     ctx.globalAlpha = bodyAlpha;
@@ -516,17 +542,43 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
           : `${children.length} items`
         : "";
       const countWidth = count === "" ? 0 : measure(count);
+      // The owner's chip stands first in the footer: a small rounded box with initials.
+      let chipRoom = 0;
+      if (owner) {
+        const initials = initialsOf(owner);
+        const chipFont = roundToStep(small * OWNER_CHIP_FONT_FRACTION);
+        setFont(chipFont, 600);
+        const chipWidth = measure(initials) + chipFont;
+        const chipHeight = chipFont * 1.6;
+        ctx.beginPath();
+        ctx.roundRect(
+          left + padding,
+          footerY - chipHeight / 2,
+          chipWidth,
+          chipHeight,
+          chipHeight / 2,
+        );
+        ctx.fillStyle = theme.tints.gray;
+        ctx.fill();
+        ctx.strokeStyle = theme.cardBorder;
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.fillStyle = theme.text;
+        ctx.fillText(initials, left + padding + chipWidth / 2, footerY);
+        chipRoom = chipWidth + small * 0.6;
+        setFont(small, 400);
+      }
       const stats = (node.stats ?? []).map((stat) => `${stat.label} ${stat.value}`).join("  ·  ");
       const statsText = truncateToWidth(
         stats,
-        inner - countWidth - (countWidth > 0 ? small : 0),
+        inner - chipRoom - countWidth - (countWidth > 0 ? small : 0),
         measure,
       );
-      if (statsText !== "" || count !== "") {
+      if (statsText !== "" || count !== "" || owner) {
         ctx.fillStyle = theme.textMuted;
         if (statsText !== "") {
           ctx.textAlign = "left";
-          ctx.fillText(statsText, left + padding, footerY);
+          ctx.fillText(statsText, left + padding + chipRoom, footerY);
         }
         if (count !== "") {
           ctx.textAlign = "right";
@@ -628,6 +680,25 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       ctx.fillStyle = theme.textMuted;
       ctx.fillText(`+${children.length - listed} more`, left + padding, cursor + lineHeight / 2);
     }
+  }
+
+  /** Draws the status of a card that shows no title: one dot in the middle of the card. */
+  function drawLoneStatus(
+    node: MapNode,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    shown: number,
+  ): void {
+    const status = statusOf(node);
+    if (!status || width < MIN_STATUS_CARD_PX) return;
+    const radius = clamp(Math.min(width, height) * 0.16, 1.5, 6);
+    ctx.globalAlpha = shown;
+    ctx.fillStyle = theme.status[status];
+    ctx.beginPath();
+    ctx.arc(left + width / 2, top + height / 2, radius, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   let drawn = 0;
@@ -759,7 +830,11 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
         }
       }
 
-      if (width < MIN_LABEL_PX) return;
+      if (width < MIN_LABEL_PX) {
+        // Too small for any text. The status can still be read as a coloured dot.
+        drawLoneStatus(node, left, top, width, height, shown);
+        return;
+      }
       drawCardContent(ix, left, top, width, height, shown, open, kind);
     },
   );

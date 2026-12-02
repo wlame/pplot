@@ -45,6 +45,13 @@ export interface MapNode {
   stats?: Stat[];
   /** Short text shown at medium detail. */
   summary?: string;
+  /**
+   * How the item is doing: "ok", "warn", "error" or "off". Shown as a small coloured dot
+   * beside the title, which can be read on a card that is too small for text.
+   */
+  status?: string;
+  /** Who the item belongs to. Shown as a chip with initials at the bottom of the card. */
+  owner?: Owner;
   /** The lane of the node inside its container, for example "ingest". See the lanes layout. */
   lane?: string;
   /** A list of named parts shown on the card: the columns of a table, the members of a class. */
@@ -66,6 +73,17 @@ export interface MapNode {
 export interface BarPart {
   value: number;
   tone?: Tone;
+  /** What the part stands for, for example "passed". Shown in the tooltip and the detail panel. */
+  label?: string;
+}
+
+/** Who an item belongs to: a team or a person. */
+export interface Owner {
+  name: string;
+  /** The letters on the card's chip. Default: the first letters of the first two words of the name. */
+  initials?: string;
+  /** A page about the owner, for example the team in another system. Only http and https are used. */
+  url?: string;
 }
 
 /** One footer counter of a card. */
@@ -220,6 +238,7 @@ export type ProblemCode =
   | "kind-cycle"
   | "bad-kind"
   | "bad-weight"
+  | "bad-status"
   | "bad-layout"
   | "unknown-layout"
   | "bad-config"

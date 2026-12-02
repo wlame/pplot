@@ -7,6 +7,7 @@
  * its position and the size of its level, which is what a screen reader needs to announce
  * "item 3 of 7, level 2". A map of ten thousand nodes therefore costs a handful of elements.
  */
+import { ownerOf, STATUS_LABELS, statusOf } from "../core/status";
 import { kindOf } from "../core/kinds";
 import { childrenOf, labelOf, type MapIndex } from "../core/tree";
 import type { ResolvedKind } from "../core/types";
@@ -87,6 +88,11 @@ export class TreeMirror {
       if (inside > 0) item.setAttribute("aria-expanded", "false");
       const parts = [labelOf(node), kindOf(kinds, node, inside > 0).name];
       if (inside > 0) parts.push(inside === 1 ? "1 item inside" : `${inside} items inside`);
+      // The status is a colour on screen; here it is a word.
+      const status = statusOf(node);
+      if (status) parts.push(`status ${STATUS_LABELS[status].toLowerCase()}`);
+      const owner = ownerOf(node);
+      if (owner) parts.push(`owner ${owner.name}`);
       if (node.summary) parts.push(node.summary);
       item.textContent = parts.join(", ");
       // Roving focus: only the cursor's item is in the Tab order.

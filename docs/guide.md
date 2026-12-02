@@ -93,7 +93,9 @@ nodes:
       Owns the Order aggregate. Publishes order events.
     url: https://example.com/repo/orders # opened from the detail panel; http or https
     tags: [team/orders, tech/java] # section 7
-    bar: [{ value: 14, tone: teal }, { value: 3, tone: amber }] # a proportion bar
+    status: ok # ok, warn, error or off: a coloured dot beside the title
+    owner: { name: Orders team, url: "https://example.com/teams/orders" } # or just a name
+    bar: [{ value: 14, tone: teal, label: passed }, { value: 3, tone: amber, label: flaky }]
     stats: { endpoints: 12, owner: team-orders } # footer counters
     fields: { id: uuid, total: numeric } # named parts: columns of a table, members of a class
     icon: ts # file type of the chip on a file's card; default: the extension
@@ -124,7 +126,23 @@ Rules:
   summary, then a preview list of its first children with their sizes. You do not control
   this; you only supply the fields.
 - `badge`, `bar` and `stats` are for facts that are useful at a glance: a version, a test
-  ratio, a count, an owner. Give at most three `stats`.
+  ratio, a count. Give at most three `stats`.
+- `bar` is a bar of coloured parts for a proportion. **Give every part a `label`.** The bar
+  on the card has no room for words; the labels are shown in the tooltip and, with values
+  and shares, in the detail panel. A bar without labels is a riddle. Use the same labels
+  and tones for the same meaning on every card of a map.
+- `status` says how the item is doing: `ok`, `warn`, `error` or `off`. It is a coloured dot
+  after the title, and a single dot on a card that is too small for text, so the state of
+  a whole system can be read from far away. Use it for a state that comes from a source you
+  can name (monitoring, the build, a review); say the source in `summary` or `doc`. Leave
+  it out where you do not know the state: no dot means "not stated", not "ok".
+- `owner` says whose the item is: a team or a person. Write a name, or `{ name, initials,
+  url }`. The card shows a chip with the initials (by default the first letters of the
+  first two words); the tooltip and the detail panel show the name. With a `url` (http or
+  https), the name in the panel is a link, for example to the team's page in another
+  system. Put the owner on the item that is owned, usually the service; do not repeat it
+  on every node inside. For a question such as "show what the payments team owns", add a
+  tag (`team/payments`) as well: tags can be picked in the map key, owners cannot.
 - `fields` lists the named parts of an item that has no children: the columns of a table,
   the members of a class, the parameters of an endpoint. Write a mapping (`{ id: uuid }`),
   or a list of text (`["id: uuid", "name"]`), or a list of `{ name, type }`. The card shows
@@ -671,6 +689,7 @@ For the tree, the link kinds and the evidence of each common kind of diagram, se
 - The top level has 3 to 12 nodes, and each has a `summary`.
 - No container has more than about 12 children.
 - Every id is the real name of the thing in the system.
+- Every part of every `bar` has a `label`, and every `status` comes from a named source.
 - Every link has a `kind` from a small fixed set, and joins the most specific nodes.
 - No coarse link repeats what finer links already say.
 - Messages through a broker are two links, through the topic.

@@ -21,6 +21,7 @@ export * from "./route";
 export * from "./perspectives";
 export * from "./search";
 export * from "./sequence";
+export * from "./status";
 export * from "./tags";
 export * from "./text";
 export * from "./tree";

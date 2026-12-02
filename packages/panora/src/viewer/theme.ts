@@ -11,6 +11,7 @@
  * The drawing code never contains a colour itself; it always asks the theme.
  */
 import { MAX_GROUND_SIZE, MIN_GROUND_SIZE } from "../core/ground";
+import type { Status } from "../core/status";
 import type { Tone } from "../core/types";
 
 /** The colours and fonts that the canvas drawing code uses. */
@@ -33,6 +34,8 @@ export interface Theme {
   tones: Record<Tone, string>;
   /** Pale fill of an area, per tone. */
   tints: Record<Tone, string>;
+  /** Colour of the status dot, per state. */
+  status: Record<Status, string>;
   /** The pattern of the ground texture behind the map. */
   ground: GroundPattern;
   /** Colour of the ground texture. It should differ only a little from the background. */
@@ -83,6 +86,10 @@ export const THEME_TOKENS = {
   ground: token("dots", "dots", "The ground texture: dots, grid, cross or none."),
   "ground-color": token("#D6D1C3", "#3B3935", "The marks of the ground texture."),
   "ground-size": token("24", "24", "Smallest distance between two marks, in pixels (8 to 200)."),
+  "status-ok": token("#2E9D57", "#46B870", "The status dot of an item that is OK."),
+  "status-warn": token("#D9960F", "#EDB02E", "The status dot of an item with a warning."),
+  "status-error": token("#D64533", "#F0624F", "The status dot of an item with an error."),
+  "status-off": token("#9A978E", "#77746C", "The status dot of an item that is off."),
   "tone-teal": token("#1D9E75", "#1D9E75", "Kind marks with the tone teal (services)."),
   "tone-amber": token("#EF9F27", "#EF9F27", "Kind marks with the tone amber (queues, topics)."),
   "tone-purple": token("#7F77DD", "#7F77DD", "Kind marks with the tone purple (databases)."),
@@ -179,6 +186,12 @@ export function readTheme(mode: ThemeMode, lookup: (property: string) => string 
     font: value("font"),
     tones: perTone("tone"),
     tints: perTone("tint"),
+    status: {
+      ok: value("status-ok"),
+      warn: value("status-warn"),
+      error: value("status-error"),
+      off: value("status-off"),
+    },
     ground: pattern(value("ground"), mode),
     groundColor: value("ground-color"),
     groundSize: groundSize(value("ground-size"), mode),

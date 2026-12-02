@@ -184,6 +184,11 @@ Rules:
 - Node fields: `id`, `kind`, `label` (defaults to the id), `summary` (shown on the card when
   there is room), `doc` (longer text for the detail panel), `url`, `tags`, `weight` (relative
   size; 4 doubles the card's width), `layout`, `lane`, `children`.
+- Indications on a card: `status: ok | warn | error | off` is a coloured dot after the title
+  that stays visible on a card too small for text. `owner: Orders team` (or `{ name,
+  initials, url }`) is a chip with initials in the footer; the name, as a link when a `url`
+  is given, is in the detail panel. A part of a `bar` can have a `label`
+  (`{ value: 14, tone: teal, label: passed }`), shown in the tooltip and the detail panel.
 - Lanes: give the children of a container a `lane` (`lane: Services`), and the container
   shows one named band per lane with its cards inside. `layout: { lanes: [Edge, Services,
   Data] }` sets the order; `direction: down` makes the lanes rows.
@@ -307,6 +312,10 @@ panora-map.blueprint {
 | `--panora-ground`        | `dots`      | `dots`      | The ground texture: `dots`, `grid`, `cross` or `none`.     |
 | `--panora-ground-color`  | `#D6D1C3`   | `#3B3935`   | The marks of the ground texture.                           |
 | `--panora-ground-size`   | `24`        | `24`        | Smallest distance between two marks, in pixels (8 to 200). |
+| `--panora-status-ok`     | `#2E9D57`   | `#46B870`   | The status dot of an item that is OK.                      |
+| `--panora-status-warn`   | `#D9960F`   | `#EDB02E`   | The status dot of an item with a warning.                  |
+| `--panora-status-error`  | `#D64533`   | `#F0624F`   | The status dot of an item with an error.                   |
+| `--panora-status-off`    | `#9A978E`   | `#77746C`   | The status dot of an item that is off.                     |
 | `--panora-tone-teal`     | `#1D9E75`   | `#1D9E75`   | Kind marks with the tone teal (services).                  |
 | `--panora-tone-amber`    | `#EF9F27`   | `#EF9F27`   | Kind marks with the tone amber (queues, topics).           |
 | `--panora-tone-purple`   | `#7F77DD`   | `#7F77DD`   | Kind marks with the tone purple (databases).               |

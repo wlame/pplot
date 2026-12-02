@@ -258,3 +258,44 @@ test("the pattern and its spacing follow the theme, and none leaves the ground p
   // A larger spacing gives fewer marks.
   expect(groundMarks({ groundSize: 96 }).length).toBeLessThan(dots.length / 4);
 });
+
+// ---- Status and owner --------------------------------------------------------------
+
+test("a status is a dot in its colour right after the title", () => {
+  const ctx = drawCards([n("api", { status: "error" }), n("plain")]);
+  expect(fills(ctx)).toContain(LIGHT_THEME.status.error);
+  expect(fills(ctx)).not.toContain(LIGHT_THEME.status.ok);
+  // The dot is a full circle that is drawn after the title's text.
+  const title = ctx.calls.findIndex((c) => c.op === "fillText" && c.args[0] === "api");
+  const colour = ctx.calls.findIndex(
+    (c) => c.op === "set fillStyle" && c.args[0] === LIGHT_THEME.status.error,
+  );
+  expect(colour).toBeGreaterThan(title);
+  const dot = ctx.calls.slice(colour).find((c) => c.op === "arc")!;
+  expect(dot.args[4]).toBe(Math.PI * 2);
+  expect(drawCards([n("api", { status: "nonsense" })]).calls.some((c) => c.op === "arc")).toBe(
+    false,
+  );
+});
+
+test("a card that is too small for its title still shows its status", () => {
+  // Many cards on one level: each is far too small for text.
+  const nodes = Array.from({ length: 400 }, (_, i) =>
+    n(`s${i}`, i === 7 ? { status: "warn" } : {}),
+  );
+  const ctx = drawCards(nodes);
+  expect(texts(ctx)).not.toContain("s7");
+  expect(fills(ctx)).toContain(LIGHT_THEME.status.warn);
+  expect(ctx.calls.filter((c) => c.op === "arc")).toHaveLength(1);
+});
+
+test("an owner is a chip with initials at the bottom of the card", () => {
+  const ctx = drawCards([
+    n("orders", { owner: { name: "Orders team" }, stats: [{ label: "endpoints", value: 12 }] }),
+    n("pay", { owner: { name: "Payments team", initials: "PAY" } }),
+  ]);
+  expect(texts(ctx)).toContain("OT");
+  expect(texts(ctx)).toContain("PAY");
+  expect(texts(ctx)).toContain("endpoints 12"); // the counters follow the chip
+  expect(texts(ctx)).not.toContain("Orders team"); // the full name is in the tooltip and panel
+});

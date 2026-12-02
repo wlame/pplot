@@ -83,6 +83,11 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   path changed. `#drawMinimap` draws `scene.minimap` (node places in shares of the whole
   map, `core/minimap.ts`, made once per map) and the frame of the view on a second, small
   canvas. The main canvas must stay the first canvas in the shadow tree: tests find it so.
+- **Card indications.** `core/status.ts` has the four states and the owner helpers. The
+  status dot is drawn after the title, and alone in the middle of a card that shows no
+  title (`drawLoneStatus`). Its colours are theme tokens (`--panora-status-ok` and so on).
+  A colour never stands alone: the tooltip, the panel and the tree for screen readers say
+  the state in words.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,

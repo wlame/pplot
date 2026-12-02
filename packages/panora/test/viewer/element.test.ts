@@ -1836,6 +1836,79 @@ test("an arrow key pressed on the map starts the keyboard cursor in the tree", a
   expect(focusedItem(el)!.textContent).toBe("a, group, 2 items inside");
 });
 
+// ---- Status, owner and bar labels --------------------------------------------------
+
+/** A map whose first item has a status, an owner with a link and a bar with named parts. */
+function indicationMap(ownerUrl = "https://example.com/teams/orders"): CompiledMap {
+  return {
+    version: 1,
+    nodes: [
+      n("api", {
+        status: "warn",
+        owner: { name: "<b>Orders</b> team", url: ownerUrl },
+        bar: [
+          { value: 3, tone: "teal", label: "passed" },
+          { value: 1, tone: "coral", label: "failed" },
+        ],
+      }),
+      n("db", { bar: [{ value: 2 }] }),
+    ],
+  };
+}
+
+test("the detail panel shows the status, the owner as a link, and what the bar parts mean", async () => {
+  const el = await ready(indicationMap());
+  el.select("api");
+  const panel = panelOf(el);
+  expect(panel.querySelector(".status")!.textContent).toBe("●Status: Warning");
+  const link = panel.querySelector<HTMLAnchorElement>(".owner a")!;
+  expect(link.textContent).toBe("<b>Orders</b> team"); // text, never markup
+  expect(link.getAttribute("href")).toBe("https://example.com/teams/orders");
+  expect(link.rel).toContain("noopener");
+  expect(panel.querySelector(".owner b")).toBeNull();
+  expect([...panel.querySelectorAll("ul.bar li")].map((item) => item.textContent)).toEqual([
+    "■passed: 3 (75%)",
+    "■failed: 1 (25%)",
+  ]);
+  // A bar without names gets no list, and an item without a status no status line.
+  el.select("db");
+  expect(panel.querySelector("ul.bar")).toBeNull();
+  expect(panel.querySelector(".status")).toBeNull();
+  expect(panel.querySelector(".owner")).toBeNull();
+});
+
+test("an owner's address that is not a safe web address is shown as text, not as a link", async () => {
+  const el = await ready(indicationMap("javascript:alert(1)"));
+  el.select("api");
+  expect(panelOf(el).querySelector(".owner a")).toBeNull();
+  expect(panelOf(el).querySelector(".owner")!.textContent).toBe("Owner: <b>Orders</b> team");
+});
+
+test("the tooltip and the tree for screen readers say the status and the owner in words", async () => {
+  const el = await ready(indicationMap());
+  const index = buildIndex(indicationMap());
+  const { layout } = computeLayout(index);
+  const place = nodePlacement(
+    fitNode(index, layout, ROOT, { width: 1000, height: 600 }),
+    index,
+    layout,
+    0,
+  );
+  canvasOf(el).dispatchEvent(
+    new PointerEvent("pointermove", {
+      pointerId: 1,
+      clientX: place.left + place.width / 2,
+      clientY: place.top + place.height / 2,
+    }),
+  );
+  const lines = [...tooltipOf(el).children].map((line) => line.textContent);
+  expect(lines).toContain("Status: Warning");
+  expect(lines).toContain("Owner: <b>Orders</b> team");
+  expect(lines).toContain("passed 3 · failed 1");
+  treeOf(el).focus();
+  expect(focusedItem(el)!.textContent).toBe("api, note, status warning, owner <b>Orders</b> team");
+});
+
 // ---- Breadcrumbs and minimap -------------------------------------------------------
 
 const crumbsOf = (el: PanoraMapElement) =>

@@ -595,3 +595,40 @@ test("perspectives that cannot be read are errors, and an unknown focus is a war
   expect(lost.map).not.toBeNull();
   expect(lost.problems.map((p) => p.code)).toEqual(["bad-perspective"]);
 });
+
+test("status, owner and the labels of bar parts are read from a node", () => {
+  const source = `
+panora: 1
+nodes:
+  - id: a
+    status: warn
+    owner: Orders team
+    bar: [{ value: 14, tone: teal, label: passed }, { value: 1, label: "" }, 3]
+  - { id: b, owner: { name: " Payments ", initials: PAY, url: "https://example.com/pay" } }
+  - { id: c, status: 7, owner: { initials: X } }
+  - { id: d, status: melting }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": source }));
+  const node = (id: string) => result.map!.nodes.find((entry) => entry.id === id)!;
+  expect(node("a").status).toBe("warn");
+  expect(node("a").owner).toEqual({ name: "Orders team" });
+  expect(node("a").bar).toEqual([
+    { value: 14, tone: "teal", label: "passed" },
+    { value: 1 },
+    { value: 3 },
+  ]);
+  expect(node("b").owner).toEqual({
+    name: "Payments",
+    initials: "PAY",
+    url: "https://example.com/pay",
+  });
+  expect(node("c").status).toBeUndefined();
+  expect(node("c").owner).toBeUndefined();
+  // An unknown state is kept as written and reported by the validation.
+  expect(node("d").status).toBe("melting");
+  expect(result.problems.map((p) => p.code).sort()).toEqual([
+    "bad-field",
+    "bad-field",
+    "bad-status",
+  ]);
+});
