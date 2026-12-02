@@ -16,6 +16,10 @@ if ! command -v docker >/dev/null 2>&1; then
     echo "panora runs in Docker, and docker was not found. Install Docker, or set up Docker Desktop." >&2
     exit 127
 fi
+if ! docker info >/dev/null 2>&1; then
+    echo "panora runs in Docker, and Docker is installed but not running. Start Docker, then try again." >&2
+    exit 1
+fi
 
 exec docker run --rm \
     --user "$(id -u):$(id -g)" \

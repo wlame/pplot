@@ -142,6 +142,10 @@ release new_version:
         echo "The tag v{{new_version}} exists already." >&2
         exit 1
     fi
+    if [[ "{{new_version}}" == 0.* ]]; then
+        echo "Note: a 0.x release publishes no ghcr.io/wlame/panora:1 tag, which the Claude Code" >&2
+        echo "plugin runs. Make the first release of the plugin's image 1.0.0." >&2
+    fi
     just ci
     git tag --annotate "v{{new_version}}" --message="Release {{new_version}}"
     just pack
@@ -158,6 +162,8 @@ release new_version:
     echo "  docker run --rm -it -v \"\$PWD:/app\" -w /app {{bun_image}} bun publish out/package/panora-{{new_version}}.tgz"
     echo "Pushing the tag also runs .github/workflows/release.yml, which publishes the image"
     echo "ghcr.io/wlame/panora:{{new_version}} (and the tags of its minor and major version, and latest)."
+    echo "After the first image is published, make the package public once: GitHub, Packages, panora,"
+    echo "Package settings, Change visibility. A new package is private, and others cannot pull it."
 
 # Tag the next release: just bump patch, just bump minor or just bump major
 bump part:

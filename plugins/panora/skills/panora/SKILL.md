@@ -22,7 +22,8 @@ relative to the root:
 ```
 
 The wrapper runs the image `ghcr.io/wlame/panora:1` in Docker; only the current folder is
-visible inside it. The user may need to approve the command the first time. If Docker is
+visible inside it. (The wrapper is `scripts/panora` in the plugin's folder, two levels
+above this skill's folder, if `${CLAUDE_PLUGIN_ROOT}` is not set.) The user may need to approve the command the first time. If Docker is
 missing, say so and stop: there is no other way to run it.
 
 ## Read before you write

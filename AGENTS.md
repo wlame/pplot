@@ -136,6 +136,10 @@ complete map in the docs against the source schema.
   marketplace in `.claude-plugin/marketplace.json`. The plugin has no version field: it
   pins the image's major tag and reads the documents from the image. `test/plugin.test.ts`
   checks every command line written in the plugin against `checkArgs`.
+  The plugin is installed from `main`, the image from the latest release: change the
+  plugin's text to use a new command or option only after a release whose image has it.
+  The first release must be 1.0.0 or later: the plugin runs the `:1` tag, and a 0.x
+  release publishes no major tag.
 - **The command line is a table.** `packages/panora-cli/src/commands.ts` describes every
   command (`COMMANDS`: arguments, options, output, side effects, notes, examples marked
   correct or wrong). `--help`, `--llm-help` and `--llm-help=json` are made from it, and
