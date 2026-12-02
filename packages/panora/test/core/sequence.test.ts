@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { LinkMarks } from "../../src/core/links";
-import { buildSequence, overviewDepth } from "../../src/core/sequence";
+import { buildSequence, overviewDepth, placeBlocks, readBlocks } from "../../src/core/sequence";
 import { buildIndex } from "../../src/core/tree";
 import type { CompiledMap } from "../../src/core/types";
 import { n } from "../fixtures";
@@ -242,6 +242,99 @@ test("a call that does not wait does not keep its caller busy, and a self call h
       { call: "mailer>mailer" },
     ]),
   ).toEqual(["api 0-2", "topic 1-4", "mailer 3-4"]);
+});
+
+// ---- Blocks ----------------------------------------------------------------------
+
+test("blocks are read defensively from a tag", () => {
+  const blocks = readBlocks({
+    id: "s",
+    blocks: [
+      { kind: "loop", label: "for each", first: 2, last: 3 },
+      { kind: "maybe", first: 1, last: 1 }, // unknown kind
+      { kind: "optional", first: 3, last: 2 }, // ends before it starts
+      { kind: "optional", first: 1.5, last: 2 }, // not a whole step number
+      {
+        kind: "alternative",
+        first: 1,
+        last: 4,
+        branches: [{ first: 1 }, { first: 9 }, 5, { first: 3, label: "else" }],
+      },
+      7,
+    ] as never,
+  });
+  expect(blocks).toEqual([
+    { kind: "loop", label: "for each", first: 2, last: 3 },
+    {
+      kind: "alternative",
+      first: 1,
+      last: 4,
+      branches: [{ first: 1 }, { first: 3, label: "else" }],
+    },
+  ]);
+  expect(readBlocks({ id: "s" })).toEqual([]);
+});
+
+/** A sequence of four calls of the tag "s": web>api (returns), api>bank, api>mail, web>log. */
+function blockSequence() {
+  const map: CompiledMap = {
+    version: 1,
+    nodes: [n("web"), n("api"), n("bank"), n("mail"), n("log")],
+    links: [
+      { from: "web", to: "api", step: 1, returns: "ok", tags: ["s"] },
+      { from: "api", to: "bank", step: 2, tags: ["s"] },
+      { from: "api", to: "mail", step: 3, tags: ["s"] },
+      { from: "web", to: "log", step: 4, tags: ["s"] },
+    ],
+  };
+  const marks: LinkMarks = {
+    flags: new Uint8Array(4).fill(1),
+    steps: Float64Array.of(1, 2, 3, 4),
+  };
+  const sequence = buildSequence(buildIndex(map), map.links!, marks);
+  return { map, sequence };
+}
+
+test("a block covers the rows and the columns of its steps, and knows its branches", () => {
+  const { map, sequence } = blockSequence();
+  // Rows: web>api, api>bank, api>mail, web<api, web>log.
+  const [block] = placeBlocks(sequence, map.links!, [
+    {
+      tag: "s",
+      block: {
+        kind: "parallel",
+        first: 2,
+        last: 3,
+        branches: [{ first: 2 }, { first: 3, label: "b" }],
+      },
+    },
+  ]);
+  expect(block).toEqual({
+    kind: "parallel",
+    label: "",
+    firstRow: 1,
+    lastRow: 2,
+    firstColumn: 1,
+    lastColumn: 3,
+    depth: 0,
+    branches: [
+      { row: 1, label: "" },
+      { row: 2, label: "b" },
+    ],
+  });
+});
+
+test("a block takes the return of its steps, nests inside an outer block, and needs its tag", () => {
+  const { map, sequence } = blockSequence();
+  const placed = placeBlocks(sequence, map.links!, [
+    { tag: "s", block: { kind: "optional", label: "if new", first: 1, last: 3 } },
+    { tag: "s", block: { kind: "loop", first: 2, last: 2 } },
+    { tag: "other", block: { kind: "loop", first: 4, last: 4 } }, // no step carries the tag
+  ]);
+  expect(placed).toHaveLength(2);
+  // The return of step 1 (row 3) is inside the first block.
+  expect(placed[0]).toMatchObject({ firstRow: 0, lastRow: 3, firstColumn: 0, depth: 0 });
+  expect(placed[1]).toMatchObject({ firstRow: 1, lastRow: 1, depth: 1 });
 });
 
 // ---- Groups ----------------------------------------------------------------------

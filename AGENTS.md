@@ -60,7 +60,11 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   (`maxDepth`). It also decides the rows: a link with `returns` gets a return row where the
   callee's work ends (`placeReturns`; a link with `async` does not extend that work), and
   participants below the overview level are grouped by their container at that level.
-  Activation bars (`placeActivations`) use the same rule as the returns (`workEnd`). `viewer/sequence-view.ts` draws them as SVG in an overlay
+  Activation bars (`placeActivations`) use the same rule as the returns (`workEnd`).
+  Blocks are stored on the tag by step range (`TagDef.blocks`, written as `block:` entries
+  in `steps`); `placeBlocks` maps them to rows, counting only steps whose link carries the
+  tag, since two scenarios can share step numbers. The view gives rows extra room above a
+  block's first row and branches (`rowPositions`), so row positions are not uniform. `viewer/sequence-view.ts` draws them as SVG in an overlay
   (`part="sequence"`), not on the canvas: the picture scrolls, its text is real text, and
   its items take keyboard focus. All text goes in through `textContent`.
 - **Perspectives are presets, not modes.** `core/perspectives.ts` reads the `perspectives`

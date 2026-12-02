@@ -332,6 +332,42 @@ call: from the call to its return, or, without a return, to the last call of its
 call back into a participant that is still busy gets a second bar inside the first. The
 bars follow from `returns` and `async`; there is nothing else to write.
 
+Parts of a scenario can be put into a **block**: a frame in the sequence view, with its
+kind and a label in the top left corner. A block is an entry of `steps` with the field
+`block`, and either `steps` (one part) or `branches` (several parts):
+
+```yaml
+steps:
+  - { from: web, to: api, label: POST /orders, returns: order id }
+  - block: loop
+    label: for each item
+    steps:
+      - { from: api, to: stock, label: reserve }
+  - block: alternative
+    branches:
+      - label: payment authorized
+        steps:
+          - { from: api, to: kitchen, label: confirm ticket, async: true }
+      - label: payment declined
+        steps:
+          - { from: api, to: kitchen, label: cancel ticket, async: true }
+  - block: optional
+    label: the customer asked for an invoice
+    steps:
+      - { from: api, to: mail, label: send invoice }
+```
+
+| `block`       | Meaning                                                | Usual form                 |
+| ------------- | ------------------------------------------------------ | -------------------------- |
+| `optional`    | The steps happen only when the label is true.          | `steps`, label: condition  |
+| `loop`        | The steps repeat.                                      | `steps`, label: repetition |
+| `parallel`    | The branches happen at the same time.                  | `branches`                 |
+| `alternative` | Exactly one branch happens: the one whose label holds. | `branches`, label each     |
+
+The steps inside a block are numbered on in the written order. Blocks can contain blocks.
+A branch is `{ label, steps }`, or only a list of steps when it needs no label. The view
+draws a dashed line where each branch begins.
+
 Rules for scenarios:
 
 - Write a scenario as `steps` under its tag. Each step is a full link (all fields of
@@ -347,6 +383,9 @@ Rules for scenarios:
 - Give `returns` only to the calls whose answer the reader needs: the response of the entry
   call, a value that decides the next step. Do not write a return as a step of its own.
 - Keep a scenario to 4 to 12 steps. Split a longer one into scenarios below a common tag.
+- Use a block for what the code decides: a condition (`optional`), a loop over items
+  (`loop`), calls started together (`parallel`), outcomes of one step (`alternative`). Write
+  the condition as the code states it (`if the card is saved`), not as a step.
 - Name the tag for what happens (`scenario/checkout`), and say it in full in `label`.
 - Group tags by their question at the top level: `team/…`, `tech/…`, `scenario/…`,
   `zone/…`. Never mix questions in one group.

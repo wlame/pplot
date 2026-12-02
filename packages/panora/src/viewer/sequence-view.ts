@@ -5,7 +5,7 @@
  * Every text from the map is set with `textContent`. Nothing is ever parsed as markup.
  */
 import type { SequenceConfig } from "../core/config";
-import type { Sequence } from "../core/sequence";
+import type { Sequence, SequenceBlock } from "../core/sequence";
 import { truncateToWidth } from "../core/text";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -26,6 +26,13 @@ const SELF_LOOP_PX = 34;
 const BAR_WIDTH_PX = 10;
 const BAR_SHIFT_PX = 5;
 const BAR_OVERHANG_PX = 6;
+/** Room above the first row of a block (for its name), above a branch, and below a block. */
+const BLOCK_TOP_PX = 24;
+const BRANCH_TOP_PX = 20;
+const BLOCK_BOTTOM_PX = 8;
+/** Space between a block's frame and the columns at its sides, and the extra inset per level. */
+const BLOCK_INSET_PX = 8;
+const BLOCK_NEST_PX = 7;
 const FONT_PX = 12;
 /** Estimated width of one character, as a share of the font size. Used only to cut long text. */
 const CHAR_WIDTH_SHARE = 0.58;
@@ -58,6 +65,8 @@ export interface SequenceViewInput {
   participants: readonly ParticipantView[];
   rows: readonly RowView[];
   groups: readonly string[];
+  /** Frames around parts of the scenario: loops, options, branches. */
+  blocks?: readonly SequenceBlock[];
   settings: SequenceConfig;
   /** Called with the position of a participant, a row or a group when the reader activates it. */
   onParticipant(position: number): void;
@@ -113,6 +122,116 @@ function headMarker(id: string, open: boolean): SVGMarkerElement {
 }
 
 /**
+ * The middle of each row from the top, as a function of the row's position. Rows have the
+ * same height, plus room for blocks: above the first row of a block for its name (one band
+ * per block that starts there), above a branch for its divider, and below the last row of
+ * a block. Position `rowCount` is the place after the last row.
+ */
+function rowPositions(
+  rowCount: number,
+  blocks: readonly SequenceBlock[],
+  firstRow: number,
+  rowHeight: number,
+): (row: number) => number {
+  const extra = new Array<number>(rowCount + 1).fill(0);
+  for (const block of blocks) {
+    extra[block.firstRow]! += BLOCK_TOP_PX;
+    for (const branch of block.branches) {
+      if (branch.row !== block.firstRow) extra[branch.row]! += BRANCH_TOP_PX;
+    }
+    extra[block.lastRow + 1]! += BLOCK_BOTTOM_PX;
+  }
+  const middles: number[] = [];
+  let added = 0;
+  for (let row = 0; row <= rowCount; row++) {
+    added += extra[row]!;
+    middles.push(firstRow + row * rowHeight + added);
+  }
+  return (row) => middles[row]!;
+}
+
+/** The kind of a block as it is written on its frame. */
+const BLOCK_NAMES: Readonly<Record<SequenceBlock["kind"], string>> = {
+  parallel: "parallel",
+  optional: "optional",
+  loop: "loop",
+  alternative: "alternative",
+};
+
+/**
+ * The frame of a block: a box around its rows and columns, its kind and label in the top
+ * left corner, and a dashed line with a label where each further branch begins.
+ *
+ * Blocks that start or end on the same row are stacked: the outer one gets the outer band.
+ */
+function blockFrame(
+  block: SequenceBlock,
+  blocks: readonly SequenceBlock[],
+  place: {
+    centre(column: number): number;
+    rowY(row: number): number;
+    columnWidth: number;
+    rowHeight: number;
+  },
+): SVGGElement {
+  const { centre, rowY, columnWidth, rowHeight } = place;
+  // Blocks that start on the same row and lie inside this one take the bands below its band.
+  const innerStarting = blocks.filter(
+    (other) => other.firstRow === block.firstRow && other.depth > block.depth,
+  ).length;
+  const innerEnding = blocks.filter(
+    (other) => other.lastRow === block.lastRow && other.depth > block.depth,
+  ).length;
+  const inset = BLOCK_INSET_PX + block.depth * BLOCK_NEST_PX;
+  const left = centre(block.firstColumn) - columnWidth / 2 + inset;
+  const right = centre(block.lastColumn) + columnWidth / 2 - inset;
+  const top = rowY(block.firstRow) - rowHeight / 2 - BLOCK_TOP_PX * (innerStarting + 1);
+  const bottom = rowY(block.lastRow) + rowHeight / 2 + BLOCK_BOTTOM_PX * innerEnding + 2;
+  const group = svg("g", { class: `block ${block.kind}` });
+  group.append(svg("rect", { x: left, y: top, width: right - left, height: bottom - top, rx: 4 }));
+  // The name tab: the kind in bold, the label in brackets after it.
+  const name = BLOCK_NAMES[block.kind];
+  const nameWidth = [...name].length * FONT_PX * CHAR_WIDTH_SHARE + 14;
+  const tabBottom = top + BLOCK_TOP_PX - 6;
+  group.append(
+    svg("path", {
+      d: `M ${left} ${tabBottom} H ${left + nameWidth - 6} L ${left + nameWidth} ${tabBottom - 6} V ${top}`,
+      class: "tab",
+    }),
+  );
+  const kind = svg("text", { x: left + 7, y: top + (BLOCK_TOP_PX - 6) / 2, class: "block-kind" });
+  kind.textContent = name;
+  group.append(kind);
+  // Beside the name: the label of the block and the label of its first branch.
+  const first = block.branches.find((branch) => branch.row === block.firstRow);
+  const header = [block.label, first?.label ?? ""].filter((text) => text !== "");
+  if (header.length > 0) {
+    const label = svg("text", {
+      x: left + nameWidth + 8,
+      y: top + (BLOCK_TOP_PX - 6) / 2,
+      class: "block-label",
+    });
+    label.textContent = fit(
+      header.map((text) => `[${text}]`).join(" "),
+      right - left - nameWidth - 16,
+    );
+    group.append(label);
+  }
+  for (const branch of block.branches) {
+    if (branch.row === block.firstRow) continue;
+    // The line lies in the room made above the branch's first row.
+    const y = rowY(branch.row) - rowHeight / 2 - BRANCH_TOP_PX + 4;
+    group.append(svg("line", { x1: left, y1: y, x2: right, y2: y, class: "divider" }));
+    if (branch.label !== "") {
+      const label = svg("text", { x: left + 7, y: y + BRANCH_TOP_PX / 2, class: "block-label" });
+      label.textContent = fit(`[${branch.label}]`, right - left - 14);
+      group.append(label);
+    }
+  }
+  return group;
+}
+
+/**
  * Builds the picture. The caller puts it into a scrolling box: a long scenario is taller
  * than the view, and a scenario with many participants is wider.
  */
@@ -126,7 +245,8 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
   // Group boxes need a line for their label above the participants.
   const headTop = MARGIN_PX + (sequence.groups.length > 0 ? GROUP_LABEL_PX : 0);
   const firstRow = headTop + HEAD_HEIGHT_PX + FIRST_ROW_GAP_PX + rowHeight / 2;
-  const rowY = (row: number) => firstRow + row * rowHeight;
+  const blocks = input.blocks ?? [];
+  const rowY = rowPositions(sequence.rows.length, blocks, firstRow, rowHeight);
   const width = MARGIN_PX * 2 + columnWidth * Math.max(1, columns);
   const height = rowY(sequence.rows.length) + MARGIN_PX - rowHeight / 2;
 
@@ -178,6 +298,9 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
       }),
     );
   }
+
+  for (const block of blocks)
+    root.append(blockFrame(block, blocks, { centre, rowY, columnWidth, rowHeight }));
 
   // Activation bars, on the lifelines and under the arrows. Outer bars come first, so a bar
   // inside another is drawn over it.

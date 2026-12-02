@@ -476,6 +476,74 @@ nodes: [{ id: api }]
   expect(codes).toEqual(["bad-field", "duplicate-tag", "duplicate-tag"]);
 });
 
+test("blocks in the steps of a scenario are numbered on and stored with their step range", () => {
+  const root = `
+panora: 1
+nodes: [{ id: web }, { id: api }, { id: bank }, { id: mail }, { id: stock }]
+tags:
+  - id: pay
+    steps:
+      - { from: web, to: api, label: POST /pay }
+      - block: loop
+        label: for each item
+        steps:
+          - { from: api, to: stock, label: reserve }
+      - block: alternative
+        branches:
+          - label: card accepted
+            steps:
+              - { from: api, to: bank, label: charge }
+              - block: optional
+                label: if a receipt is wanted
+                steps: [{ from: api, to: mail, label: receipt }]
+          - - { from: api, to: web, label: declined }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root }));
+  expect(result.problems).toEqual([]);
+  const map = result.map!;
+  expect(map.links!.map((link) => [link.label, link.step])).toEqual([
+    ["POST /pay", 1],
+    ["reserve", 2],
+    ["charge", 3],
+    ["receipt", 4],
+    ["declined", 5],
+  ]);
+  // Outer blocks first. A branch written as a plain list has no label.
+  expect(map.tags![0]!.blocks).toEqual([
+    { kind: "loop", label: "for each item", first: 2, last: 2 },
+    {
+      kind: "alternative",
+      first: 3,
+      last: 5,
+      branches: [{ first: 3, label: "card accepted" }, { first: 5 }],
+    },
+    { kind: "optional", label: "if a receipt is wanted", first: 4, last: 4 },
+  ]);
+});
+
+test("a block with an unknown kind, without steps, or empty is reported", () => {
+  const compile = (block: string) =>
+    compileMap(
+      "root.yaml",
+      memory({
+        "root.yaml": `panora: 1
+nodes: [{ id: a }, { id: b }]
+tags:
+  - id: s
+    steps:
+      - ${block}
+`,
+      }),
+    );
+  expect(compile("{ block: maybe, steps: [{ from: a, to: b }] }").problems[0]!.message).toContain(
+    "parallel, optional, loop, alternative",
+  );
+  expect(compile("{ block: loop }").problems[0]!.message).toContain('either "steps" or "branches"');
+  const empty = compile("{ block: loop, steps: [] }");
+  expect(empty.problems.map((p) => p.severity)).toEqual(["warning"]);
+  expect(empty.map!.tags![0]!.blocks).toBeUndefined();
+});
+
 test("tags that cannot be read are errors", () => {
   const compile = (tags: string) =>
     compileMap(

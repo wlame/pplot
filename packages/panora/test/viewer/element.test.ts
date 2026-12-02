@@ -1557,6 +1557,32 @@ test("a busy participant has an activation bar, and arrows meet the bar at its s
   expect(Number(back.getAttribute("x1"))).toBe(api!.left);
 });
 
+test("a block of the scenario is a frame with its kind and label, above its rows", async () => {
+  const map = deepScenarioMap();
+  map.tags![0]!.blocks = [
+    { kind: "optional", label: "if <b>paid</b>", first: 3, last: 3 },
+    { kind: "maybe" as never, first: 1, last: 1 }, // unknown: left out
+  ];
+  const el = await ready(map);
+  el.setFilters({ tags: ["scenario/pay"] });
+  el.showSequence();
+  const frames = [...sequenceOf(el).querySelectorAll(".block")];
+  expect(frames).toHaveLength(1);
+  expect(frames[0]!.querySelector(".block-kind")!.textContent).toBe("optional");
+  expect(frames[0]!.querySelector(".block-label")!.textContent).toBe("[if <b>paid</b>]");
+  expect(sequenceOf(el).querySelector("b")).toBeNull(); // label text is never markup
+  // The frame lies around the row of step 3, which moved down to make room for the name.
+  const lines = [...sequenceOf(el).querySelectorAll(".step line")];
+  const y = (line: Element) => Number(line.getAttribute("y1"));
+  const box = frames[0]!.querySelector("rect")!;
+  const top = Number(box.getAttribute("y"));
+  const bottom = top + Number(box.getAttribute("height"));
+  const third = lines.find((line) => line.parentElement!.textContent!.includes("charge"))!;
+  expect(y(third)).toBeGreaterThan(top);
+  expect(y(third)).toBeLessThan(bottom);
+  expect(y(lines[0]!)).toBeLessThan(top); // step 1 stays above the frame
+});
+
 test("the sequence can show more participants, and back down to the overview level", async () => {
   const el = await ready(deepScenarioMap());
   el.setFilters({ tags: ["scenario/pay"] });

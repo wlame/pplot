@@ -194,10 +194,12 @@ links:
   The sequence view draws the return arrow at the right place by itself.
 - **A message is marked** with `async: true`: a publish to a topic, a command to a queue.
   The sender does not wait for what the message starts.
-- **Parallel calls:** give them the same `step` number by writing them under `links:` with
-  `tags` and `step`, not in the `steps` list.
-- **Branches and failures:** a separate scenario for each path: `scenario/pay/declined`.
-  They lie below the main one in the tag tree, and choosing `scenario/pay` shows all.
+- **Optional, repeated and parallel steps, and outcomes:** put them in a block inside
+  `steps`: `block: optional`, `loop`, `parallel` or `alternative`. The sequence view draws a
+  frame around them with the condition as its label.
+- **A long failure path:** a separate scenario: `scenario/pay/declined`. It lies below the
+  main one in the tag tree, and choosing `scenario/pay` shows all. Use an `alternative`
+  block when each outcome is only a step or two.
 - **Evidence:** a trace of a real request, an integration test, or reading the handler
   code from the entry point.
 
@@ -235,6 +237,10 @@ tags:
               async: true,
             }
           - { from: events/payment-made, to: mail, kind: consumes, label: send receipt }
+          - block: optional
+            label: the customer asked for an invoice
+            steps:
+              - { from: api/PayController, to: mail, kind: calls, label: send invoice }
         children:
           - id: declined
             label: The bank declines
@@ -264,7 +270,8 @@ from the top to the bottom. It opens at the service level, where the classes and
 are shown by their services. "More participants" shows the exact classes and tables, in a
 box per service. In this example the bank's answer is drawn right after the charge. The
 receipt goes back to the browser after the event is published, and before the mailer
-handles it, because the publish is marked `async`.
+handles it, because the publish is marked `async`. The invoice is in a frame named
+"optional", with its condition in brackets.
 
 ## 5. Data model
 

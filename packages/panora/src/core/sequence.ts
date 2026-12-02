@@ -6,8 +6,9 @@
  * left to the right, and one row per call or return from the top to the bottom.
  */
 import type { LinkMarks } from "./links";
+import { tagsOf } from "./tags";
 import { type MapIndex, ROOT } from "./tree";
-import type { MapLink } from "./types";
+import type { BlockKind, MapLink, StepBlock, TagDef } from "./types";
 
 /** One call of a sequence. */
 export interface SequenceStep {
@@ -72,6 +73,126 @@ export interface Sequence {
    * a smaller `maxDepth` shows fewer, larger participants.
    */
   deepest: number;
+}
+
+/** A block of steps placed on the rows of a sequence: a frame around those rows. */
+export interface SequenceBlock {
+  kind: BlockKind;
+  /** The condition or the repetition. May be empty. */
+  label: string;
+  /** The first and the last row inside the frame, as positions in `Sequence.rows`. */
+  firstRow: number;
+  lastRow: number;
+  /** The leftmost and the rightmost column that its rows use. */
+  firstColumn: number;
+  lastColumn: number;
+  /** 0 for an outer block; 1 and more for a block inside other blocks. */
+  depth: number;
+  /** For a block with branches: the row where each branch begins (the first is `firstRow`). */
+  branches: Array<{ row: number; label: string }>;
+}
+
+/** The kinds of blocks, by the name an author writes. */
+export const BLOCK_KINDS: ReadonlySet<string> = new Set<BlockKind>([
+  "parallel",
+  "optional",
+  "loop",
+  "alternative",
+]);
+
+/**
+ * The blocks of a tag, checked. Map data is untrusted: an entry with an unknown kind or
+ * without whole step numbers is left out, and a branch outside its block is dropped.
+ */
+export function readBlocks(tag: TagDef): StepBlock[] {
+  if (!Array.isArray(tag.blocks)) return [];
+  const blocks: StepBlock[] = [];
+  for (const entry of tag.blocks as unknown[]) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const { kind, label, first, last, branches } = entry as Record<string, unknown>;
+    const isStep = (value: unknown): value is number => Number.isInteger(value);
+    if (typeof kind !== "string" || !BLOCK_KINDS.has(kind)) continue;
+    if (!isStep(first) || !isStep(last) || last < first) continue;
+    const block: StepBlock = { kind: kind as BlockKind, first, last };
+    if (typeof label === "string" && label !== "") block.label = label;
+    if (Array.isArray(branches)) {
+      block.branches = branches.flatMap((branch: unknown) => {
+        if (typeof branch !== "object" || branch === null) return [];
+        const { first: start, label: name } = branch as Record<string, unknown>;
+        if (!isStep(start) || start < first || start > last) return [];
+        return [
+          typeof name === "string" && name !== ""
+            ? { first: start, label: name }
+            : { first: start },
+        ];
+      });
+    }
+    blocks.push(block);
+  }
+  return blocks;
+}
+
+/**
+ * Places blocks on the rows of a sequence.
+ *
+ * A block covers the rows of the steps of its tag whose numbers lie in its range, the
+ * returns of those steps, and whatever lies between them. Its columns are the ones those
+ * rows use. A block whose steps are not in the sequence is left out.
+ *
+ * @param blocks Each block with the tag it belongs to: two scenarios may use the same step
+ *   numbers, so a step counts only when its link carries the tag.
+ */
+export function placeBlocks(
+  sequence: Sequence,
+  links: readonly MapLink[],
+  blocks: ReadonlyArray<{ tag: string; block: StepBlock }>,
+): SequenceBlock[] {
+  const placed: SequenceBlock[] = [];
+  for (const { tag, block } of blocks) {
+    const stepsInside = new Set<number>();
+    sequence.steps.forEach((step, position) => {
+      const inRange = step.number >= block.first && step.number <= block.last;
+      if (inRange && tagsOf(links[step.link]!).includes(tag)) stepsInside.add(position);
+    });
+    const rowsInside = sequence.rows.flatMap((row, position) =>
+      stepsInside.has(row.step) ? [position] : [],
+    );
+    if (rowsInside.length === 0) continue;
+    const firstRow = rowsInside[0]!;
+    const lastRow = rowsInside[rowsInside.length - 1]!;
+    let firstColumn = Number.POSITIVE_INFINITY;
+    let lastColumn = Number.NEGATIVE_INFINITY;
+    for (const position of stepsInside) {
+      const step = sequence.steps[position]!;
+      firstColumn = Math.min(firstColumn, step.from, step.to);
+      lastColumn = Math.max(lastColumn, step.from, step.to);
+    }
+    // Each branch begins at the row of its first call.
+    const branches = (block.branches ?? []).flatMap((branch) => {
+      const row = rowsInside.find((position) => {
+        const at = sequence.rows[position]!;
+        return !at.isReturn && sequence.steps[at.step]!.number >= branch.first;
+      });
+      return row === undefined ? [] : [{ row, label: branch.label ?? "" }];
+    });
+    placed.push({
+      kind: block.kind,
+      label: block.label ?? "",
+      firstRow,
+      lastRow,
+      firstColumn,
+      lastColumn,
+      depth: 0,
+      branches,
+    });
+  }
+  // A block lies inside every earlier block whose rows include its rows.
+  placed.forEach((block, position) => {
+    block.depth = placed
+      .slice(0, position)
+      .filter((outer) => outer.firstRow <= block.firstRow && outer.lastRow >= block.lastRow).length;
+  });
+  return placed;
 }
 
 /** The ancestor of `node` at depth `maxDepth`, or `node` itself when it is not deeper. */

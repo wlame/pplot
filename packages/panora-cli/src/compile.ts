@@ -6,6 +6,8 @@
  */
 import {
   type BarPart,
+  BLOCK_KINDS,
+  type BlockKind,
   buildIndex,
   buildLinks,
   type CompiledMap,
@@ -21,6 +23,7 @@ import {
   type Owner,
   type PerspectiveDef,
   type Stat,
+  type StepBlock,
   type TagDef,
   tagsOf,
   type Tone,
@@ -436,9 +439,74 @@ export function compileMap(
   }
 
   /**
+   * Adds the steps of a scenario, in order, and returns the next free step number.
+   *
+   * A step is a link, or a block: `{ block: loop, label, steps: [...] }` or
+   * `{ block: alternative, branches: [{ label, steps: [...] }, ...] }`. The steps inside a
+   * block are numbered on, in the written order. The block itself is added to `blocks`
+   * with the range of numbers it covers; an outer block comes before the blocks inside it.
+   */
+  function addSteps(
+    list: readonly unknown[],
+    next: number,
+    scenario: { tag: string; mount: string; file: string; blocks: StepBlock[] },
+  ): number {
+    const { tag, mount, file } = scenario;
+    for (const entry of list) {
+      if (!isObject(entry) || entry.block === undefined) {
+        addLink(entry, next - 1, mount, file, { tag, number: next });
+        next++;
+        continue;
+      }
+      if (typeof entry.block !== "string" || !BLOCK_KINDS.has(entry.block)) {
+        const known = [...BLOCK_KINDS].join(", ");
+        error(file, "bad-tag", `A block in the tag "${tag}" must be one of: ${known}.`);
+        continue;
+      }
+      const hasSteps = Array.isArray(entry.steps);
+      const hasBranches = Array.isArray(entry.branches);
+      if (hasSteps === hasBranches) {
+        error(file, "bad-tag", `A block in the tag "${tag}" needs either "steps" or "branches".`);
+        continue;
+      }
+      const block: StepBlock = { kind: entry.block as BlockKind, first: next, last: next };
+      if (typeof entry.label === "string" && entry.label !== "") block.label = entry.label;
+      // Added before the blocks inside it, so that outer blocks come first.
+      scenario.blocks.push(block);
+      if (hasSteps) {
+        next = addSteps(entry.steps as unknown[], next, scenario);
+      } else {
+        block.branches = [];
+        for (const branch of entry.branches as unknown[]) {
+          // A branch is a list of steps, or `{ label, steps }`.
+          const steps = Array.isArray(branch) ? branch : isObject(branch) ? branch.steps : null;
+          if (!Array.isArray(steps)) {
+            error(file, "bad-tag", `A branch in the tag "${tag}" must be a list of steps.`);
+            continue;
+          }
+          const start: { first: number; label?: string } = { first: next };
+          if (isObject(branch) && typeof branch.label === "string" && branch.label !== "") {
+            start.label = branch.label;
+          }
+          block.branches.push(start);
+          next = addSteps(steps, next, scenario);
+        }
+      }
+      block.last = next - 1;
+      if (block.last < block.first) {
+        // An empty block frames nothing: it is dropped with a warning.
+        scenario.blocks.splice(scenario.blocks.indexOf(block), 1);
+        warning(file, "bad-tag", `A block in the tag "${tag}" has no steps. It is ignored.`);
+      }
+    }
+    return next;
+  }
+
+  /**
    * Adds a declared tag and the tags below it. A tag may list `steps`: links that are
    * written where the scenario is described. Each becomes an ordinary link with this tag
-   * and a step number that follows the written order.
+   * and a step number that follows the written order. Steps can be grouped in blocks
+   * (`addSteps`), which the sequence view draws as frames.
    */
   function addTag(source: unknown, parent: string, mount: string, file: string): void {
     const local = isObject(source) ? normalizeTag(source.id) : "";
@@ -460,9 +528,11 @@ export function compileMap(
       declaredTags.set(id, def);
     }
     if (Array.isArray(source.steps)) {
-      source.steps.forEach((step, position) => {
-        addLink(step, position, mount, file, { tag: id, number: position + 1 });
-      });
+      const blocks: StepBlock[] = [];
+      addSteps(source.steps, 1, { tag: id, mount, file, blocks });
+      // A tag declared twice keeps its first declaration, and with it the first blocks.
+      const def = declaredTags.get(id)!;
+      if (blocks.length > 0 && def.blocks === undefined) def.blocks = blocks;
     } else if (source.steps !== undefined && source.steps !== null) {
       error(file, "bad-tag", `"steps" of the tag "${id}" must be a list of links.`);
     }

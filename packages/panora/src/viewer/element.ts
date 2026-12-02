@@ -53,9 +53,9 @@ import {
   siblingLinks,
 } from "../core/links";
 import { hiddenKindsOf, type Perspective, readPerspectives } from "../core/perspectives";
-import { buildSequence, overviewDepth } from "../core/sequence";
+import { buildSequence, overviewDepth, placeBlocks, readBlocks } from "../core/sequence";
 import { ownerOf, STATUS_LABELS, statusOf } from "../core/status";
-import { buildTagTree, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
+import { buildTagTree, isChosen, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
 import { buildIndex, labelOf, lowestCommonAncestor, type MapIndex, ROOT } from "../core/tree";
 import type {
   CompiledMap,
@@ -408,6 +408,10 @@ canvas.over-node { cursor: pointer; }
 [part="sequence"] svg .name { font-weight: 600; }
 [part="sequence"] svg .lifeline { stroke: currentColor; stroke-opacity: 0.3; stroke-dasharray: 4 4; }
 [part="sequence"] svg .participant rect { fill: var(--_surface); stroke: var(--_border); }
+[part="sequence"] svg .block rect, [part="sequence"] svg .block .tab { fill: none; stroke: currentColor; stroke-opacity: 0.5; }
+[part="sequence"] svg .block .divider { stroke: currentColor; stroke-opacity: 0.5; stroke-dasharray: 5 4; }
+[part="sequence"] svg .block-kind { font-size: var(--text-tiny); font-weight: 600; }
+[part="sequence"] svg .block-label { font-size: var(--text-tiny); font-style: italic; opacity: 0.8; }
 [part="sequence"] svg .activation { fill: var(--_surface); stroke: currentColor; stroke-opacity: 0.45; }
 [part="sequence"] svg .arrow { stroke: var(--_accent); stroke-width: 1.5; fill: none; }
 [part="sequence"] svg .head { fill: var(--_accent); }
@@ -2120,6 +2124,14 @@ export class PanoraMapElement extends BaseElement {
         return { caption, description: `${from} → ${to}${what}.${waits}${note}` };
       }),
       groups: sequence.groups.map((group) => labelOf(index.nodes[group.node]!)),
+      // The blocks of every tag in focus, and of the tags below them.
+      blocks: placeBlocks(
+        sequence,
+        links,
+        (this.#map?.tags ?? [])
+          .filter((tag) => typeof tag.id === "string" && isChosen(normalizeTag(tag.id), this.#tags))
+          .flatMap((tag) => readBlocks(tag).map((block) => ({ tag: normalizeTag(tag.id), block }))),
+      ),
       onParticipant: (position) => leaveTo(sequence.participants[position]!),
       onGroup: (position) => leaveTo(sequence.groups[position]!.node),
       onRow: (position) => {

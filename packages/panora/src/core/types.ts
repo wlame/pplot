@@ -128,6 +128,29 @@ export interface TagDef {
   id: string;
   label?: string;
   description?: string;
+  /** Parts of the tag's scenario that the sequence view frames: loops, options, branches. */
+  blocks?: StepBlock[];
+}
+
+/** What a block of steps means. */
+export type BlockKind = "parallel" | "optional" | "loop" | "alternative";
+
+/**
+ * A part of a scenario, given by the step numbers it covers. The sequence view draws it as a
+ * frame around its rows. Outer blocks come before the blocks inside them.
+ */
+export interface StepBlock {
+  kind: BlockKind;
+  /** The condition or the repetition, for example "for each item". */
+  label?: string;
+  /** The first and the last step number it covers. */
+  first: number;
+  last: number;
+  /**
+   * A block with several branches (two calls at the same time, or two possible outcomes):
+   * the step number where each branch begins, the first branch included, with its label.
+   */
+  branches?: Array<{ first: number; label?: string }>;
 }
 
 /**
