@@ -10,6 +10,7 @@ export * from "./ground";
 export * from "./keyboard";
 export * from "./kinds";
 export * from "./links";
+export * from "./minimap";
 export * from "./layout/compute";
 export { chooseColumnCount, gridLayout } from "./layout/grid";
 export * from "./layout/lanes";

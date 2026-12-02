@@ -24,6 +24,8 @@ import {
   resolveConfig,
 } from "../core/config";
 import { hitTest, locationOf } from "../core/detail";
+import { clamp } from "../core/geometry";
+import { type MinimapNode, minimapNodes, moveToShow, pathTo, viewOnMap } from "../core/minimap";
 import { easeInOut, type Flight, flightBetween } from "../core/flight";
 import {
   CURSOR_KEYS,
@@ -154,7 +156,21 @@ interface Scene {
   tagTree: TagTree;
   /** The perspectives of the map, in the order of the menu. */
   perspectives: Perspective[];
+  /** The nodes that the minimap shows, with their places on the whole map. */
+  minimap: MinimapNode[];
 }
+
+/** The minimap shows nodes down to this depth: 0 is the top level. */
+const MINIMAP_DEPTH = 1;
+/** Size of the minimap in pixels. Its shape follows the shape of the whole map. */
+const MINIMAP_WIDTH_PX = 180;
+const MINIMAP_MAX_HEIGHT_PX = 140;
+/** The minimap appears when the map is this many times larger than the view. */
+const MINIMAP_FROM_ZOOM = 1.25;
+/** The frame of the view on the minimap is never smaller than this. */
+const MINIMAP_MIN_FRAME_PX = 8;
+const MINIMAP_FRAME_FILL_ALPHA = 0.18;
+const MINIMAP_INNER_ALPHA = 0.7;
 
 /** A camera move in progress. */
 interface ActiveFlight {
@@ -281,6 +297,34 @@ canvas.over-node { cursor: pointer; }
   font: 12px/1.45 var(--_font);
 }
 [part="legend"][hidden] { display: none; }
+[part="breadcrumbs"] {
+  position: absolute; inset-block-start: 50px; inset-inline-start: 12px; max-inline-size: calc(100% - 24px);
+  font: 12px/1.4 var(--_font); color: var(--_text-muted);
+}
+[part="breadcrumbs"][hidden] { display: none; }
+:host([breadcrumbs="none"]) [part="breadcrumbs"] { display: none; }
+:host([search="none"][perspectives="none"]) [part="breadcrumbs"] { inset-block-start: 12px; }
+[part="breadcrumbs"] ol {
+  display: flex; align-items: center; margin: 0; padding: 3px 6px; list-style: none; overflow: hidden;
+  border: 1px solid var(--_border); border-radius: 8px; background: var(--_surface);
+}
+[part="breadcrumbs"] li { display: flex; align-items: center; min-inline-size: 0; }
+[part="breadcrumbs"] li + li::before { content: "›"; margin-inline: 2px; color: var(--_text-faint); }
+[part="breadcrumbs"] button {
+  all: unset; cursor: pointer; padding: 1px 5px; border-radius: 5px; max-inline-size: 180px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+[part="breadcrumbs"] button:hover { background: var(--_hover); color: var(--_text); }
+[part="breadcrumbs"] button:focus-visible { outline: 2px solid var(--_focus); outline-offset: -1px; }
+[part="breadcrumbs"] button[aria-current] { color: var(--_text); font-weight: 600; }
+[part="minimap"] {
+  position: absolute; inset-block-end: 12px; inset-inline-end: 56px; line-height: 0; cursor: pointer;
+  border: 1px solid var(--_border); border-radius: 8px; overflow: hidden; background: var(--_surface);
+  touch-action: none;
+}
+[part="minimap"][hidden] { display: none; }
+:host([minimap="none"]) [part="minimap"] { display: none; }
+[part="minimap"] canvas { position: static; inline-size: auto; block-size: auto; cursor: pointer; }
 [part="help"] {
   position: absolute; inset-block-end: 12px; inset-inline-end: 56px; inline-size: min(340px, calc(100% - 80px));
   max-block-size: calc(100% - 24px); overflow: auto; box-sizing: border-box; padding: 10px 12px;
@@ -449,6 +493,17 @@ export class PanoraMapElement extends BaseElement {
   #search: HTMLElement;
   /** The list of keys. It opens with "?". */
   #help: HTMLElement;
+  /** The breadcrumb line: the path from the top of the map to the item in the centre. */
+  #crumbs: HTMLElement;
+  /** The crumb that has the keyboard focus, as the text of its node index, or null. */
+  #focusedCrumb: string | null = null;
+  /** The path that the breadcrumb line shows now, as node indexes. */
+  #crumbPath: number[] = [];
+  /** The item in the centre of the view, where the breadcrumb path ends. Null: none. */
+  #centreNode: number | null = null;
+  /** The minimap. It is shown while the view shows only a part of the map. */
+  #minimapBox: HTMLElement;
+  #minimapCanvas: HTMLCanvasElement;
   /** The menu of perspectives. It is shown only for a map that has perspectives. */
   #perspectiveBox: HTMLElement;
   #perspectiveMenu: HTMLSelectElement;
@@ -529,6 +584,35 @@ export class PanoraMapElement extends BaseElement {
     this.#canvas.addEventListener("pointerdown", () => {
       this.#canvas.focus({ preventScroll: true });
     });
+    this.#crumbs = document.createElement("nav");
+    this.#crumbs.setAttribute("part", "breadcrumbs");
+    this.#crumbs.setAttribute("aria-label", "Where the view is");
+    this.#crumbs.hidden = true;
+    this.#crumbs.addEventListener("focusin", (event) => {
+      this.#focusedCrumb = (event.target as HTMLElement).dataset?.crumb ?? null;
+    });
+    this.#crumbs.addEventListener("focusout", () => {
+      this.#focusedCrumb = null;
+    });
+    this.#minimapBox = document.createElement("div");
+    this.#minimapBox.setAttribute("part", "minimap");
+    // The minimap is a pointer shortcut. Keyboard and screen-reader users move with the
+    // keys and the breadcrumb line, so it is hidden from assistive technology.
+    this.#minimapBox.setAttribute("aria-hidden", "true");
+    this.#minimapBox.hidden = true;
+    this.#minimapCanvas = document.createElement("canvas");
+    this.#minimapBox.append(this.#minimapCanvas);
+    const onMinimap = (event: PointerEvent) => {
+      // A press, or a move with the button held down, brings that place into view.
+      if (event.type === "pointermove" && event.buttons === 0) return;
+      event.preventDefault();
+      this.#showMinimapPoint(event.clientX, event.clientY);
+    };
+    this.#minimapBox.addEventListener("pointerdown", (event) => {
+      this.#minimapBox.setPointerCapture?.(event.pointerId);
+      onMinimap(event);
+    });
+    this.#minimapBox.addEventListener("pointermove", onMinimap);
     this.#help = document.createElement("div");
     this.#help.setAttribute("part", "help");
     this.#help.setAttribute("role", "group");
@@ -602,6 +686,8 @@ export class PanoraMapElement extends BaseElement {
       this.#mirror.tree,
       this.#canvas,
       this.#statusElement,
+      this.#crumbs,
+      this.#minimapBox,
       this.#controls,
       this.#panel,
       this.#search,
@@ -979,6 +1065,7 @@ export class PanoraMapElement extends BaseElement {
       tagTree: buildTagTree(result.map),
       perspectives: readPerspectives(result.map.perspectives, (id) => index.ixById.has(id))
         .perspectives,
+      minimap: minimapNodes(index, layout, MINIMAP_DEPTH),
     };
     this.#renderPerspectiveMenu();
     this.#setStatus("ready");
@@ -1063,6 +1150,10 @@ export class PanoraMapElement extends BaseElement {
     this.#controls.hidden = status !== "ready";
     if (status !== "ready") this.#legend.hidden = true;
     this.#search.hidden = status !== "ready";
+    if (status !== "ready") {
+      this.#crumbs.hidden = true;
+      this.#minimapBox.hidden = true;
+    }
     this.#perspectiveBox.hidden = status !== "ready" || !this.#scene?.perspectives.length;
     if (status === "ready") {
       this.#statusElement.textContent = "";
@@ -2107,7 +2198,9 @@ export class PanoraMapElement extends BaseElement {
     } else if (action.kind === "up") {
       void this.#up(true);
     } else if (action.kind === "into") {
-      const item = (this.#keyboardActive ? this.#cursor : null) ?? this.#selected;
+      // The cursor, else the selection, else the item in the centre of the view.
+      const item =
+        (this.#keyboardActive ? this.#cursor : null) ?? this.#selected ?? this.#centreNode;
       if (item !== null) void this.#flyToNode(item, true);
     } else if (action.kind === "search") {
       if (!this.#search.hidden && this.getAttribute("search") !== "none") this.#searchInput.focus();
@@ -2126,6 +2219,158 @@ export class PanoraMapElement extends BaseElement {
     } else {
       this.#toggleHelp();
     }
+  }
+
+  // ---- Breadcrumbs and minimap ------------------------------------------------------
+
+  /**
+   * Finds the item in the centre of the view and shows the path to it as breadcrumbs.
+   * The item is the card or the open container under the middle point of the view; where
+   * there is only ground, it is the container that the view is inside of. Arrows do not count.
+   */
+  #updateLocation(): void {
+    const scene = this.#scene;
+    if (!scene || !this.#hasSize()) return;
+    const { index, layout } = scene;
+    const detail = this.#config.detail;
+    const under = hitTest(
+      index,
+      layout,
+      this.#camera,
+      this.#viewport,
+      detail,
+      this.#viewport.width / 2,
+      this.#viewport.height / 2,
+    );
+    const node = under ?? locationOf(index, layout, this.#camera, this.#viewport, detail);
+    this.#centreNode = node === ROOT ? null : node;
+    const path = node === ROOT ? [] : pathTo(index, node);
+    const same =
+      path.length === this.#crumbPath.length && path.every((ix, i) => ix === this.#crumbPath[i]);
+    if (same && this.#crumbs.hidden === (path.length === 0)) return;
+    this.#crumbPath = path;
+    this.#renderCrumbs();
+  }
+
+  /** Builds the breadcrumb line: the whole map first, then every container down to the item. */
+  #renderCrumbs(): void {
+    const scene = this.#scene;
+    const crumbs = this.#crumbs;
+    const path = this.#crumbPath;
+    crumbs.hidden = !scene || path.length === 0;
+    if (!scene || path.length === 0) return;
+    // A crumb with the keyboard focus keeps it when the line is built again.
+    const focused = this.#focusedCrumb;
+    crumbs.replaceChildren();
+    const list = this.#add(crumbs, "ol", "");
+    const addCrumb = (text: string, node: number, isLast: boolean, title = text) => {
+      const button = this.#add(this.#add(list, "li", ""), "button", text) as HTMLButtonElement;
+      button.type = "button";
+      button.title = title;
+      button.dataset.crumb = String(node);
+      if (isLast) button.setAttribute("aria-current", "location");
+      button.addEventListener("click", () => void this.#flyToNode(node, true));
+      return button;
+    };
+    // The first crumb is the whole map. Its text is fixed and short: the title of a map is
+    // often the name of its top item, which is the next crumb.
+    addCrumb(
+      "Map",
+      ROOT,
+      false,
+      this.#map?.title ? `${this.#map.title}: the whole map` : "The whole map",
+    );
+    path.forEach((ix, position) => {
+      addCrumb(labelOf(scene.index.nodes[ix]!), ix, position === path.length - 1);
+    });
+    if (focused !== null) {
+      const buttons = [...list.querySelectorAll<HTMLButtonElement>("button")];
+      (buttons.find((button) => button.dataset.crumb === focused) ?? buttons.at(-1))?.focus();
+    }
+  }
+
+  /** The id of the item in the centre of the view, where the breadcrumb line ends, or null. */
+  get location(): NodeId | null {
+    return this.#idOf(this.#centreNode);
+  }
+
+  /** Draws the minimap, or hides it while the view shows the whole map. */
+  #drawMinimap(): void {
+    const scene = this.#scene;
+    const box = this.#minimapBox;
+    if (!scene || !this.#hasSize()) return;
+    const { index, layout } = scene;
+    const root = nodePlacement(this.#camera, index, layout, ROOT);
+    const zoomedIn =
+      root.width > this.#viewport.width * MINIMAP_FROM_ZOOM ||
+      root.height > this.#viewport.height * MINIMAP_FROM_ZOOM;
+    box.hidden = !zoomedIn;
+    if (!zoomedIn) return;
+
+    // The picture has the shape of the whole map and fits into a fixed box.
+    let width = MINIMAP_WIDTH_PX;
+    let height = width / layout.rootRatio;
+    if (height > MINIMAP_MAX_HEIGHT_PX) {
+      height = MINIMAP_MAX_HEIGHT_PX;
+      width = height * layout.rootRatio;
+    }
+    const canvas = this.#minimapCanvas;
+    const dpr = this.#dpr;
+    const pixelWidth = Math.round(width * dpr);
+    const pixelHeight = Math.round(height * dpr);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+      canvas.style.inlineSize = `${width}px`;
+      canvas.style.blockSize = `${height}px`;
+    }
+    const ctx = canvas.getContext("2d") as Ctx2D | null;
+    if (!ctx) return;
+    const theme = this.#theme;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = theme.background;
+    ctx.fillRect(0, 0, width, height);
+    for (const node of scene.minimap) {
+      const isContainer = index.children[node.ix]!.length > 0;
+      const tone = kindOf(scene.kinds, index.nodes[node.ix]!, isContainer).tone;
+      // Outer items are pale areas; the items inside them are small marks in their tone.
+      ctx.globalAlpha = node.depth === 0 ? 1 : MINIMAP_INNER_ALPHA;
+      ctx.fillStyle = node.depth === 0 ? theme.tints[tone] : theme.tones[tone];
+      ctx.fillRect(node.x * width, node.y * height, node.w * width, node.h * height);
+    }
+    // The frame of the view. Deep inside the map it would be too small to see, so it has a
+    // smallest size and then marks the place only.
+    const view = viewOnMap(root, this.#viewport);
+    const frameWidth = Math.max(MINIMAP_MIN_FRAME_PX, Math.min(1, view.w) * width);
+    const frameHeight = Math.max(MINIMAP_MIN_FRAME_PX, Math.min(1, view.h) * height);
+    const centreX = clamp((view.x + view.w / 2) * width, 0, width);
+    const centreY = clamp((view.y + view.h / 2) * height, 0, height);
+    ctx.beginPath();
+    ctx.rect(centreX - frameWidth / 2, centreY - frameHeight / 2, frameWidth, frameHeight);
+    ctx.globalAlpha = MINIMAP_FRAME_FILL_ALPHA;
+    ctx.fillStyle = theme.accent;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = theme.accent;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  /** Brings the place under a point of the minimap (in page coordinates) into the view. */
+  #showMinimapPoint(clientX: number, clientY: number): void {
+    const scene = this.#scene;
+    if (!scene || !this.#hasSize()) return;
+    const box = this.#minimapCanvas.getBoundingClientRect();
+    if (!(box.width > 0 && box.height > 0)) return;
+    const point = {
+      x: clamp((clientX - box.left) / box.width, 0, 1),
+      y: clamp((clientY - box.top) / box.height, 0, 1),
+    };
+    const root = nodePlacement(this.#camera, scene.index, scene.layout, ROOT);
+    const { dx, dy } = moveToShow(point, root, this.#viewport);
+    this.#endFlight(true);
+    this.#byReader(() => this.#pan(dx, dy));
   }
 
   /** Shows or hides the list of keys. The list is made from the table of keys. */
@@ -2311,6 +2556,10 @@ export class PanoraMapElement extends BaseElement {
     this.#sequenceDepth = null;
     this.#perspective = null;
     this.#startNode = ROOT;
+    this.#crumbPath = [];
+    this.#centreNode = null;
+    this.#crumbs.hidden = true;
+    this.#minimapBox.hidden = true;
     this.#legend.hidden = true;
     this.#help.hidden = true;
     this.#searchInput.value = "";
@@ -2425,6 +2674,8 @@ export class PanoraMapElement extends BaseElement {
       this.#caches,
     );
     drawFrame(ctx, { ...frame, pass: "cards" }, this.#caches);
+    this.#updateLocation();
+    this.#drawMinimap();
 
     if (this.#movedByReader && !this.#flight) {
       this.#movedByReader = false;

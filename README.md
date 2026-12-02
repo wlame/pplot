@@ -57,6 +57,12 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
 - The buttons at the bottom right zoom, go up one level, and show the whole map.
 - The page keeps the map, the view and the selection in the URL.
 
+A breadcrumb line at the top shows the path from the whole map to the item in the centre
+of the view; click a crumb to fly to that container. While you are zoomed in, a minimap at
+the bottom right shows the whole map with a frame where the view is; press or drag on it
+to move the view. `breadcrumbs="none"` and `minimap="none"` hide them, and `map.location`
+is the id of the item in the centre.
+
 Keyboard: click on the map, or press Tab until the map has the focus (a dashed ring marks
 the current item). Press "?" on the map for the list of keys. Besides the keys for items
 in the table below, there are hotkeys: Shift with an arrow key moves the view, `F` flies

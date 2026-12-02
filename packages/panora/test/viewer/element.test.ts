@@ -6,8 +6,9 @@ import { buildIndex, ROOT } from "../../src/core/tree";
 import type { CompiledMap, Problem } from "../../src/core/types";
 import { formatPayload, type PanoraMapElement, safeHref } from "../../src/viewer/element";
 import { DARK_THEME, LIGHT_THEME, themeCss } from "../../src/viewer/theme";
-import { n, shopMap } from "../fixtures";
+import { deepMap, n, shopMap } from "../fixtures";
 import { contextOf, observersFor, triggerResize } from "../setup-dom";
+import type { FakeContext } from "./fake-context";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -1833,6 +1834,104 @@ test("an arrow key pressed on the map starts the keyboard cursor in the tree", a
   // From the tree, Shift and an arrow key still move the view and leave the cursor.
   press(el, "ArrowDown", { shiftKey: true });
   expect(focusedItem(el)!.textContent).toBe("a, group, 2 items inside");
+});
+
+// ---- Breadcrumbs and minimap -------------------------------------------------------
+
+const crumbsOf = (el: PanoraMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=breadcrumbs]")!;
+const crumbTexts = (el: PanoraMapElement) =>
+  [...crumbsOf(el).querySelectorAll("button")].map((button) => button.textContent);
+const minimapOf = (el: PanoraMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=minimap]")!;
+
+test("the breadcrumb line shows the path to the item in the centre of the view", async () => {
+  const el = await ready(deepMap(4));
+  await el.flyTo("c0/c1/c2");
+  await nextFrame();
+  expect(el.location).toBe("c0/c1/c2");
+  expect(crumbsOf(el).hidden).toBe(false);
+  expect(crumbTexts(el)).toEqual(["Map", "c0", "c1", "c2"]);
+  const last = crumbsOf(el).querySelectorAll("button")[3]!;
+  expect(last.getAttribute("aria-current")).toBe("location");
+  // The centre item is what F flies into when nothing is selected.
+  await el.fit();
+  await nextFrame();
+  expect(el.location).not.toBe("c0/c1/c2");
+});
+
+test("a click on a crumb flies to that container, and the first crumb shows the whole map", async () => {
+  const el = await ready(deepMap(4));
+  const whole = el.getViewState()!;
+  await el.flyTo("c0");
+  const atOuter = el.getViewState()!;
+  await el.flyTo("c0/c1/c2");
+  await nextFrame();
+  const views = listen("view-change");
+  crumbsOf(el).querySelectorAll("button")[1]!.click(); // "c0"
+  await nextFrame();
+  expect(views.length).toBeGreaterThan(0);
+  expect(el.getViewState()).toEqual(atOuter); // the same view as flying to "c0"
+  crumbsOf(el).querySelector("button")!.click(); // "Map"
+  await nextFrame();
+  expect(el.getViewState()).toEqual(whole);
+});
+
+test("names from the map are shown as text in the breadcrumb line", async () => {
+  const map: CompiledMap = { version: 1, nodes: [n("a", { label: "<b>bold</b>" }), n("a/x")] };
+  const el = await ready(map);
+  await el.flyTo("a");
+  await nextFrame();
+  expect(crumbTexts(el)).toContain("<b>bold</b>");
+  expect(crumbsOf(el).querySelector("b")).toBeNull();
+});
+
+test("the minimap appears when the view shows only a part of the map", async () => {
+  const el = await ready();
+  await nextFrame();
+  expect(minimapOf(el).hidden).toBe(true); // the whole map is in view
+  await el.zoomBy(3);
+  await nextFrame();
+  expect(minimapOf(el).hidden).toBe(false);
+  const canvas = minimapOf(el).querySelector("canvas")!;
+  expect(canvas.width).toBeGreaterThan(0);
+  // It draws the background, the items, and the frame of the view in the accent colour.
+  const calls = (canvas.getContext("2d") as unknown as FakeContext).calls;
+  expect(calls.filter((c) => c.op === "fillRect").length).toBeGreaterThan(3);
+  expect(calls.some((c) => c.op === "set strokeStyle" && c.args[0] === LIGHT_THEME.accent)).toBe(
+    true,
+  );
+  await el.fit();
+  await nextFrame();
+  expect(minimapOf(el).hidden).toBe(true);
+  expect(minimapOf(el).getAttribute("aria-hidden")).toBe("true");
+});
+
+test("a press on the minimap brings that place into the view", async () => {
+  const el = await ready();
+  await el.zoomBy(4);
+  await nextFrame();
+  const canvas = minimapOf(el).querySelector("canvas")!;
+  // The simulated DOM has no layout: say where the minimap is on the page.
+  canvas.getBoundingClientRect = () =>
+    ({ left: 800, top: 480, width: 180, height: 112 }) as DOMRect;
+  const views = listen("view-change");
+  const press = (x: number, y: number, type = "pointerdown", buttons = 1) =>
+    minimapOf(el).dispatchEvent(
+      new PointerEvent(type, { clientX: x, clientY: y, buttons, bubbles: true, cancelable: true }),
+    );
+  press(800 + 180 * 0.25, 480 + 112 * 0.5); // a quarter from the left, half-way down
+  await nextFrame();
+  const left = el.getViewState()!;
+  press(800 + 180 * 0.75, 480 + 112 * 0.5, "pointermove"); // dragged to three quarters
+  await nextFrame();
+  const right = el.getViewState()!;
+  expect(views.length).toBeGreaterThan(0);
+  expect(right).not.toEqual(left);
+  // A move without a pressed button does nothing.
+  press(800, 480, "pointermove", 0);
+  await nextFrame();
+  expect(el.getViewState()).toEqual(right);
 });
 
 // ---- Colours and themes ----------------------------------------------------------

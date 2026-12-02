@@ -77,6 +77,12 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   spacing on screen stays in one range at any depth. Pattern, colour and spacing are theme
   tokens (`--panora-ground`, `-color`, `-size`). It is left out when the corner is too far
   away to be known to a fraction of a pixel.
+- **The centre item, breadcrumbs and minimap are derived every frame.** After drawing,
+  `#updateLocation` finds the node under the middle of the view (`hitTest`; on bare ground
+  the container the view is in, `locationOf`) and rebuilds the breadcrumb line only when the
+  path changed. `#drawMinimap` draws `scene.minimap` (node places in shares of the whole
+  map, `core/minimap.ts`, made once per map) and the frame of the view on a second, small
+  canvas. The main canvas must stay the first canvas in the shadow tree: tests find it so.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,

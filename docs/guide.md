@@ -556,6 +556,11 @@ What the reader can do: scroll to zoom, drag to move, double-click to fly into a
 click to select and see details, hover for a tooltip, search by name ("/" focuses the
 search box), open the map key (☰) to filter link kinds and pick tags, and use the keyboard.
 
+A breadcrumb line at the top shows where the view is: the path from the whole map to the
+item in the centre of the view. A click on a crumb flies to that container. While the view
+shows only a part of the map, a minimap at the bottom shows the whole map with a frame at
+the place of the view; a press or a drag on it moves the view there.
+
 Keys work after a click on the map or after the Tab key. "?" shows the list on the map.
 
 | Keys             | Action                                                          |
@@ -590,6 +595,8 @@ readers need most in the first places.
 | `perspective="<id>"`        | The perspective the map starts with. Changing it switches the perspective. |
 | `perspectives="none"`       | Hides the menu of perspectives.                                            |
 | `theme="light"` or `"dark"` | Fixes the look. Without it, the map follows the system.                    |
+| `breadcrumbs="none"`        | Hides the breadcrumb line.                                                 |
+| `minimap="none"`            | Hides the minimap.                                                         |
 
 | Property or method                  | Meaning                                                          |
 | ----------------------------------- | ---------------------------------------------------------------- |
@@ -605,6 +612,7 @@ readers need most in the first places.
 | `getFilters()`, `setFilters(f)`     | `{ hiddenKinds: ["calls"], tags: ["scenario/checkout"] }`.       |
 | `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map. |
 | `sequenceOpen`                      | True while the sequence is shown.                                |
+| `location`                          | The id of the item in the centre of the view, or null.           |
 | `perspectives`, `perspective`       | The perspectives of the map; the id of the one in use, or null.  |
 | `showPerspective(id)`               | Switches to a perspective: filters, sequence and start view.     |
 
