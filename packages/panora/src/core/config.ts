@@ -93,6 +93,8 @@ export interface ViewConfig {
   centreInset: number;
   /** How much one press of a zoom key or zoom button zooms. */
   zoomStep: number;
+  /** How far one press of Shift and an arrow key moves the view, as a share of the view. */
+  panStep: number;
   /** Free space around a container after flying to it, as a share of the view. */
   flyPaddingContainer: number;
   /** Free space around an item without children after flying to it, as a share of the view. */
@@ -204,6 +206,7 @@ export const CONFIG_RULES: ConfigRules = {
   view: {
     centreInset: rule(0.15, 0, 0.45, "Margin of the centre of the view, as a share of the view."),
     zoomStep: rule(1.6, 1.05, 4, "Zoom factor of one key press or button press."),
+    panStep: rule(0.2, 0.02, 1, "Move of one key press, as a share of the view's smaller side."),
     flyPaddingContainer: rule(0.06, 0, 0.45, "Space around a container after a flight."),
     flyPaddingLeaf: rule(0.2, 0, 0.45, "Space around a childless item after a flight."),
   },

@@ -509,6 +509,7 @@ test("the controls are shown only for a ready map and can be hidden", async () =
     "Go up one level",
     "Show the whole map",
     "Map key and filters",
+    "Keys",
   ]);
 });
 
@@ -1709,6 +1710,129 @@ test("a saved view keeps the perspective; a view with only its name takes its fi
   expect(short.sequenceOpen).toBe(true);
   short.setViewState({ node: null, x: 0.5, y: 0.5, w: 1, perspective: "gone" });
   expect(short.perspective).toBeNull();
+});
+
+// ---- Hotkeys ---------------------------------------------------------------------
+
+const helpOf = (el: PanoraMapElement) => el.shadowRoot!.querySelector<HTMLElement>("[part=help]")!;
+/** Presses a key on the canvas, as after a click on the map. */
+function hotkey(el: PanoraMapElement, key: string, init: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    composed: true,
+    cancelable: true,
+    ...init,
+  });
+  canvasOf(el).dispatchEvent(event);
+  return event;
+}
+
+test("a click on the map gives it the focus, so that hotkeys work without the Tab key", async () => {
+  const el = await ready();
+  expect(canvasOf(el).tabIndex).toBe(-1);
+  canvasOf(el).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  expect(el.shadowRoot!.activeElement).toBe(canvasOf(el));
+});
+
+test("Shift and an arrow key move the view by a step, and tell the page", async () => {
+  const el = await ready();
+  await el.zoomBy(3); // zoomed in, so that there is room to move
+  const views = listen("view-change");
+  const before = el.getViewState()!;
+  const event = hotkey(el, "ArrowRight", { shiftKey: true });
+  await nextFrame();
+  expect(event.defaultPrevented).toBe(true);
+  const after = el.getViewState()!;
+  expect(after.x).toBeGreaterThan(before.x); // the view went to the right
+  expect(after.y).toBeCloseTo(before.y, 9);
+  expect(after.w).toBeCloseTo(before.w, 9);
+  expect(views.length).toBeGreaterThan(0);
+  hotkey(el, "ArrowUp", { shiftKey: true });
+  await nextFrame();
+  expect(el.getViewState()!.y).toBeLessThan(after.y);
+  // The cursor did not move: no item got the keyboard cursor.
+  expect(focusedItem(el)).toBeNull();
+});
+
+test("the keys of the view: zoom, whole map, up, and into the selected item", async () => {
+  const el = await ready();
+  const overview = el.getViewState()!.w;
+  hotkey(el, "+");
+  await nextFrame();
+  expect(el.getViewState()!.w).toBeLessThan(overview);
+  hotkey(el, "0");
+  await nextFrame();
+  expect(el.getViewState()!.w).toBeCloseTo(overview, 6);
+  el.select("a");
+  hotkey(el, "f");
+  await nextFrame();
+  const inside = el.getViewState()!.w;
+  expect(inside).toBeLessThan(overview);
+  hotkey(el, "u");
+  await nextFrame();
+  expect(el.getViewState()!.w).toBeGreaterThan(inside);
+  // Keys with Ctrl or Cmd belong to the browser.
+  const browserKey = hotkey(el, "0", { ctrlKey: true });
+  expect(browserKey.defaultPrevented).toBe(false);
+});
+
+test("the keys of the panels: search, map key, list of keys", async () => {
+  const el = await ready();
+  hotkey(el, "m");
+  expect(legendOf(el).hidden).toBe(false);
+  hotkey(el, "M");
+  expect(legendOf(el).hidden).toBe(true);
+  hotkey(el, "?", { shiftKey: true });
+  expect(helpOf(el).hidden).toBe(false);
+  expect(helpOf(el).querySelectorAll("kbd").length).toBeGreaterThanOrEqual(12);
+  expect(helpOf(el).textContent).toContain("Shift + arrows");
+  hotkey(el, "Escape");
+  expect(helpOf(el).hidden).toBe(true);
+  hotkey(el, "/");
+  const input = el.shadowRoot!.querySelector<HTMLInputElement>("[part=search] input")!;
+  expect(el.shadowRoot!.activeElement).toBe(input);
+  // While the reader types in the search box, letters are text, not hotkeys.
+  input.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "m", bubbles: true, composed: true, cancelable: true }),
+  );
+  expect(legendOf(el).hidden).toBe(true);
+});
+
+test("digits switch perspectives, and S opens and closes the sequence", async () => {
+  const el = await ready(perspectiveMap());
+  const changes = listen("perspective-change");
+  hotkey(el, "3");
+  await nextFrame();
+  expect(el.perspective).toBe("data");
+  expect(changes.map((event) => event.detail)).toEqual([{ perspective: "data" }]);
+  hotkey(el, "9"); // there is no ninth perspective
+  expect(el.perspective).toBe("data");
+  hotkey(el, "2");
+  expect(el.perspective).toBe("pay");
+  expect(el.sequenceOpen).toBe(true);
+  // The sequence covers the map: keys that move the map do nothing now.
+  const before = el.getViewState()!;
+  hotkey(el, "+");
+  await nextFrame();
+  expect(el.getViewState()!.w).toBe(before.w);
+  hotkey(el, "s");
+  expect(el.sequenceOpen).toBe(false);
+  hotkey(el, "s");
+  expect(el.sequenceOpen).toBe(true);
+  hotkey(el, "p");
+  expect(el.shadowRoot!.activeElement).toBe(menuOf(el));
+});
+
+test("an arrow key pressed on the map starts the keyboard cursor in the tree", async () => {
+  const el = await ready();
+  canvasOf(el).focus();
+  hotkey(el, "ArrowDown");
+  await nextFrame();
+  expect(focusedItem(el)!.textContent).toBe("a, group, 2 items inside");
+  // From the tree, Shift and an arrow key still move the view and leave the cursor.
+  press(el, "ArrowDown", { shiftKey: true });
+  expect(focusedItem(el)!.textContent).toBe("a, group, 2 items inside");
 });
 
 // ---- Colours and themes ----------------------------------------------------------

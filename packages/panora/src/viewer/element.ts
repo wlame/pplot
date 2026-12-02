@@ -25,7 +25,13 @@ import {
 } from "../core/config";
 import { hitTest, locationOf } from "../core/detail";
 import { easeInOut, type Flight, flightBetween } from "../core/flight";
-import { keyAction } from "../core/keyboard";
+import {
+  CURSOR_KEYS,
+  type HotkeyAction,
+  hotkeyAction,
+  KEY_HELP,
+  keyAction,
+} from "../core/keyboard";
 import { kindOf, resolveKinds } from "../core/kinds";
 import { findNodes } from "../core/search";
 import { type LayoutTable, resolveLayout } from "../core/layout/compute";
@@ -275,6 +281,20 @@ canvas.over-node { cursor: pointer; }
   font: 12px/1.45 var(--_font);
 }
 [part="legend"][hidden] { display: none; }
+[part="help"] {
+  position: absolute; inset-block-end: 12px; inset-inline-end: 56px; inline-size: min(340px, calc(100% - 80px));
+  max-block-size: calc(100% - 24px); overflow: auto; box-sizing: border-box; padding: 10px 12px;
+  border: 1px solid var(--_border); border-radius: 10px; background: var(--_surface); color: var(--_text);
+  font: 12px/1.45 var(--_font); z-index: 3;
+}
+[part="help"][hidden] { display: none; }
+[part="help"] h3 { margin: 0 0 6px; font-size: 11px; font-weight: 600; color: var(--_text-muted); letter-spacing: 0.04em; text-transform: uppercase; }
+[part="help"] dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; align-items: baseline; }
+[part="help"] dd { margin: 0; color: var(--_text-muted); }
+[part="help"] kbd {
+  font: 11px/1.4 var(--_font); padding: 1px 6px; border: 1px solid var(--_border); border-radius: 5px;
+  background: var(--_hover); white-space: nowrap;
+}
 [part="sequence"] {
   position: absolute; inset: 0; display: flex; flex-direction: column;
   background: var(--_background); color: var(--_text); font: 12px/1.45 var(--_font);
@@ -427,6 +447,8 @@ export class PanoraMapElement extends BaseElement {
   /** The level of the participants chosen by the reader. Null: the overview level. */
   #sequenceDepth: number | null = null;
   #search: HTMLElement;
+  /** The list of keys. It opens with "?". */
+  #help: HTMLElement;
   /** The menu of perspectives. It is shown only for a map that has perspectives. */
   #perspectiveBox: HTMLElement;
   #perspectiveMenu: HTMLSelectElement;
@@ -501,6 +523,18 @@ export class PanoraMapElement extends BaseElement {
     const style = document.createElement("style");
     style.textContent = STYLE;
     this.#canvas = document.createElement("canvas");
+    // The canvas can hold the focus (but is no stop of the Tab key), so that hotkeys work
+    // after the reader has clicked on the map.
+    this.#canvas.tabIndex = -1;
+    this.#canvas.addEventListener("pointerdown", () => {
+      this.#canvas.focus({ preventScroll: true });
+    });
+    this.#help = document.createElement("div");
+    this.#help.setAttribute("part", "help");
+    this.#help.setAttribute("role", "group");
+    this.#help.setAttribute("aria-label", "Keys of the map");
+    this.#help.hidden = true;
+    root.addEventListener("keydown", (event) => this.#onHotkey(event as KeyboardEvent));
     this.#statusElement = document.createElement("div");
     this.#statusElement.setAttribute("part", "status");
     this.#statusElement.setAttribute("role", "status");
@@ -573,6 +607,7 @@ export class PanoraMapElement extends BaseElement {
       this.#search,
       this.#perspectiveBox,
       this.#legend,
+      this.#help,
       this.#sequenceBox,
       this.#tooltip,
       this.#mirror.live,
@@ -1051,6 +1086,7 @@ export class PanoraMapElement extends BaseElement {
       ["↑", "Go up one level", () => void this.#up(true)],
       ["⤢", "Show the whole map", () => void this.#flyToNode(ROOT, true)],
       ["☰", "Map key and filters", () => this.#toggleLegend()],
+      ["?", "Keys", () => this.#toggleHelp()],
     ];
     for (const [symbol, name, action] of buttons) {
       const button = document.createElement("button");
@@ -1969,12 +2005,8 @@ export class PanoraMapElement extends BaseElement {
     const scene = this.#scene;
     // Keys with Ctrl, Alt or Cmd belong to the browser or the page.
     if (!scene || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.key === "/" && !this.#search.hidden) {
-      // The usual key for "search": move the focus into the search box.
-      event.preventDefault();
-      this.#searchInput.focus();
-      return;
-    }
+    // With Shift, the arrow keys move the view (a hotkey), not the cursor.
+    if (event.shiftKey && event.key.startsWith("Arrow")) return;
     const action = keyAction(scene.index, this.#cursor, event.key);
     if (!action) return;
     event.preventDefault(); // otherwise arrow keys and Space would scroll the page
@@ -2005,12 +2037,108 @@ export class PanoraMapElement extends BaseElement {
       if (hadLink) this.#emit("link-select", this.#linkDetail(null));
       if (hadNode) this.#emit("node-select", this.#nodeDetail(null));
       this.#mirror.announce("Selection cleared.");
-    } else if (action.kind === "fit") {
-      void this.#flyToNode(ROOT, true);
-    } else {
+    }
+  }
+
+  /**
+   * A key was pressed anywhere inside the element. Hotkeys act from every place except a
+   * text field or a menu, where the keys belong to the control.
+   */
+  #onHotkey(event: KeyboardEvent): void {
+    const scene = this.#scene;
+    if (!scene || event.defaultPrevented) return;
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const target = event.composedPath()[0] ?? event.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return;
+    if (event.key === "Escape" && !this.#help.hidden) {
+      event.preventDefault();
+      this.#toggleHelp();
+      return;
+    }
+    const action = hotkeyAction(event.key, event.shiftKey);
+    if (action) {
+      // While the sequence covers the map, only the keys that still make sense act.
+      const allowed: ReadonlyArray<HotkeyAction["kind"]> = [
+        "sequence",
+        "help",
+        "perspective",
+        "perspectives",
+      ];
+      if (this.sequenceOpen && !allowed.includes(action.kind)) return;
+      event.preventDefault();
+      this.#runHotkey(action);
+      return;
+    }
+    // A cursor key pressed outside the tree (for example after a click on the map) goes to
+    // the tree: the focus moves there, and the key acts as if it was pressed there.
+    const inTree = target instanceof Node && this.#mirror.tree.contains(target);
+    const onButton = target instanceof HTMLButtonElement || target instanceof SVGElement;
+    if (inTree || onButton || this.sequenceOpen || !CURSOR_KEYS.has(event.key)) return;
+    if (event.key === " " || event.key === "Enter") return; // nothing is under a cursor yet
+    if (event.key === "Escape") {
+      // Escape clears the selection or goes up. It does not start the keyboard cursor.
+      this.#onKey(event);
+      return;
+    }
+    const hadCursor = this.#cursor !== null;
+    this.#mirror.tree.focus();
+    // Without a cursor, the focus itself has put the cursor on the first item: that is the
+    // step this key press asked for.
+    if (hadCursor) this.#onKey(event);
+    else event.preventDefault();
+  }
+
+  /** Does what a hotkey asks for. Every action is one the reader can also do with the mouse. */
+  #runHotkey(action: HotkeyAction): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    if (action.kind === "pan") {
+      const step =
+        this.#config.view.panStep * Math.min(this.#viewport.width, this.#viewport.height);
+      this.#endFlight(true);
+      // The view goes one way, so the picture goes the other way.
+      this.#byReader(() => this.#pan(-action.dx * step, -action.dy * step));
+    } else if (action.kind === "zoom") {
       // The key says the direction; the size of the step is a setting.
       const step = this.#config.view.zoomStep;
-      this.#buttonZoom(action.factor > 1 ? step : 1 / step);
+      this.#buttonZoom(action.direction > 0 ? step : 1 / step);
+    } else if (action.kind === "fit") {
+      void this.#flyToNode(ROOT, true);
+    } else if (action.kind === "up") {
+      void this.#up(true);
+    } else if (action.kind === "into") {
+      const item = (this.#keyboardActive ? this.#cursor : null) ?? this.#selected;
+      if (item !== null) void this.#flyToNode(item, true);
+    } else if (action.kind === "search") {
+      if (!this.#search.hidden && this.getAttribute("search") !== "none") this.#searchInput.focus();
+    } else if (action.kind === "map-key") {
+      this.#toggleLegend();
+    } else if (action.kind === "perspectives") {
+      if (!this.#perspectiveBox.hidden) this.#perspectiveMenu.focus();
+    } else if (action.kind === "perspective") {
+      const perspective = scene.perspectives[action.number - 1];
+      if (!perspective) return;
+      this.#perspectiveMenu.value = perspective.id;
+      this.#choosePerspective();
+    } else if (action.kind === "sequence") {
+      if (this.sequenceOpen) this.#closeSequenceByReader();
+      else if (this.#renderSequence()) this.#viewChangedByReader();
+    } else {
+      this.#toggleHelp();
+    }
+  }
+
+  /** Shows or hides the list of keys. The list is made from the table of keys. */
+  #toggleHelp(): void {
+    const help = this.#help;
+    help.hidden = !help.hidden;
+    if (help.hidden) return;
+    help.replaceChildren();
+    this.#add(help, "h3", "Keys");
+    const list = this.#add(help, "dl", "");
+    for (const { keys, does } of KEY_HELP) {
+      this.#add(this.#add(list, "dt", ""), "kbd", keys);
+      this.#add(list, "dd", does);
     }
   }
 
@@ -2184,6 +2312,7 @@ export class PanoraMapElement extends BaseElement {
     this.#perspective = null;
     this.#startNode = ROOT;
     this.#legend.hidden = true;
+    this.#help.hidden = true;
     this.#searchInput.value = "";
     this.#renderSearch();
     this.#canvas.classList.remove("over-node");

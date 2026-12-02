@@ -513,6 +513,8 @@ view:
   centreInset: 0.15
   # Zoom factor of one key press or button press. Range 1.05 to 4.
   zoomStep: 1.6
+  # Move of one key press, as a share of the view's smaller side. Range 0.02 to 1.
+  panStep: 0.2
   # Space around a container after a flight. Range 0 to 0.45.
   flyPaddingContainer: 0.06
   # Space around a childless item after a flight. Range 0 to 0.45.
@@ -552,10 +554,29 @@ Common changes:
 
 What the reader can do: scroll to zoom, drag to move, double-click to fly into an item,
 click to select and see details, hover for a tooltip, search by name ("/" focuses the
-search box), open the map key (☰) to filter link kinds and pick tags, use the keyboard
-(Up and Down move between items of one level, Right goes into a container, Left goes out,
-Enter selects, Escape clears the selection or goes up one level, "+" and "-" zoom, "0"
-shows the whole map).
+search box), open the map key (☰) to filter link kinds and pick tags, and use the keyboard.
+
+Keys work after a click on the map or after the Tab key. "?" shows the list on the map.
+
+| Keys             | Action                                                          |
+| ---------------- | --------------------------------------------------------------- |
+| Shift + arrows   | Move the view                                                   |
+| `+` `-`          | Zoom in and out                                                 |
+| `0`              | Show the whole map                                              |
+| Arrows           | Go to the next item; Right goes into a container, Left goes out |
+| Enter            | Select the item                                                 |
+| `F`              | Fly into the item                                               |
+| `U` or Backspace | Go up one level                                                 |
+| Esc              | Clear the selection, or go up one level                         |
+| `/`              | Search                                                          |
+| `M`              | Open or close the map key                                       |
+| `P`              | Go to the menu of perspectives                                  |
+| `1` to `9`       | Switch to that perspective                                      |
+| `S`              | Show the scenario as a sequence, or go back                     |
+| `?`              | Show or hide the list of keys                                   |
+
+The digits follow the order of `perspectives:` in the map file: put the perspectives that
+readers need most in the first places.
 
 | Attribute                   | Meaning                                                                    |
 | --------------------------- | -------------------------------------------------------------------------- |

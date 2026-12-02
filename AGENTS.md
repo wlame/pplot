@@ -147,6 +147,10 @@ not install one.
   same order (`#thingAt` in `element.ts`): a card wins over an arrow, an arrow over a frame.
   A selected arrow is remembered as its pair of stand-ins, so it survives zooming.
 - The simulated DOM drops `deltaY` on wheel events. Tests move the view with pointer drags.
+- Hotkeys are a table (`HOTKEYS` in `core/keyboard.ts`), and the list that "?" shows is made
+  from `KEY_HELP` beside it. They are handled on the shadow root (`#onHotkey`), so they work
+  from the canvas, which takes the focus on a click, and from the tree. A key pressed in a
+  text field or a menu is left to that control. Cursor keys stay with the tree (`#onKey`).
 - Keyboard and screen readers: `core/keyboard.ts` maps a key to an action; `viewer/mirror.ts`
   keeps a hidden `role="tree"` with only the items of the cursor's level. Rebuilding that
   tree removes the focused item, and a real browser then fires `focusout`; `#placeCursor`

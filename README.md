@@ -57,7 +57,11 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
 - The buttons at the bottom right zoom, go up one level, and show the whole map.
 - The page keeps the map, the view and the selection in the URL.
 
-Keyboard: press Tab until the map has the focus (a dashed ring marks the current item).
+Keyboard: click on the map, or press Tab until the map has the focus (a dashed ring marks
+the current item). Press "?" on the map for the list of keys. Besides the keys for items
+in the table below, there are hotkeys: Shift with an arrow key moves the view, `F` flies
+into the item, `U` or Backspace goes up, `M` opens the map key, `P` goes to the menu of
+perspectives, `1` to `9` switch to a perspective, `S` shows the scenario as a sequence.
 
 | Key          | Action                                                      |
 | ------------ | ----------------------------------------------------------- |
