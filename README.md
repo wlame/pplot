@@ -111,7 +111,12 @@ just panora compile path/to/panora.yaml --out=out/map.json --html=out/map.html
 ```
 
 `--html` writes one self-contained page with the viewer and the map inside. It can be
-opened from disk or sent to someone, with no server.
+opened from disk or sent to someone, with no server. The short form makes only the page:
+
+```bash
+just html path/to/panora.yaml               # writes out/<folder name>.html
+just html path/to/panora.yaml out/map.html  # or a page of your choice
+```
 
 Save the sequence of a scenario as a picture, with no browser (for documents and reviews):
 

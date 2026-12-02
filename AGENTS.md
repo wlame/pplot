@@ -151,7 +151,8 @@ not install one.
 
 - `just deps`, `just dev` (demo at http://localhost:5173), `just test [path]`, `just ci`,
   `just check` (adds coverage), `just panora compile <root.yaml> --out=<file>`,
-  `just panora sequence <root.yaml> --tag=<tag> --out=<file.svg>`, `just schemas`.
+  `just panora sequence <root.yaml> --tag=<tag> --out=<file.svg>`, `just schemas`,
+  `just html <root.yaml> [<page.html>]` (one self-contained page, no server needed).
 - `just fmt` before `just ci`: the formatter is a gate.
 - `just pack` makes the tarball; `just release X.Y.Z` and `just bump patch|minor|major` tag a
   release and print the publish commands. The version comes from the git tag

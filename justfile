@@ -76,6 +76,17 @@ check: ci cover
 panora *args:
     just _bun run packages/panora-cli/src/cli.ts {{args}}
 
+# Make one self-contained HTML page (viewer and map inside, no server needed): just html path/to/panora.yaml [out/map.html]
+html root out="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    target="{{out}}"
+    # Without a target, the page is named after the folder of the root file.
+    if [ -z "$target" ]; then
+        target="out/$(basename "$(cd "$(dirname "{{root}}")" && pwd)").html"
+    fi
+    just panora compile "{{root}}" --html="$target"
+
 # Compile every sample map in samples/ into out/, as JSON and as a single HTML page
 samples:
     #!/usr/bin/env bash

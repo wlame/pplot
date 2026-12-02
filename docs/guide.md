@@ -38,6 +38,10 @@ just panora compile path/to/panora.yaml --out=out/map.json --html=out/map.html
 ```
 
 ```bash
+just html path/to/panora.yaml out/map.html
+```
+
+```bash
 just panora sequence path/to/panora.yaml --tag=scenario/checkout --out=out/checkout.svg
 ```
 
@@ -46,7 +50,9 @@ just panora config
 ```
 
 - `--out=<file>` writes the compiled map as JSON. The viewer loads it: `<panora-map src="map.json">`.
-- `--html=<file>` writes one self-contained page with the viewer and the map inside.
+- `--html=<file>` writes one self-contained page with the viewer and the map inside. It
+  needs no server: open it from disk or send it. `just html <root.yaml> [<page.html>]` is
+  the short form (default: `out/<folder of the root file>.html`).
 - `--config=<file>` gives a YAML file of viewer settings (section 9).
 - `--no-layout` leaves the stored layout out; the viewer then computes it when loading.
 - `panora sequence` draws the sequence of one scenario as an SVG file, the same picture as
