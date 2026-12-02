@@ -1536,6 +1536,27 @@ test("a scenario is shown as a sequence, with its participants and numbered step
   expect(el.getViewState()!.sequence).toBe(true);
 });
 
+test("a busy participant has an activation bar, and arrows meet the bar at its side", async () => {
+  const el = await ready(deepScenarioMap());
+  el.setFilters({ tags: ["scenario/pay"] });
+  el.showSequence();
+  // Overview: web > api (returns), api > api (a loop), api > bank. Two bars: api, bank.
+  const bars = [...sequenceOf(el).querySelectorAll<SVGRectElement>("rect.activation")];
+  expect(bars).toHaveLength(2);
+  const [api, bank] = bars.map((bar) => ({
+    left: Number(bar.getAttribute("x")),
+    right: Number(bar.getAttribute("x")) + Number(bar.getAttribute("width")),
+    top: Number(bar.getAttribute("y")),
+    bottom: Number(bar.getAttribute("y")) + Number(bar.getAttribute("height")),
+  }));
+  // The bar of api reaches from its call down to its return, past the call to bank.
+  expect(api!.bottom).toBeGreaterThan(bank!.bottom);
+  const call = sequenceOf(el).querySelector(".step line")!; // web > api
+  expect(Number(call.getAttribute("x2"))).toBeCloseTo(api!.left - 1, 6);
+  const back = sequenceOf(el).querySelector(".step.return line")!; // api returns to web
+  expect(Number(back.getAttribute("x1"))).toBe(api!.left);
+});
+
 test("the sequence can show more participants, and back down to the overview level", async () => {
   const el = await ready(deepScenarioMap());
   el.setFilters({ tags: ["scenario/pay"] });

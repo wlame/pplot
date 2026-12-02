@@ -260,7 +260,8 @@ When the reader picks tags in the map key:
   the service level; "More participants" shows the exact classes and tables, in a box per
   service. A step with `returns: <text>` gets a dashed return arrow, placed after the calls
   that the callee makes itself. A step with `async: true` (a message to a queue or topic)
-  has an open arrow head, and what follows from it does not delay the return.
+  has an open arrow head, and what follows from it does not delay the return. A narrow bar
+  on a lifeline shows how long a participant is busy with a call.
 
 Tags are one tree for the whole map. A file that is included under a node keeps its tag
 names as they are written; only node references follow the mount point.

@@ -22,6 +22,10 @@ const FIRST_ROW_GAP_PX = 18;
 const HEAD_GAP_SHARE = 0.12;
 /** Width of the loop of a call inside one participant. */
 const SELF_LOOP_PX = 34;
+/** Width of an activation bar, the shift of a bar inside another, and how far a bar reaches past its rows. */
+const BAR_WIDTH_PX = 10;
+const BAR_SHIFT_PX = 5;
+const BAR_OVERHANG_PX = 6;
 const FONT_PX = 12;
 /** Estimated width of one character, as a share of the font size. Used only to cut long text. */
 const CHAR_WIDTH_SHARE = 0.58;
@@ -175,6 +179,36 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     );
   }
 
+  // Activation bars, on the lifelines and under the arrows. Outer bars come first, so a bar
+  // inside another is drawn over it.
+  const barLeft = (column: number, depth: number) =>
+    centre(column) - BAR_WIDTH_PX / 2 + depth * BAR_SHIFT_PX;
+  for (const bar of sequence.activations) {
+    root.append(
+      svg("rect", {
+        x: barLeft(bar.column, bar.depth),
+        y: rowY(bar.firstRow) - BAR_OVERHANG_PX,
+        width: BAR_WIDTH_PX,
+        height: rowY(bar.lastRow) - rowY(bar.firstRow) + 2 * BAR_OVERHANG_PX,
+        class: "activation",
+      }),
+    );
+  }
+  /**
+   * Where an arrow meets a column in a row: on the side of the innermost bar that covers the
+   * row, or on the lifeline when no bar does.
+   */
+  const meet = (column: number, row: number, side: "left" | "right"): number => {
+    let depth = -1;
+    for (const bar of sequence.activations) {
+      if (bar.column === column && bar.firstRow <= row && bar.lastRow >= row) {
+        depth = Math.max(depth, bar.depth);
+      }
+    }
+    if (depth < 0) return centre(column);
+    return barLeft(column, depth) + (side === "right" ? BAR_WIDTH_PX : 0);
+  };
+
   input.participants.forEach((participant, column) => {
     const group = svg("g", { class: "participant" });
     const left = centre(column) - headWidth / 2;
@@ -214,8 +248,8 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     const end = row.isReturn ? step.from : step.to;
     const head = row.isReturn || step.async ? HEAD_OPEN : HEAD_FILLED;
     if (start === end) {
-      // A call inside one participant: a small loop at the right of its lifeline.
-      const x = centre(start);
+      // A call inside one participant: a small loop at the right of its lifeline or bar.
+      const x = meet(start, position, "right");
       group.append(
         svg("path", {
           d: `M ${x} ${y - 8} H ${x + SELF_LOOP_PX} V ${y + 8} H ${x + 2}`,
@@ -227,8 +261,11 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
       label.setAttribute("y", String(y));
       label.textContent = fit(text, columnWidth - SELF_LOOP_PX - 16);
     } else {
-      const from = centre(start);
-      const to = centre(end);
+      // The arrow leaves its start on the side that faces its end, and meets the end on the
+      // side that faces the start.
+      const goesRight = end > start;
+      const from = meet(start, position, goesRight ? "right" : "left");
+      const to = meet(end, position, goesRight ? "left" : "right");
       group.append(
         svg("line", {
           x1: from,

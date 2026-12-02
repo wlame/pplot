@@ -40,6 +40,19 @@ export interface SequenceGroup {
   last: number;
 }
 
+/**
+ * The time a participant is busy with a call: an activation bar on its lifeline. It runs
+ * from the row of the call to the row of its return, or to the last call it makes itself.
+ */
+export interface SequenceActivation {
+  column: number;
+  /** The first and the last row it covers, as positions in `Sequence.rows`. */
+  firstRow: number;
+  lastRow: number;
+  /** 0 for a bar on the lifeline itself; 1 and more for a bar inside another bar of the column. */
+  depth: number;
+}
+
 /** The data of a sequence diagram. */
 export interface Sequence {
   /**
@@ -52,6 +65,8 @@ export interface Sequence {
   /** The rows from the top to the bottom: every call, and the returns where they happen. */
   rows: SequenceRow[];
   groups: SequenceGroup[];
+  /** The activation bars, outer bars before the bars inside them. */
+  activations: SequenceActivation[];
   /**
    * The depth of the deepest end of any step (0 for a top-level node). A sequence built with
    * a smaller `maxDepth` shows fewer, larger participants.
@@ -86,12 +101,26 @@ function orderedCalls(index: MapIndex, links: readonly MapLink[], marks: LinkMar
 }
 
 /**
- * Decides where each return goes.
+ * The last call of the work that a call starts: the position in `steps` after which the
+ * callee is done.
  *
- * A callee returns when its work is done. Its work is the run of calls that directly follow
- * and that start from it, or from something it called and waits for. A call that does not
- * wait (`async`) is part of the caller's work, but what its target does afterwards is not.
- * The first call that starts from somewhere else ends the run.
+ * A callee's work is the run of calls that directly follow and that start from it, or from
+ * something it called and waits for. A call that does not wait (`async`) is part of the
+ * caller's work, but what its target does afterwards is not. The first call that starts
+ * from somewhere else ends the run.
+ */
+function workEnd(steps: readonly SequenceStep[], position: number): number {
+  const busy = new Set<number>([steps[position]!.to]);
+  let last = position;
+  while (last + 1 < steps.length && busy.has(steps[last + 1]!.from)) {
+    last++;
+    if (!steps[last]!.async) busy.add(steps[last]!.to);
+  }
+  return last;
+}
+
+/**
+ * Decides where each return goes: directly after the last call of the callee's work.
  *
  * @returns The rows: every call in order, each followed by the returns that happen after it.
  *   When several calls end at the same place, the innermost returns first.
@@ -102,12 +131,7 @@ function placeReturns(steps: readonly SequenceStep[]): SequenceRow[] {
   steps.forEach((step, position) => {
     // A call inside one participant has nowhere to return to.
     if (step.returns === null || step.from === step.to) return;
-    const busy = new Set<number>([step.to]);
-    let last = position;
-    while (last + 1 < steps.length && busy.has(steps[last + 1]!.from)) {
-      last++;
-      if (!steps[last]!.async) busy.add(steps[last]!.to);
-    }
+    const last = workEnd(steps, position);
     const list = returnsAfter.get(last);
     if (list) list.push(position);
     else returnsAfter.set(last, [position]);
@@ -121,6 +145,47 @@ function placeReturns(steps: readonly SequenceStep[]): SequenceRow[] {
     }
   });
   return rows;
+}
+
+/**
+ * The activation bars: one per call between two participants, on the callee's lifeline.
+ *
+ * A bar ends at the return of the call; without a return, at the row of the last call of
+ * the callee's work (`workEnd`), so a call with no work of its own gets a bar of one row.
+ * A bar that starts while another bar of the same column is open lies inside it, one step
+ * deeper. A call inside one participant gets no bar of its own: the same rule would spread
+ * it over everything its participant does afterwards.
+ */
+function placeActivations(
+  steps: readonly SequenceStep[],
+  rows: readonly SequenceRow[],
+): SequenceActivation[] {
+  const callRow: number[] = [];
+  const returnRow: number[] = [];
+  rows.forEach((row, position) => {
+    (row.isReturn ? returnRow : callRow)[row.step] = position;
+  });
+  const bars: SequenceActivation[] = [];
+  steps.forEach((step, position) => {
+    if (step.from === step.to) return;
+    const lastRow = returnRow[position] ?? callRow[workEnd(steps, position)]!;
+    bars.push({ column: step.to, firstRow: callRow[position]!, lastRow, depth: 0 });
+  });
+  // Outer bars first: by start, and of two bars with the same start the longer one.
+  bars.sort((a, b) => a.firstRow - b.firstRow || b.lastRow - a.lastRow);
+  bars.forEach((bar, position) => {
+    // The bars of the same column that are still open where this one starts.
+    const open = bars
+      .slice(0, position)
+      .filter(
+        (other) =>
+          other.column === bar.column &&
+          other.firstRow <= bar.firstRow &&
+          other.lastRow >= bar.firstRow,
+      );
+    bar.depth = open.length === 0 ? 0 : Math.max(...open.map((other) => other.depth)) + 1;
+  });
+  return bars;
 }
 
 /**
@@ -185,7 +250,8 @@ export function buildSequence(
       returns: typeof link.returns === "string" ? link.returns : null,
     };
   });
-  return { participants, steps, rows: placeReturns(steps), groups, deepest };
+  const rows = placeReturns(steps);
+  return { participants, steps, rows, groups, activations: placeActivations(steps, rows), deepest };
 }
 
 /**

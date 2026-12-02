@@ -79,6 +79,7 @@ test("a limit outside the range is brought into it, and no steps give an empty s
     steps: [],
     rows: [],
     groups: [],
+    activations: [],
     deepest: 0,
   });
 });
@@ -170,6 +171,77 @@ test("what happens behind a call that does not wait does not delay the return", 
 
 test("a call without a return, and a call inside one participant, get no return row", () => {
   expect(flat([{ call: "a>b" }, { call: "b>b", returns: "x" }])).toEqual(["a>b", "b>b"]);
+});
+
+// ---- Activation bars -------------------------------------------------------------
+
+/** The bars of a flat sequence as text: "name rows first-last" and "+depth" when nested. */
+function bars(calls: Array<{ call: string; returns?: string; async?: boolean }>) {
+  const ids = [...new Set(calls.flatMap(({ call }) => call.split(">")))];
+  const map: CompiledMap = {
+    version: 1,
+    nodes: ids.map((id) => n(id)),
+    links: calls.map(({ call, returns, async }, position) => {
+      const [from, to] = call.split(">") as [string, string];
+      return { from, to, step: position + 1, returns, async };
+    }),
+  };
+  const marks: LinkMarks = {
+    flags: new Uint8Array(calls.length).fill(1),
+    steps: Float64Array.from(calls, (_, position) => position + 1),
+  };
+  const sequence = buildSequence(buildIndex(map), map.links!, marks);
+  return sequence.activations.map(
+    (bar) =>
+      `${ids[sequence.participants[bar.column]!]} ${bar.firstRow}-${bar.lastRow}` +
+      (bar.depth > 0 ? ` +${bar.depth}` : ""),
+  );
+}
+
+test("a callee is busy from the call to its return", () => {
+  // Rows: web>api, api>db, api>bank, api<bank, web<api.
+  expect(
+    bars([
+      { call: "web>api", returns: "201" },
+      { call: "api>db" },
+      { call: "api>bank", returns: "code" },
+    ]),
+  ).toEqual(["api 0-4", "db 1-1", "bank 2-3"]);
+});
+
+test("without a return, a bar ends at the last call of the callee's work", () => {
+  // Rows: a>b, b>c, c>d, a>e. The work of b ends with c>d; e does nothing more.
+  expect(bars([{ call: "a>b" }, { call: "b>c" }, { call: "c>d" }, { call: "a>e" }])).toEqual([
+    "b 0-2",
+    "c 1-2",
+    "d 2-2",
+    "e 3-3",
+  ]);
+});
+
+test("a call back into a busy participant gets a bar inside its bar", () => {
+  // Rows: a>b, b>c, c>b, then the returns of c>b, b>c and a>b. b is still busy for a when c
+  // calls it back, so the second bar of b lies inside the first.
+  expect(
+    bars([
+      { call: "a>b", returns: "" },
+      { call: "b>c", returns: "" },
+      { call: "c>b", returns: "" },
+    ]),
+  ).toEqual(["b 0-5", "c 1-4", "b 2-3 +1"]);
+});
+
+test("a call that does not wait does not keep its caller busy, and a self call has no bar", () => {
+  // Rows: web>api, api>topic, web<api, topic>mailer, mailer>mailer. The topic waits for the
+  // mailer, so the mailer's own call is still part of the topic's work.
+  expect(
+    bars([
+      { call: "web>api", returns: "accepted" },
+      { call: "api>topic", async: true },
+      { call: "topic>mailer" },
+      { call: "mailer>mailer" },
+    ]),
+  ).toEqual(["api 0-2", "topic 1-4", "mailer 3-4"]);
 });
 
 // ---- Groups ----------------------------------------------------------------------

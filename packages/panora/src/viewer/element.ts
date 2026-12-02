@@ -408,6 +408,7 @@ canvas.over-node { cursor: pointer; }
 [part="sequence"] svg .name { font-weight: 600; }
 [part="sequence"] svg .lifeline { stroke: currentColor; stroke-opacity: 0.3; stroke-dasharray: 4 4; }
 [part="sequence"] svg .participant rect { fill: var(--_surface); stroke: var(--_border); }
+[part="sequence"] svg .activation { fill: var(--_surface); stroke: currentColor; stroke-opacity: 0.45; }
 [part="sequence"] svg .arrow { stroke: var(--_accent); stroke-width: 1.5; fill: none; }
 [part="sequence"] svg .head { fill: var(--_accent); }
 [part="sequence"] svg .head-open { fill: none; stroke: var(--_accent); stroke-width: 1.5; }

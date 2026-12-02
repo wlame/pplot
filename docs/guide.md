@@ -327,6 +327,11 @@ When the view shows more than the overview level, the participants of one contai
 classes of one service, the topics of one broker) stand next to each other in a box with
 the container's name.
 
+A narrow bar on a lifeline (an activation bar) shows how long a participant is busy with a
+call: from the call to its return, or, without a return, to the last call of its work. A
+call back into a participant that is still busy gets a second bar inside the first. The
+bars follow from `returns` and `async`; there is nothing else to write.
+
 Rules for scenarios:
 
 - Write a scenario as `steps` under its tag. Each step is a full link (all fields of
@@ -794,14 +799,4 @@ nodes:
         label: Orders database
         tags: [team/orders]
         children:
-          - { id: orders, kind: table }
-          - { id: order_lines, kind: table }
-      - id: kafka
-        kind: queue
-        label: Kafka
-        tags: [team/platform]
-        children:
-          - { id: order-events, kind: topic }
-links:
-  - { from: shop/orders/web/OrderController, to: shop/orders-db/order_lines, kind: writes }
 ```
