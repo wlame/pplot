@@ -127,6 +127,12 @@ complete map in the docs against the source schema.
   them when drawing (`laneBands`); the strategy returns one extra rectangle, the room it
   needs, so that the title strips of the lanes fit into the container.
 
+- **The command line is a table.** `packages/panora-cli/src/commands.ts` describes every
+  command (`COMMANDS`: arguments, options, output, side effects, notes, examples marked
+  correct or wrong). `--help`, `--llm-help` and `--llm-help=json` are made from it, and
+  `checkArgs` checks every command line against it before `cli.ts` runs the command. Add a
+  command or an option there; the tests check every example against `checkArgs` and that
+  the field reference of `--llm-help` covers the source schema.
 - **The formats have JSON Schemas, built from code.** `packages/panora-cli/src/schema.ts`
   builds the schema of the source files and the one of the compiled map from the code's
   tables (`TONES`, `MARKS`, `SHAPES`, `SURFACES` in `core/kinds.ts`, `STATUS_LABELS`,

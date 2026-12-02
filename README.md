@@ -129,6 +129,10 @@ participants (default: the overview level), `--theme=dark` the dark look. In the
 "Download SVG" in the bar of the sequence view saves the picture that is shown, and
 `map.exportSequence()` returns it as text.
 
+`just panora --llm-help` prints one self-contained guide for coding agents: every command
+with correct and wrong examples, every field of the format, a complete example map and the
+common mistakes. `--llm-help=json` gives the same facts as data.
+
 ## Writing a map
 
 Two JSON Schemas describe the formats: `schemas/panora-source.schema.json` for the YAML

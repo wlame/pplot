@@ -23,6 +23,7 @@ All commands run in Docker through `just`; nothing is installed on the host.
 - `just html <root.yaml> [<page.html>]`: one self-contained page, no server needed.
 - `just panora sequence <root.yaml> --tag=<scenario> --out=<file.svg>`: a scenario as a sequence diagram.
 - `just panora schema source|map`: print a schema. `just panora config`: print every viewer setting.
+- `just panora --llm-help`: one self-contained guide for agents (commands with correct and wrong examples, every field, an example map, common mistakes); `--llm-help=json` gives the same as data.
 
 ## Optional
 

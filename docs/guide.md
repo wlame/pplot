@@ -68,6 +68,9 @@ just panora config
   the one of the compiled JSON; `--out=<file>` writes it to a file. The repository has both in `schemas/`, and the package
   ships them (`panora/schemas/panora-source.schema.json`).
 - `panora config` prints every setting with its default.
+- `panora --llm-help` prints a self-contained guide for agents: the commands with correct
+  and wrong examples, a reference of every field (made from the schema), an example map and
+  the common mistakes. `--llm-help=json` gives the same facts as data. `--help` is short.
 - In this repository: `just samples` compiles every map in `samples/` to JSON and HTML in
   `out/`; `just schemas` writes the schemas again after the format changed; `just dev`
   serves the demo page at http://localhost:5173, which compiles `samples/<name>/panora.yaml`

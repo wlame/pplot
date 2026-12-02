@@ -1,11 +1,13 @@
 #!/usr/bin/env bun
 /**
- * The `panora` command.
+ * The `panora` command. The commands, their options and their help texts are described in
+ * `commands.ts`; this file runs them.
  *
  *   panora compile <root.yaml> --out=<map.json> [--html=<page.html>] [--config=<file>] [--no-layout]
  *   panora sequence <root.yaml> --tag=<tag> [--depth=<n>] [--theme=light|dark] [--out=<file.svg>]
  *   panora schema source|map [--out=<file>]
  *   panora config
+ *   panora --help | --llm-help[=json]
  *
  * It needs the Bun runtime, which provides the YAML parser and the bundler.
  */
@@ -19,38 +21,19 @@ import {
 } from "../../panora/src/core/index";
 import { sequenceSvg } from "../../panora/src/viewer/sequence-export";
 import { DARK_THEME, LIGHT_THEME } from "../../panora/src/viewer/theme";
+import {
+  checkArgs,
+  EXIT_MAP_ERRORS,
+  EXIT_OK,
+  EXIT_USAGE,
+  llmHelp,
+  llmHelpJson,
+  parseArgs,
+  usageText,
+} from "./commands";
 import { type CompilerHost, compileMap, formatProblems } from "./compile";
 import { buildHtmlPage } from "./html";
 import { mapSchema, type Schema, sourceSchema } from "./schema";
-
-const USAGE = `Usage:
-  panora compile <root.yaml> --out=<map.json> [--html=<page.html>] [--config=<settings.yaml>] [--no-layout]
-  panora sequence <root.yaml> --tag=<tag> [--depth=<n>] [--theme=light|dark] [--out=<file.svg>]
-  panora schema source|map [--out=<file>]
-                    The JSON Schema of the source files (YAML) or of the compiled map (JSON).
-  panora config     Print every viewer setting with its default, as a YAML settings file.
-
-Options of compile:
-  --out=<file>    Write the compiled map as JSON.
-  --html=<file>   Write one self-contained HTML page with the viewer and the map.
-  --config=<file> Viewer settings (YAML) that win over the "config" section of the root file.
-  --no-layout     Leave the layout out of the JSON; the viewer then computes it when loading.
-
-Options of sequence (the picture of a scenario, as the viewer's sequence view shows it):
-  --tag=<tag>     The scenario: a tag on numbered links. Several: --tag=a,b. A tag covers the tags below it.
-  --depth=<n>     The level of the participants: 0 is the top level of the map. Default: the
-                  coarsest level with two participants (for example the services).
-  --theme=<look>  light (default) or dark.
-  --out=<file>    Write the SVG to a file. Without it, the SVG is printed.
-  --config=<file> Viewer settings (YAML); the "sequence" section sets column width and row height.
-
-  --help          Show this text.
-
-Exit codes: 0 success, 1 the map has errors, 2 wrong usage.`;
-
-const EXIT_OK = 0;
-const EXIT_MAP_ERRORS = 1;
-const EXIT_USAGE = 2;
 
 /** A compiler host that reads files from one folder and refuses anything outside it. */
 export function folderHost(folder: string): CompilerHost {
@@ -86,13 +69,6 @@ async function bundleViewer(): Promise<string> {
   return output.text();
 }
 
-/** The options each command accepts. */
-const OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
-  compile: new Set(["out", "html", "config", "no-layout"]),
-  sequence: new Set(["tag", "depth", "theme", "out", "config"]),
-  schema: new Set(["out"]),
-};
-
 /** The schemas `panora schema` prints, by the name on the command line. */
 const SCHEMAS: Readonly<Record<string, () => Schema>> = { source: sourceSchema, map: mapSchema };
 
@@ -103,10 +79,6 @@ async function runSchema(
   print: (text: string) => void,
   printError: (text: string) => void,
 ): Promise<number> {
-  if (!Object.hasOwn(SCHEMAS, which)) {
-    printError(`Give "source" (the YAML files) or "map" (the compiled JSON), not "${which}".`);
-    return EXIT_USAGE;
-  }
   const text = JSON.stringify(SCHEMAS[which]!(), null, 2);
   const out = flags.get("out");
   if (!out) {
@@ -168,11 +140,6 @@ async function runCompile(
 ): Promise<number> {
   const out = flags.get("out");
   const html = flags.get("html");
-  if (!out && !html) {
-    printError("Give --out=<file> or --html=<file>.");
-    printError(USAGE);
-    return EXIT_USAGE;
-  }
   const compiled = compileRoot(rootFile, flags, printError);
   if (typeof compiled === "number") return compiled;
   const { map } = compiled;
@@ -211,23 +178,11 @@ async function runSequence(
   print: (text: string) => void,
   printError: (text: string) => void,
 ): Promise<number> {
+  // The values were checked against the table of commands (`checkArgs`).
   const tags = (flags.get("tag") ?? "").split(",").map(normalizeTag).filter(Boolean);
   const depthText = flags.get("depth");
   const depth = depthText === undefined ? null : Number(depthText);
   const themeName = flags.get("theme") ?? "light";
-  const wrong =
-    tags.length === 0
-      ? "Give --tag=<tag>: the scenario to draw."
-      : depth !== null && !(Number.isInteger(depth) && depth >= 0)
-        ? "--depth must be a whole number, 0 or more."
-        : !Object.hasOwn(THEMES, themeName)
-          ? "--theme must be light or dark."
-          : null;
-  if (wrong) {
-    printError(wrong);
-    printError(USAGE);
-    return EXIT_USAGE;
-  }
   const compiled = compileRoot(rootFile, flags, printError);
   if (typeof compiled === "number") return compiled;
   const { map } = compiled;
@@ -260,42 +215,49 @@ async function runSequence(
   return EXIT_OK;
 }
 
+/** The function that runs each command, by its name in the table of commands. */
+type Runner = (
+  positional: string[],
+  flags: ReadonlyMap<string, string>,
+  print: (text: string) => void,
+  printError: (text: string) => void,
+) => Promise<number>;
+
+const RUNNERS: Readonly<Record<string, Runner>> = {
+  compile: (positional, flags, print, printError) =>
+    runCompile(positional[0]!, flags, print, printError),
+  sequence: (positional, flags, print, printError) =>
+    runSequence(positional[0]!, flags, print, printError),
+  schema: (positional, flags, print, printError) =>
+    runSchema(positional[0]!, flags, print, printError),
+  config: async (_positional, _flags, print) => {
+    print(describeConfig().trimEnd());
+    return EXIT_OK;
+  },
+};
+
 /** Runs the command. Returns the exit code. Output goes through the two functions given. */
 export async function main(
   args: string[],
   print: (text: string) => void = console.log,
   printError: (text: string) => void = console.error,
 ): Promise<number> {
-  const flags = new Map<string, string>();
-  const positional: string[] = [];
-  for (const arg of args) {
-    if (arg.startsWith("--")) {
-      const cut = arg.indexOf("=");
-      flags.set(cut < 0 ? arg.slice(2) : arg.slice(2, cut), cut < 0 ? "" : arg.slice(cut + 1));
-    } else {
-      positional.push(arg);
-    }
-  }
-  if (flags.has("help") || positional.length === 0) {
-    print(USAGE);
-    return flags.has("help") ? EXIT_OK : EXIT_USAGE;
-  }
-  if (positional[0] === "config" && positional.length === 1 && flags.size === 0) {
-    print(describeConfig().trimEnd());
+  const { flags, positional } = parseArgs(args);
+  if (flags.has("llm-help")) {
+    print((flags.get("llm-help") === "json" ? llmHelpJson() : llmHelp()).trimEnd());
     return EXIT_OK;
   }
-  const [command, rootFile] = positional;
-  const known = command !== undefined && Object.hasOwn(OPTIONS, command) ? OPTIONS[command]! : null;
-  const unknown = known ? [...flags.keys()].filter((name) => !known.has(name)) : [];
-  if (!known || !rootFile || positional.length > 2 || unknown.length > 0) {
-    if (unknown.length > 0) printError(`Unknown option: --${unknown[0]}`);
-    printError(USAGE);
+  if (flags.has("help") || positional.length === 0) {
+    print(usageText());
+    return flags.has("help") ? EXIT_OK : EXIT_USAGE;
+  }
+  const checked = checkArgs(args);
+  if ("error" in checked) {
+    printError(checked.error);
+    printError(usageText());
     return EXIT_USAGE;
   }
-  if (command === "schema") return runSchema(rootFile, flags, print, printError);
-  return command === "sequence"
-    ? runSequence(rootFile, flags, print, printError)
-    : runCompile(rootFile, flags, print, printError);
+  return RUNNERS[checked.command.name]!(checked.positional, checked.flags, print, printError);
 }
 
 // True only when this file is run as a program, not when a test imports it.
