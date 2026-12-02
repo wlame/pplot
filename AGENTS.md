@@ -64,7 +64,13 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   Blocks are stored on the tag by step range (`TagDef.blocks`, written as `block:` entries
   in `steps`); `placeBlocks` maps them to rows, counting only steps whose link carries the
   tag, since two scenarios can share step numbers. The view gives rows extra room above a
-  block's first row and branches (`rowPositions`), so row positions are not uniform. `viewer/sequence-view.ts` draws them as SVG in an overlay
+  block's first row and branches (`rowPositions`), so row positions are not uniform.
+  One build path serves the view, the "Download SVG" button and `panora sequence`:
+  `scenarioSequence` (core) gives the sequence and blocks for a set of tags,
+  `describeSequence` the texts, and `buildSequenceView` writes through `SvgNode`, which is
+  a DOM element in the viewer and an `SvgText` (`viewer/svg-text.ts`, escaped markup) for a
+  file (`viewer/sequence-export.ts`). The style rules of the picture come from
+  `sequenceCss`: the element fills them with its CSS variables, a file with the colours. `viewer/sequence-view.ts` draws them as SVG in an overlay
   (`part="sequence"`), not on the canvas: the picture scrolls, its text is real text, and
   its items take keyboard focus. All text goes in through `textContent`.
 - **Perspectives are presets, not modes.** `core/perspectives.ts` reads the `perspectives`
@@ -135,7 +141,8 @@ Everything runs in Docker through `just`. There is no JavaScript runtime on the 
 not install one.
 
 - `just deps`, `just dev` (demo at http://localhost:5173), `just test [path]`, `just ci`,
-  `just check` (adds coverage), `just panora compile <root.yaml> --out=<file>`.
+  `just check` (adds coverage), `just panora compile <root.yaml> --out=<file>`,
+  `just panora sequence <root.yaml> --tag=<tag> --out=<file.svg>`.
 - `just fmt` before `just ci`: the formatter is a gate.
 - `just pack` makes the tarball; `just release X.Y.Z` and `just bump patch|minor|major` tag a
   release and print the publish commands. The version comes from the git tag

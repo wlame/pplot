@@ -53,9 +53,9 @@ import {
   siblingLinks,
 } from "../core/links";
 import { hiddenKindsOf, type Perspective, readPerspectives } from "../core/perspectives";
-import { buildSequence, overviewDepth, placeBlocks, readBlocks } from "../core/sequence";
+import { scenarioSequence } from "../core/sequence";
 import { ownerOf, STATUS_LABELS, statusOf } from "../core/status";
-import { buildTagTree, isChosen, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
+import { buildTagTree, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
 import { buildIndex, labelOf, lowestCommonAncestor, type MapIndex, ROOT } from "../core/tree";
 import type {
   CompiledMap,
@@ -70,7 +70,8 @@ import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
 import { CrumbMenu } from "./crumb-menu";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
-import { buildSequenceView } from "./sequence-view";
+import { sequenceSvg } from "./sequence-export";
+import { buildSequenceView, describeSequence, SVG_NS, sequenceCss } from "./sequence-view";
 import { type ArrowShape, arrowAt, drawLinks, type EdgeLabel, edgeLabelAt } from "./render-links";
 import { TreeMirror, VISUALLY_HIDDEN } from "./mirror";
 import { observeSurface } from "./surface";
@@ -402,24 +403,16 @@ canvas.over-node { cursor: pointer; }
 [part="sequence"] .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-block-end: 1px solid var(--_border); }
 [part="sequence"] .bar h2 { flex: 1; min-inline-size: 120px; margin: 0; font-size: var(--text-large); font-weight: 600; }
 [part="sequence"] .scroller { flex: 1; overflow: auto; }
-[part="sequence"] svg { display: block; margin-inline: auto; font: var(--text-small) var(--_font); }
-[part="sequence"] svg text { dominant-baseline: middle; fill: currentColor; }
-[part="sequence"] svg .place { opacity: 0.65; font-size: var(--text-tiny); }
-[part="sequence"] svg .name { font-weight: 600; }
-[part="sequence"] svg .lifeline { stroke: currentColor; stroke-opacity: 0.3; stroke-dasharray: 4 4; }
-[part="sequence"] svg .participant rect { fill: var(--_surface); stroke: var(--_border); }
-[part="sequence"] svg .block rect, [part="sequence"] svg .block .tab { fill: none; stroke: currentColor; stroke-opacity: 0.5; }
-[part="sequence"] svg .block .divider { stroke: currentColor; stroke-opacity: 0.5; stroke-dasharray: 5 4; }
-[part="sequence"] svg .block-kind { font-size: var(--text-tiny); font-weight: 600; }
-[part="sequence"] svg .block-label { font-size: var(--text-tiny); font-style: italic; opacity: 0.8; }
-[part="sequence"] svg .activation { fill: var(--_surface); stroke: currentColor; stroke-opacity: 0.45; }
-[part="sequence"] svg .arrow { stroke: var(--_accent); stroke-width: 1.5; fill: none; }
-[part="sequence"] svg .head { fill: var(--_accent); }
-[part="sequence"] svg .head-open { fill: none; stroke: var(--_accent); stroke-width: 1.5; }
-[part="sequence"] svg .return .arrow { stroke-dasharray: 5 4; }
-[part="sequence"] svg .return .caption { font-style: italic; opacity: 0.8; }
-[part="sequence"] svg .group rect { fill: var(--_accent); fill-opacity: 0.05; stroke: currentColor; stroke-opacity: 0.25; }
-[part="sequence"] svg .group-label { font-size: var(--text-tiny); font-weight: 600; opacity: 0.75; cursor: pointer; }
+[part="sequence"] svg { display: block; margin-inline: auto; }
+${sequenceCss('[part="sequence"] svg', {
+  surface: "var(--_surface)",
+  border: "var(--_border)",
+  accent: "var(--_accent)",
+  font: "var(--_font)",
+  small: "var(--text-small)",
+  tiny: "var(--text-tiny)",
+})}
+[part="sequence"] svg .group-label { cursor: pointer; }
 [part="sequence"] svg .group-label:hover { text-decoration: underline; }
 [part="sequence"] svg text:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
 [part="sequence"] svg .step, [part="sequence"] svg .participant { cursor: pointer; }
@@ -981,6 +974,22 @@ export class PanoraMapElement extends BaseElement {
    */
   showSequence(): boolean {
     return this.#renderSequence();
+  }
+
+  /**
+   * The sequence of the scenario in focus as an SVG file: the same picture as the sequence
+   * view, at the same level, with the colours of the theme in force written into it. Null
+   * when the tags in focus mark no links with step numbers. The sequence need not be open.
+   * @example const svg = map.exportSequence(); if (svg) save("checkout.svg", svg);
+   */
+  exportSequence(): string | null {
+    if (!this.#map) return null;
+    return sequenceSvg(this.#map, {
+      tags: this.#tags,
+      depth: this.#sequenceDepth,
+      theme: this.#theme,
+      settings: this.#config.sequence,
+    });
   }
 
   /** Goes back from the sequence to the map. */
@@ -2038,30 +2047,23 @@ export class PanoraMapElement extends BaseElement {
    */
   #renderSequence(): boolean {
     const scene = this.#scene;
-    const marks = this.#tagMarks?.links;
+    const map = this.#map;
     const box = this.#sequenceBox;
-    const links = this.#map?.links ?? [];
-    // Without a choice by the reader, the sequence opens at its overview level.
-    const overview = scene && marks ? overviewDepth(scene.index, links, marks) : 0;
-    const sequence =
-      scene && marks
-        ? // Below the overview level, participants are grouped by their overview container.
-          buildSequence(scene.index, links, marks, this.#sequenceDepth ?? overview, overview)
-        : null;
-    if (!scene || !sequence || sequence.steps.length === 0) {
+    const scenario =
+      scene && map ? scenarioSequence(scene.index, map, this.#tags, this.#sequenceDepth) : null;
+    if (!scene || !map || !scenario) {
       this.hideSequence();
       return false;
     }
+    const { sequence, overview } = scenario;
     const { index } = scene;
+    const links = map.links ?? [];
     box.replaceChildren();
     box.hidden = false;
 
-    // The bar: what is shown, how detailed, and the way back.
+    // The bar: what is shown, how detailed, the picture as a file, and the way back.
     const bar = this.#add(box, "div", "", "bar");
-    const titles = [...this.#tags]
-      .sort()
-      .map((tag) => scene.tagTree.tags[scene.tagTree.ixById.get(tag)!]!.label);
-    this.#add(bar, "h2", titles.join(" · "));
+    this.#add(bar, "h2", this.#scenarioTitle());
     const depth = Math.min(this.#sequenceDepth ?? overview, sequence.deepest);
     const setDepth = (next: number) => {
       this.#sequenceDepth = next;
@@ -2084,6 +2086,9 @@ export class PanoraMapElement extends BaseElement {
     more.classList.add("more");
     more.title = "Show the exact items that take part";
     more.disabled = depth >= sequence.deepest;
+    const download = this.#addChip(bar, "Download SVG", null, true, () => this.#downloadSequence());
+    download.classList.add("download");
+    download.title = "Save this picture as an SVG file";
     const back = this.#addChip(bar, "Back to the map", null, true, () =>
       this.#closeSequenceByReader(),
     );
@@ -2093,57 +2098,52 @@ export class PanoraMapElement extends BaseElement {
       this.hideSequence();
       void this.#flyToNode(node, true);
     };
-    const picture = buildSequenceView({
-      sequence,
-      settings: this.#config.sequence,
-      participants: sequence.participants.map((ix) => {
-        const node = index.nodes[ix]!;
-        const parent = index.parent[ix]!;
-        return {
-          label: labelOf(node),
-          place: parent === ROOT ? "" : labelOf(index.nodes[parent]!),
-          color: this.#theme.tones[kindOf(scene.kinds, node, index.children[ix]!.length > 0).tone],
-        };
-      }),
-      rows: sequence.rows.map((row) => {
-        const step = sequence.steps[row.step]!;
-        const link = links[step.link]!;
-        const from = labelOf(index.nodes[sequence.participants[step.from]!]!);
-        const to = labelOf(index.nodes[sequence.participants[step.to]!]!);
-        if (row.isReturn) {
-          const back = step.returns ?? "";
-          return {
-            caption: back,
-            description: `${to} returns${back === "" ? "" : ` ${back}`} to ${from}.`,
-          };
-        }
-        const caption = link.label ?? link.protocol ?? link.kind ?? "";
-        const what = caption === "" ? "" : `: ${caption}`;
-        const waits = step.async ? " The caller does not wait." : "";
-        const note = link.description ? ` ${link.description}` : "";
-        return { caption, description: `${from} → ${to}${what}.${waits}${note}` };
-      }),
-      groups: sequence.groups.map((group) => labelOf(index.nodes[group.node]!)),
-      // The blocks of every tag in focus, and of the tags below them.
-      blocks: placeBlocks(
+    const picture = buildSequenceView(
+      {
         sequence,
-        links,
-        (this.#map?.tags ?? [])
-          .filter((tag) => typeof tag.id === "string" && isChosen(normalizeTag(tag.id), this.#tags))
-          .flatMap((tag) => readBlocks(tag).map((block) => ({ tag: normalizeTag(tag.id), block }))),
-      ),
-      onParticipant: (position) => leaveTo(sequence.participants[position]!),
-      onGroup: (position) => leaveTo(sequence.groups[position]!.node),
-      onRow: (position) => {
-        const link = links[sequence.steps[sequence.rows[position]!.step]!.link]!;
-        const from = index.ixById.get(link.from)!;
-        const to = index.ixById.get(link.to)!;
-        leaveTo(lowestCommonAncestor(index, from, to));
+        blocks: scenario.blocks,
+        settings: this.#config.sequence,
+        ...describeSequence(index, scene.kinds, links, sequence, this.#theme),
+        onParticipant: (position) => leaveTo(sequence.participants[position]!),
+        onGroup: (position) => leaveTo(sequence.groups[position]!.node),
+        onRow: (position) => {
+          const link = links[sequence.steps[sequence.rows[position]!.step]!.link]!;
+          const from = index.ixById.get(link.from)!;
+          const to = index.ixById.get(link.to)!;
+          leaveTo(lowestCommonAncestor(index, from, to));
+        },
       },
-    });
+      (name) => document.createElementNS(SVG_NS, name),
+    );
     const scroller = this.#add(box, "div", "", "scroller");
     scroller.append(picture);
     return true;
+  }
+
+  /** The labels of the tags in focus, as the title of the sequence. */
+  #scenarioTitle(): string {
+    const tree = this.#scene?.tagTree;
+    if (!tree) return "";
+    return [...this.#tags]
+      .sort()
+      .map((tag) => tree.tags[tree.ixById.get(tag)!]?.label ?? tag)
+      .join(" · ");
+  }
+
+  /** Saves the sequence that is shown as an SVG file, named after the scenario. */
+  #downloadSequence(): void {
+    const text = this.exportSequence();
+    if (text === null) return;
+    // The name keeps letters, digits and dashes only: map text never reaches a path as is.
+    const name = this.#scenarioTitle()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
+    link.download = `${name.replace(/^-+|-+$/g, "") || "sequence"}.svg`;
+    link.click();
+    // The address is only needed for the click; free it once the browser has taken it.
+    setTimeout(() => URL.revokeObjectURL(link.href), 0);
   }
 
   /** Builds the legend: link kinds and tags as chips, and a key for the kind marks. */

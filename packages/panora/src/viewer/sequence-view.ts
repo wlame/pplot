@@ -2,13 +2,21 @@
  * Draws a sequence (see `core/sequence.ts`) as an SVG picture: one column per participant,
  * time from the top to the bottom, one arrow per call or return.
  *
- * Every text from the map is set with `textContent`. Nothing is ever parsed as markup.
+ * The picture is built through `SvgNode`: real DOM elements in the viewer, or `SvgText`
+ * nodes that give the markup of a file (`sequence-export.ts`). Every text from the map is
+ * set with `textContent`. Nothing is ever parsed as markup.
  */
 import type { SequenceConfig } from "../core/config";
+import { kindOf } from "../core/kinds";
 import type { Sequence, SequenceBlock } from "../core/sequence";
 import { truncateToWidth } from "../core/text";
+import { labelOf, type MapIndex, ROOT } from "../core/tree";
+import type { MapLink, ResolvedKind } from "../core/types";
+import type { SvgNode } from "./svg-text";
+import type { Theme } from "./theme";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
+/** The namespace of SVG elements, for `document.createElementNS`. */
+export const SVG_NS = "http://www.w3.org/2000/svg";
 /** Space around the picture, and the height of a participant's box. */
 const MARGIN_PX = 24;
 const HEAD_HEIGHT_PX = 44;
@@ -68,28 +76,26 @@ export interface SequenceViewInput {
   /** Frames around parts of the scenario: loops, options, branches. */
   blocks?: readonly SequenceBlock[];
   settings: SequenceConfig;
-  /** Called with the position of a participant, a row or a group when the reader activates it. */
-  onParticipant(position: number): void;
-  onRow(position: number): void;
-  onGroup(position: number): void;
+  /**
+   * Called with the position of a participant, a row or a group when the reader activates
+   * it. Without them (a picture for a file) nothing is a button.
+   */
+  onParticipant?(position: number): void;
+  onRow?(position: number): void;
+  onGroup?(position: number): void;
 }
 
-function svg<K extends keyof SVGElementTagNameMap>(
-  name: K,
-  attributes: Record<string, string | number> = {},
-): SVGElementTagNameMap[K] {
-  const element = document.createElementNS(SVG_NS, name);
-  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
-  return element;
-}
+/** Makes an element with attributes. */
+type Make<T> = (name: string, attributes?: Record<string, string | number>) => T;
 
 /** Cuts a text to a width in pixels, by an estimate of the character width. */
 function fit(text: string, widthPx: number, fontPx = FONT_PX): string {
   return truncateToWidth(text, widthPx, (part) => [...part].length * fontPx * CHAR_WIDTH_SHARE);
 }
 
-/** Makes an element act as a button for the mouse and the keyboard. */
-function activate(element: SVGElement, label: string, action: () => void): void {
+/** Makes an element act as a button for the mouse and the keyboard, when there is an action. */
+function activate<T>(element: SvgNode<T>, label: string, action: (() => void) | undefined): void {
+  if (!action) return;
   element.setAttribute("tabindex", "0");
   element.setAttribute("role", "button");
   element.setAttribute("aria-label", label);
@@ -103,7 +109,7 @@ function activate(element: SVGElement, label: string, action: () => void): void 
 }
 
 /** An arrow-head marker. An open head is two lines; a filled head is a triangle. */
-function headMarker(id: string, open: boolean): SVGMarkerElement {
+function headMarker<T extends SvgNode<T>>(svg: Make<T>, id: string, open: boolean): T {
   const marker = svg("marker", {
     id,
     viewBox: "0 0 10 10",
@@ -164,7 +170,8 @@ const BLOCK_NAMES: Readonly<Record<SequenceBlock["kind"], string>> = {
  *
  * Blocks that start or end on the same row are stacked: the outer one gets the outer band.
  */
-function blockFrame(
+function blockFrame<T extends SvgNode<T>>(
+  svg: Make<T>,
   block: SequenceBlock,
   blocks: readonly SequenceBlock[],
   place: {
@@ -173,7 +180,7 @@ function blockFrame(
     columnWidth: number;
     rowHeight: number;
   },
-): SVGGElement {
+): T {
   const { centre, rowY, columnWidth, rowHeight } = place;
   // Blocks that start on the same row and lie inside this one take the bands below its band.
   const innerStarting = blocks.filter(
@@ -235,7 +242,15 @@ function blockFrame(
  * Builds the picture. The caller puts it into a scrolling box: a long scenario is taller
  * than the view, and a scenario with many participants is wider.
  */
-export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
+export function buildSequenceView<T extends SvgNode<T>>(
+  input: SequenceViewInput,
+  create: (name: string) => T,
+): T {
+  const svg = (name: string, attributes: Record<string, string | number> = {}): T => {
+    const element = create(name);
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
+    return element;
+  };
   const { sequence, settings } = input;
   const columnWidth = settings.columnWidth;
   const rowHeight = settings.rowHeight;
@@ -258,7 +273,7 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     "aria-label": "Sequence of the scenario",
   });
   const defs = svg("defs");
-  defs.append(headMarker(HEAD_FILLED, false), headMarker(HEAD_OPEN, true));
+  defs.append(headMarker(svg, HEAD_FILLED, false), headMarker(svg, HEAD_OPEN, true));
   root.append(defs);
 
   // Group boxes lie under everything else.
@@ -280,8 +295,11 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     const title = svg("title");
     title.textContent = input.groups[position]!;
     element.append(label, title);
-    activate(label, `Group ${input.groups[position]!}. Show it on the map.`, () =>
-      input.onGroup(position),
+    const onGroup = input.onGroup;
+    activate(
+      label,
+      `Group ${input.groups[position]!}. Show it on the map.`,
+      onGroup && (() => onGroup(position)),
     );
     root.append(element);
   });
@@ -299,8 +317,9 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     );
   }
 
-  for (const block of blocks)
-    root.append(blockFrame(block, blocks, { centre, rowY, columnWidth, rowHeight }));
+  for (const block of blocks) {
+    root.append(blockFrame(svg, block, blocks, { centre, rowY, columnWidth, rowHeight }));
+  }
 
   // Activation bars, on the lifelines and under the arrows. Outer bars come first, so a bar
   // inside another is drawn over it.
@@ -338,8 +357,7 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     group.append(
       svg("rect", { x: left, y: headTop, width: headWidth, height: HEAD_HEIGHT_PX, rx: 8 }),
     );
-    const dot = svg("circle", { cx: left + 14, cy: headTop + 16, r: 4 });
-    dot.style.fill = participant.color;
+    const dot = svg("circle", { cx: left + 14, cy: headTop + 16, r: 4, fill: participant.color });
     const name = svg("text", { x: left + 24, y: headTop + 16, class: "name" });
     name.textContent = fit(participant.label, headWidth - 32);
     group.append(dot, name);
@@ -352,8 +370,11 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     title.textContent =
       participant.place === "" ? participant.label : `${participant.label} (${participant.place})`;
     group.append(title);
-    activate(group, `Participant ${participant.label}. Show it on the map.`, () =>
-      input.onParticipant(column),
+    const onParticipant = input.onParticipant;
+    activate(
+      group,
+      `Participant ${participant.label}. Show it on the map.`,
+      onParticipant && (() => onParticipant(column)),
     );
     root.append(group);
   });
@@ -409,10 +430,102 @@ export function buildSequenceView(input: SequenceViewInput): SVGSVGElement {
     title.textContent = view.description;
     group.append(label, title);
     const spoken = row.isReturn ? "Return of step" : "Step";
-    activate(group, `${spoken} ${step.number}: ${view.description} Show it on the map.`, () =>
-      input.onRow(position),
+    const onRow = input.onRow;
+    activate(
+      group,
+      `${spoken} ${step.number}: ${view.description} Show it on the map.`,
+      onRow && (() => onRow(position)),
     );
     root.append(group);
   });
   return root;
+}
+
+/** What the picture shows for a sequence: the texts and colours of its parts. */
+export interface SequenceTexts {
+  participants: ParticipantView[];
+  rows: RowView[];
+  groups: string[];
+}
+
+/**
+ * The texts of a sequence: each participant's name, place and colour, each row's caption
+ * and sentence, each group's name. The viewer and the exported picture use the same texts.
+ */
+export function describeSequence(
+  index: MapIndex,
+  kinds: Map<string, ResolvedKind>,
+  links: readonly MapLink[],
+  sequence: Sequence,
+  theme: Theme,
+): SequenceTexts {
+  const nameOf = (column: number) => labelOf(index.nodes[sequence.participants[column]!]!);
+  return {
+    participants: sequence.participants.map((ix) => {
+      const node = index.nodes[ix]!;
+      const parent = index.parent[ix]!;
+      return {
+        label: labelOf(node),
+        place: parent === ROOT ? "" : labelOf(index.nodes[parent]!),
+        color: theme.tones[kindOf(kinds, node, index.children[ix]!.length > 0).tone],
+      };
+    }),
+    rows: sequence.rows.map((row) => {
+      const step = sequence.steps[row.step]!;
+      const link = links[step.link]!;
+      const from = nameOf(step.from);
+      const to = nameOf(step.to);
+      if (row.isReturn) {
+        const back = step.returns ?? "";
+        return {
+          caption: back,
+          description: `${to} returns${back === "" ? "" : ` ${back}`} to ${from}.`,
+        };
+      }
+      const caption = link.label ?? link.protocol ?? link.kind ?? "";
+      const what = caption === "" ? "" : `: ${caption}`;
+      const waits = step.async ? " The caller does not wait." : "";
+      const note = link.description ? ` ${link.description}` : "";
+      return { caption, description: `${from} → ${to}${what}.${waits}${note}` };
+    }),
+    groups: sequence.groups.map((group) => labelOf(index.nodes[group.node]!)),
+  };
+}
+
+/** The values that the style rules of the picture need. */
+export interface SequenceStyleValues {
+  surface: string;
+  border: string;
+  accent: string;
+  font: string;
+  /** Font sizes of normal and of small text, with their unit. */
+  small: string;
+  tiny: string;
+}
+
+/**
+ * The style rules of the picture's parts, under a scope selector. The viewer fills the
+ * values with its CSS variables, so the picture follows the theme; an exported file gets
+ * the colours themselves. Rules for behaviour (pointer, focus) belong to the viewer only.
+ * Text takes `currentColor`, so the scope sets the text colour.
+ */
+export function sequenceCss(scope: string, value: SequenceStyleValues): string {
+  return `${scope} { font: ${value.small} ${value.font}; }
+${scope} text { dominant-baseline: middle; fill: currentColor; }
+${scope} .place { opacity: 0.65; font-size: ${value.tiny}; }
+${scope} .name { font-weight: 600; }
+${scope} .lifeline { stroke: currentColor; stroke-opacity: 0.3; stroke-dasharray: 4 4; }
+${scope} .participant rect { fill: ${value.surface}; stroke: ${value.border}; }
+${scope} .block rect, ${scope} .block .tab { fill: none; stroke: currentColor; stroke-opacity: 0.5; }
+${scope} .block .divider { stroke: currentColor; stroke-opacity: 0.5; stroke-dasharray: 5 4; }
+${scope} .block-kind { font-size: ${value.tiny}; font-weight: 600; }
+${scope} .block-label { font-size: ${value.tiny}; font-style: italic; opacity: 0.8; }
+${scope} .activation { fill: ${value.surface}; stroke: currentColor; stroke-opacity: 0.45; }
+${scope} .arrow { stroke: ${value.accent}; stroke-width: 1.5; fill: none; }
+${scope} .head { fill: ${value.accent}; }
+${scope} .head-open { fill: none; stroke: ${value.accent}; stroke-width: 1.5; }
+${scope} .return .arrow { stroke-dasharray: 5 4; }
+${scope} .return .caption { font-style: italic; opacity: 0.8; }
+${scope} .group rect { fill: ${value.accent}; fill-opacity: 0.05; stroke: currentColor; stroke-opacity: 0.25; }
+${scope} .group-label { font-size: ${value.tiny}; font-weight: 600; opacity: 0.75; }`;
 }

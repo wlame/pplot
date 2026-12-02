@@ -38,6 +38,10 @@ just panora compile path/to/panora.yaml --out=out/map.json --html=out/map.html
 ```
 
 ```bash
+just panora sequence path/to/panora.yaml --tag=scenario/checkout --out=out/checkout.svg
+```
+
+```bash
 just panora config
 ```
 
@@ -45,6 +49,11 @@ just panora config
 - `--html=<file>` writes one self-contained page with the viewer and the map inside.
 - `--config=<file>` gives a YAML file of viewer settings (section 9).
 - `--no-layout` leaves the stored layout out; the viewer then computes it when loading.
+- `panora sequence` draws the sequence of one scenario as an SVG file, the same picture as
+  the viewer's sequence view (section 5). `--tag=<tag>` is the scenario, `--depth=<n>` the
+  level of the participants (0 is the top level; default: the overview level),
+  `--theme=light|dark` the look, `--out=<file>` the file (without it, the SVG is printed).
+  Use it to check a scenario while writing it, and to put the picture into a document.
 - `panora config` prints every setting with its default.
 - Exit code 0: success. 1: the map has errors. 2: wrong usage.
 
@@ -331,6 +340,9 @@ A narrow bar on a lifeline (an activation bar) shows how long a participant is b
 call: from the call to its return, or, without a return, to the last call of its work. A
 call back into a participant that is still busy gets a second bar inside the first. The
 bars follow from `returns` and `async`; there is nothing else to write.
+
+"Download SVG" in the bar of the sequence view saves the picture as a file, with the colours
+of the theme in force.
 
 Parts of a scenario can be put into a **block**: a frame in the sequence view, with its
 kind and a label in the top left corner. A block is an entry of `steps` with the field
@@ -684,6 +696,7 @@ readers need most in the first places.
 | `getViewState()`, `setViewState(v)` | The view as plain data: position, selection, filters, tags.      |
 | `getFilters()`, `setFilters(f)`     | `{ hiddenKinds: ["calls"], tags: ["scenario/checkout"] }`.       |
 | `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map. |
+| `exportSequence()`                  | The sequence of the scenario in focus as SVG text, or null.      |
 | `sequenceOpen`                      | True while the sequence is shown.                                |
 | `location`                          | The id of the item in the centre of the view, or null.           |
 | `perspectives`, `perspective`       | The perspectives of the map; the id of the one in use, or null.  |

@@ -116,3 +116,65 @@ test("--config reads settings from a file, and a missing file is a usage error",
   expect(missing.code).toBe(2);
   expect(missing.err).toContain("cannot be read");
 });
+
+// ---- The picture of a scenario -----------------------------------------------------
+
+writeFileSync(
+  join(dir, "scenario.yaml"),
+  `panora: 1
+nodes: [{ id: web }, { id: api, children: [{ id: Controller }] }, { id: bank }]
+tags:
+  - id: pay
+    label: Customer <pays>
+    steps:
+      - { from: web, to: api/Controller, label: "POST /pay & <go>", returns: receipt }
+      - block: optional
+        label: if the card is new
+        steps: [{ from: api/Controller, to: bank, label: charge }]
+`,
+);
+
+test("sequence prints the picture of a scenario as SVG", async () => {
+  const result = await run("sequence", join(dir, "scenario.yaml"), "--tag=pay");
+  expect(result.code).toBe(0);
+  expect(result.out.startsWith("<svg")).toBe(true);
+  expect(result.out).toContain('xmlns="http://www.w3.org/2000/svg"');
+  // Text from the map is escaped, never markup.
+  expect(result.out).toContain("1. POST /pay &amp; &lt;go&gt;");
+  expect(result.out).not.toContain("<go>");
+  expect(result.out).toContain(">optional<");
+  expect(result.out).toContain("[if the card is new]");
+  // It opens at the overview level: the controller takes part as its service.
+  expect(result.out).toContain(">api<");
+  expect(result.out).not.toContain(">Controller<");
+  // A file has no behaviour.
+  expect(result.out).not.toContain("tabindex");
+});
+
+test("sequence takes a level, a dark look and a file to write", async () => {
+  const target = join(dir, "out", "pay.svg");
+  const result = await run(
+    "sequence",
+    join(dir, "scenario.yaml"),
+    "--tag=pay",
+    "--depth=1",
+    "--theme=dark",
+    `--out=${target}`,
+  );
+  expect(result.code).toBe(0);
+  expect(result.err).toContain("Wrote");
+  const svg = readFileSync(target, "utf8");
+  expect(svg).toContain(">Controller<");
+  expect(svg).toContain('fill="#1F1E1C"'); // the dark background
+});
+
+test("sequence names the scenarios when the tag has no steps, and checks its options", async () => {
+  const missing = await run("sequence", join(dir, "scenario.yaml"), "--tag=refund");
+  expect(missing.code).toBe(1);
+  expect(missing.err).toContain("Scenarios in this map: pay.");
+  for (const wrong of [[], ["--tag=pay", "--depth=-1"], ["--tag=pay", "--theme=pink"]]) {
+    expect((await run("sequence", join(dir, "scenario.yaml"), ...wrong)).code).toBe(2);
+  }
+  // An option of the other command is not accepted.
+  expect((await run("sequence", join(dir, "scenario.yaml"), "--tag=pay", "--html=x")).code).toBe(2);
+});

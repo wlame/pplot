@@ -6,9 +6,9 @@
  * left to the right, and one row per call or return from the top to the bottom.
  */
 import type { LinkMarks } from "./links";
-import { tagsOf } from "./tags";
+import { isChosen, marksOfTags, normalizeTag, tagsOf } from "./tags";
 import { type MapIndex, ROOT } from "./tree";
-import type { BlockKind, MapLink, StepBlock, TagDef } from "./types";
+import type { BlockKind, CompiledMap, MapLink, StepBlock, TagDef } from "./types";
 
 /** One call of a sequence. */
 export interface SequenceStep {
@@ -390,4 +390,45 @@ export function overviewDepth(
     if (buildSequence(index, links, marks, depth).participants.length >= 2) return depth;
   }
   return deepest;
+}
+
+/** A scenario ready to be drawn: its sequence, its blocks, and the level it opens at. */
+export interface Scenario {
+  sequence: Sequence;
+  blocks: SequenceBlock[];
+  /** The overview level (`overviewDepth`): the level the sequence opens at. */
+  overview: number;
+}
+
+/**
+ * Builds the sequence of the chosen tags, as the sequence view shows it. Both the viewer and
+ * the command that exports a picture use this, so they show the same thing.
+ *
+ * @param chosen The tags in focus. A tag also covers the tags below it.
+ * @param depth The level of the participants. Null opens at the overview level.
+ * @returns Null when the tags mark no links with step numbers.
+ */
+export function scenarioSequence(
+  index: MapIndex,
+  map: CompiledMap,
+  chosen: ReadonlySet<string>,
+  depth: number | null,
+): Scenario | null {
+  const flags = marksOfTags(index, map, chosen).links;
+  if (!flags) return null;
+  const links = map.links ?? [];
+  const marks: LinkMarks = {
+    flags,
+    steps: Float64Array.from(links, (link) =>
+      typeof link.step === "number" && link.step > 0 ? link.step : 0,
+    ),
+  };
+  const overview = overviewDepth(index, links, marks);
+  // Below the overview level, participants are grouped by their overview container.
+  const sequence = buildSequence(index, links, marks, depth ?? overview, overview);
+  if (sequence.steps.length === 0) return null;
+  const tagBlocks = (map.tags ?? [])
+    .filter((tag) => isChosen(normalizeTag(tag.id), chosen))
+    .flatMap((tag) => readBlocks(tag).map((block) => ({ tag: normalizeTag(tag.id), block })));
+  return { sequence, blocks: placeBlocks(sequence, links, tagBlocks), overview };
 }

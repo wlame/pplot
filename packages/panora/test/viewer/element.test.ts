@@ -1583,6 +1583,43 @@ test("a block of the scenario is a frame with its kind and label, above its rows
   expect(y(lines[0]!)).toBeLessThan(top); // step 1 stays above the frame
 });
 
+test("the sequence is exported as an SVG file with its colours, and downloaded from its bar", async () => {
+  const el = await ready(deepScenarioMap());
+  expect(el.exportSequence()).toBeNull(); // no scenario in focus
+  el.setFilters({ tags: ["scenario/pay"] });
+  const svg = el.exportSequence()!;
+  expect(svg.startsWith("<svg")).toBe(true);
+  expect(svg).toContain(LIGHT_THEME.accent); // colours are written in, not variables
+  expect(svg).not.toContain("var(--");
+  expect(svg).toContain("&lt;b&gt;charge&lt;/b&gt;"); // map text stays text
+  expect(svg).toContain(">api<"); // the overview level, as the view opens
+  // The button saves the same text under the scenario's name.
+  el.showSequence();
+  const saved: Array<{ name: string; blob: Blob }> = [];
+  const realCreate = URL.createObjectURL;
+  const realRevoke = URL.revokeObjectURL;
+  const realClick = HTMLAnchorElement.prototype.click;
+  let last: Blob | null = null;
+  URL.createObjectURL = (blob: Blob) => {
+    last = blob;
+    return "blob:test";
+  };
+  URL.revokeObjectURL = () => {};
+  HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+    saved.push({ name: this.download, blob: last! });
+  };
+  try {
+    sequenceOf(el).querySelector<HTMLButtonElement>("button.download")!.click();
+  } finally {
+    URL.createObjectURL = realCreate;
+    URL.revokeObjectURL = realRevoke;
+    HTMLAnchorElement.prototype.click = realClick;
+  }
+  expect(saved.map((entry) => entry.name)).toEqual(["customer-pays.svg"]);
+  expect(await saved[0]!.blob.text()).toBe(svg);
+  expect(saved[0]!.blob.type).toBe("image/svg+xml");
+});
+
 test("the sequence can show more participants, and back down to the overview level", async () => {
   const el = await ready(deepScenarioMap());
   el.setFilters({ tags: ["scenario/pay"] });
