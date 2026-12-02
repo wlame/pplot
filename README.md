@@ -126,6 +126,13 @@ participants (default: the overview level), `--theme=dark` the dark look. In the
 
 ## Writing a map
 
+Two JSON Schemas describe the formats: `schemas/panora-source.schema.json` for the YAML
+files you write, and `schemas/panora-map.schema.json` for the compiled JSON. Start a YAML
+file with `# yaml-language-server: $schema=<path to the source schema>` and an editor with
+the YAML language server completes fields and marks mistakes while you type. The compiler
+reports unknown fields too, so a misspelt field (`retuns`) never goes unnoticed.
+`just schemas` writes the files again after the format changes.
+
 The full reference, with rules for good maps, is [docs/guide.md](docs/guide.md). It is
 written so that a coding agent can build a correct map from it alone.
 [docs/recipes.md](docs/recipes.md) has recipes for the common diagrams: service

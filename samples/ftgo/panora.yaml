@@ -1,8 +1,11 @@
+# yaml-language-server: $schema=../../schemas/panora-source.schema.json
 # FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
 # All names in this file are taken from that repository.
+# Map of the FTGO food-ordering example application from the book Microservices Patterns,
+# described from the repository github.com/microservices-patterns/ftgo-application
+# (Copyright Eventuate, Inc., Apache License 2.0).
 panora: 1
 title: FTGO application
-description: "Map of the FTGO food-ordering example application from the book Microservices Patterns, described from the repository github.com/microservices-patterns/ftgo-application (Copyright Eventuate, Inc., Apache License 2.0)."
 include:
   - file: services/order-service.yaml
     under: ftgo

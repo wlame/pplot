@@ -85,6 +85,11 @@ samples:
         just panora compile "$root" --out="out/$name.json" --html="out/$name.html"
     done
 
+# Write the JSON Schemas of the source files and of the compiled map into schemas/
+schemas:
+    just panora schema source --out=schemas/panora-source.schema.json
+    just panora schema map --out=schemas/panora-map.schema.json
+
 # ---- Development ----------------------------------------------------------
 
 # Serve the demo page at http://localhost:5173 and rebuild on change

@@ -4,6 +4,7 @@
  *
  *   panora compile <root.yaml> --out=<map.json> [--html=<page.html>] [--config=<file>] [--no-layout]
  *   panora sequence <root.yaml> --tag=<tag> [--depth=<n>] [--theme=light|dark] [--out=<file.svg>]
+ *   panora schema source|map [--out=<file>]
  *   panora config
  *
  * It needs the Bun runtime, which provides the YAML parser and the bundler.
@@ -20,10 +21,13 @@ import { sequenceSvg } from "../../panora/src/viewer/sequence-export";
 import { DARK_THEME, LIGHT_THEME } from "../../panora/src/viewer/theme";
 import { type CompilerHost, compileMap, formatProblems } from "./compile";
 import { buildHtmlPage } from "./html";
+import { mapSchema, type Schema, sourceSchema } from "./schema";
 
 const USAGE = `Usage:
   panora compile <root.yaml> --out=<map.json> [--html=<page.html>] [--config=<settings.yaml>] [--no-layout]
   panora sequence <root.yaml> --tag=<tag> [--depth=<n>] [--theme=light|dark] [--out=<file.svg>]
+  panora schema source|map [--out=<file>]
+                    The JSON Schema of the source files (YAML) or of the compiled map (JSON).
   panora config     Print every viewer setting with its default, as a YAML settings file.
 
 Options of compile:
@@ -86,7 +90,34 @@ async function bundleViewer(): Promise<string> {
 const OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
   compile: new Set(["out", "html", "config", "no-layout"]),
   sequence: new Set(["tag", "depth", "theme", "out", "config"]),
+  schema: new Set(["out"]),
 };
+
+/** The schemas `panora schema` prints, by the name on the command line. */
+const SCHEMAS: Readonly<Record<string, () => Schema>> = { source: sourceSchema, map: mapSchema };
+
+/** `panora schema`: prints or writes the JSON Schema of one of the two formats. */
+async function runSchema(
+  which: string,
+  flags: ReadonlyMap<string, string>,
+  print: (text: string) => void,
+  printError: (text: string) => void,
+): Promise<number> {
+  if (!Object.hasOwn(SCHEMAS, which)) {
+    printError(`Give "source" (the YAML files) or "map" (the compiled JSON), not "${which}".`);
+    return EXIT_USAGE;
+  }
+  const text = JSON.stringify(SCHEMAS[which]!(), null, 2);
+  const out = flags.get("out");
+  if (!out) {
+    print(text);
+    return EXIT_OK;
+  }
+  mkdirSync(dirname(resolve(out)), { recursive: true });
+  await Bun.write(out, `${text}\n`);
+  printError(`Wrote ${out}.`);
+  return EXIT_OK;
+}
 
 /** The looks of an exported picture. */
 const THEMES = { light: LIGHT_THEME, dark: DARK_THEME } as const;
@@ -261,6 +292,7 @@ export async function main(
     printError(USAGE);
     return EXIT_USAGE;
   }
+  if (command === "schema") return runSchema(rootFile, flags, print, printError);
   return command === "sequence"
     ? runSequence(rootFile, flags, print, printError)
     : runCompile(rootFile, flags, print, printError);

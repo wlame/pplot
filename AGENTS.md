@@ -122,6 +122,15 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   them when drawing (`laneBands`); the strategy returns one extra rectangle, the room it
   needs, so that the title strips of the lanes fit into the container.
 
+- **The formats have JSON Schemas, built from code.** `packages/panora-cli/src/schema.ts`
+  builds the schema of the source files and the one of the compiled map from the code's
+  tables (`TONES`, `MARKS`, `SHAPES`, `SURFACES` in `core/kinds.ts`, `STATUS_LABELS`,
+  `BLOCK_KINDS`, `CONFIG_RULES`). The compiler warns about any field missing from the
+  source schema (`unknown-field`, through `sourceFieldNames`). So a new field must be added
+  to `schema.ts` as well, and `just schemas` run: a test compares `schemas/*.json` with the
+  code, and the sample maps must compile without warnings. The tests check the schemas with
+  a small validator (`test/json-schema.ts`) that knows only `SCHEMA_KEYWORDS`.
+
 ## Where things live
 
 - `packages/panora/src/core/`: pure logic. No DOM. Type-checked with a config that has no
@@ -142,7 +151,7 @@ not install one.
 
 - `just deps`, `just dev` (demo at http://localhost:5173), `just test [path]`, `just ci`,
   `just check` (adds coverage), `just panora compile <root.yaml> --out=<file>`,
-  `just panora sequence <root.yaml> --tag=<tag> --out=<file.svg>`.
+  `just panora sequence <root.yaml> --tag=<tag> --out=<file.svg>`, `just schemas`.
 - `just fmt` before `just ci`: the formatter is a gate.
 - `just pack` makes the tarball; `just release X.Y.Z` and `just bump patch|minor|major` tag a
   release and print the publish commands. The version comes from the git tag

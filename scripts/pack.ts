@@ -41,6 +41,8 @@ if (import.meta.main) {
   await rm(OUT_DIR, { recursive: true, force: true });
   await mkdir(OUT_DIR, { recursive: true });
   await cp(`${PACKAGE_DIR}/dist`, `${stageDir}/dist`, { recursive: true });
+  // The JSON Schemas of the formats, for editors and for tools that check maps.
+  await cp("schemas", `${stageDir}/schemas`, { recursive: true });
   await cp("README.md", `${stageDir}/README.md`);
   await cp("LICENSE", `${stageDir}/LICENSE`);
   const manifest = await Bun.file(`${PACKAGE_DIR}/package.json`).json();

@@ -50,15 +50,35 @@ just panora config
 - `--config=<file>` gives a YAML file of viewer settings (section 9).
 - `--no-layout` leaves the stored layout out; the viewer then computes it when loading.
 - `panora sequence` draws the sequence of one scenario as an SVG file, the same picture as
-  the viewer's sequence view (section 5). `--tag=<tag>` is the scenario, `--depth=<n>` the
+  the viewer's sequence view (section 7). `--tag=<tag>` is the scenario, `--depth=<n>` the
   level of the participants (0 is the top level; default: the overview level),
   `--theme=light|dark` the look, `--out=<file>` the file (without it, the SVG is printed).
   Use it to check a scenario while writing it, and to put the picture into a document.
+- `panora schema source` prints the JSON Schema of the source files, `panora schema map`
+  the one of the compiled JSON. The repository has both in `schemas/`, and the package
+  ships them (`panora/schemas/panora-source.schema.json`).
 - `panora config` prints every setting with its default.
 - Exit code 0: success. 1: the map has errors. 2: wrong usage.
 
 The compiler prints problems with the file name. An **error** stops the compilation. A
 **warning** does not: the value concerned is ignored. Deliver a map with no warnings.
+
+### Checking a file while you write it
+
+Start every source file with a line that names the schema, with a path relative to the
+file:
+
+```yaml
+# yaml-language-server: $schema=../schemas/panora-source.schema.json
+panora: 1
+```
+
+Editors that use the YAML language server (for example VS Code with the YAML extension)
+then complete field names, show each field's description, and mark wrong values: an
+unknown field, a tone or status that does not exist, a setting out of its range. An agent
+without an editor can check a file against the schema with any JSON Schema validator, or
+compile it: the compiler reports the same unknown fields (`unknown-field`). The schemas
+use JSON Schema draft 2020-12.
 
 ## 3. The root file
 
@@ -747,6 +767,7 @@ For the tree, the link kinds and the evidence of each common kind of diagram, se
 | `link-not-drawable`                                        | A link joins a node and its own ancestor. Remove it or aim it lower.                |
 | `unknown-kind`, `bad-kind`, `duplicate-kind`, `kind-cycle` | A kind is not declared, is malformed, is declared twice, or extends itself.         |
 | `bad-field`, `bad-weight`                                  | A field has the wrong type. The field is ignored.                                   |
+| `unknown-field`                                            | The format has no such field, most often a misspelling. The field is ignored.       |
 | `duplicate-tag`                                            | A tag is declared twice. The first declaration is used.                             |
 | `bad-config`                                               | A setting does not exist or is out of range. It is ignored.                         |
 | `unknown-layout`                                           | `layout.strategy` names a strategy that does not exist.                             |
@@ -754,6 +775,7 @@ For the tree, the link kinds and the evidence of each common kind of diagram, se
 ## 13. Checklist before you deliver
 
 - The map compiles with no errors and no warnings.
+- Every source file starts with the schema line and shows no mistakes in the editor.
 - The top level has 3 to 12 nodes, and each has a `summary`.
 - No container has more than about 12 children.
 - Every id is the real name of the thing in the system.

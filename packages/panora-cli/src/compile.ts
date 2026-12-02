@@ -25,6 +25,7 @@ import {
   type Stat,
   type StepBlock,
   type TagDef,
+  TONES,
   tagsOf,
   type Tone,
   mergeOverrides,
@@ -32,6 +33,7 @@ import {
   resolveConfig,
   validateMap,
 } from "../../panora/src/core/index";
+import { sourceFieldNames } from "./schema";
 
 /** A problem found while compiling. `file` says which source file it is about, when known. */
 export interface SourceProblem {
@@ -78,7 +80,6 @@ const TEXT_FIELDS = [
   "icon",
   "lane",
 ] as const;
-const TONES: ReadonlySet<string> = new Set(["teal", "amber", "purple", "blue", "coral", "gray"]);
 /** A guard against include chains that never end. */
 const MAX_FILES = 2000;
 
@@ -188,6 +189,25 @@ export function compileMap(
   const warning = (file: string, code: string, message: string) =>
     problems.push({ severity: "warning", code, message, file });
 
+  /** The fields the format has at each place: the property lists of the source schema. */
+  const knownFields = sourceFieldNames();
+  /**
+   * Warns about every field the format does not have. Such a field is ignored; most often it
+   * is a misspelt one (`retuns`), and the author would not notice it otherwise.
+   */
+  const warnUnknown = (
+    file: string,
+    place: keyof typeof knownFields,
+    source: Record<string, unknown>,
+    what: string,
+  ) => {
+    for (const name of Object.keys(source)) {
+      if (!knownFields[place].has(name)) {
+        warning(file, "unknown-field", `${what} has an unknown field "${name}". It is ignored.`);
+      }
+    }
+  };
+
   /** Turns a reference from a source file into a full id. */
   const resolveRef = (ref: string, mount: string): string => {
     if (ref.startsWith("/")) return ref.slice(1);
@@ -209,6 +229,7 @@ export function compileMap(
       return;
     }
     const id = join(parentId, local);
+    warnUnknown(file, "node", source, `Node "${id}"`);
     const earlier = nodeFile.get(id);
     if (earlier !== undefined) {
       error(file, "duplicate-id", `Node "${id}" is declared twice (also in ${earlier}).`);
@@ -334,6 +355,14 @@ export function compileMap(
       error(file, "bad-link", `Link ${position + 1} in ${file} needs a "from" and a "to".`);
       return;
     }
+    warnUnknown(
+      file,
+      "link",
+      source,
+      asStep
+        ? `Step ${asStep.number} of the tag "${asStep.tag}"`
+        : `Link ${position + 1} in ${file}`,
+    );
     const link: MapLink = {
       from: resolveRef(source.from, mount),
       to: resolveRef(source.to, mount),
@@ -400,6 +429,7 @@ export function compileMap(
       return;
     }
     const id = source.id;
+    warnUnknown(file, "perspective", source, `The perspective "${id}"`);
     if (perspectives.some((earlier) => earlier.id === id)) {
       warning(
         file,
@@ -469,6 +499,7 @@ export function compileMap(
         error(file, "bad-tag", `A block in the tag "${tag}" needs either "steps" or "branches".`);
         continue;
       }
+      warnUnknown(file, "block", entry, `A block in the tag "${tag}"`);
       const block: StepBlock = { kind: entry.block as BlockKind, first: next, last: next };
       if (typeof entry.label === "string" && entry.label !== "") block.label = entry.label;
       // Added before the blocks inside it, so that outer blocks come first.
@@ -515,6 +546,7 @@ export function compileMap(
       return;
     }
     const id = join(parent, local);
+    warnUnknown(file, "tag", source, `The tag "${id}"`);
     if (declaredTags.has(id)) {
       warning(
         file,
@@ -595,6 +627,7 @@ export function compileMap(
       return;
     }
     inProgress.add(path);
+    warnUnknown(path, "file", document, `The file ${path}`);
 
     if (includedFrom === null && typeof document.title === "string") title = document.title;
     if (document.config !== undefined) {

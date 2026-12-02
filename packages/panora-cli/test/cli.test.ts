@@ -117,6 +117,17 @@ test("--config reads settings from a file, and a missing file is a usage error",
   expect(missing.err).toContain("cannot be read");
 });
 
+test("schema prints the JSON Schema of either format, and writes it to a file", async () => {
+  const source = await run("schema", "source");
+  expect(source.code).toBe(0);
+  expect(JSON.parse(source.out).title).toBe("Panora map source file");
+  const target = join(dir, "schemas", "map.json");
+  expect((await run("schema", "map", `--out=${target}`)).code).toBe(0);
+  expect(JSON.parse(readFileSync(target, "utf8")).title).toBe("Panora compiled map");
+  expect((await run("schema", "other")).code).toBe(2);
+  expect((await run("schema", "map", "--tag=x")).code).toBe(2);
+});
+
 // ---- The picture of a scenario -----------------------------------------------------
 
 writeFileSync(

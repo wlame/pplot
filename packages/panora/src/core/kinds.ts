@@ -50,10 +50,24 @@ const CONTAINER_FALLBACK = "group";
 /** The kind used for a leaf with a missing or unknown kind. */
 const LEAF_FALLBACK = "note";
 
-const MARKS: ReadonlySet<string> = new Set(["square", "circle", "diamond", "triangle", "bar"]);
-const TONES: ReadonlySet<string> = new Set(["teal", "amber", "purple", "blue", "coral", "gray"]);
-const SURFACES: ReadonlySet<string> = new Set(["card", "tint"]);
-const SHAPES: ReadonlySet<string> = new Set([
+/** The values a kind may use for each field. The JSON Schemas of the format list them too. */
+export const MARKS: ReadonlySet<string> = new Set([
+  "square",
+  "circle",
+  "diamond",
+  "triangle",
+  "bar",
+]);
+export const TONES: ReadonlySet<string> = new Set([
+  "teal",
+  "amber",
+  "purple",
+  "blue",
+  "coral",
+  "gray",
+]);
+export const SURFACES: ReadonlySet<string> = new Set(["card", "tint"]);
+export const SHAPES: ReadonlySet<string> = new Set([
   "card",
   "cylinder",
   "table",

@@ -544,6 +544,34 @@ tags:
   expect(empty.map!.tags![0]!.blocks).toBeUndefined();
 });
 
+test("fields that the format does not have are reported, so that a misspelling is found", () => {
+  const root = `
+panora: 1
+titel: Shop
+nodes: [{ id: a, colour: red }, { id: b }]
+links: [{ from: a, to: b, retuns: id }]
+perspectives: [{ id: p, hidden: [calls] }]
+tags:
+  - id: s
+    lable: Scenario
+    steps:
+      - { from: a, to: b, asynch: true }
+      - { block: loop, steps: [{ from: b, to: a }], condition: always }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root }));
+  expect(result.map).not.toBeNull(); // only warnings: the fields are ignored
+  const unknown = result.problems.filter((p) => p.code === "unknown-field").map((p) => p.message);
+  expect(unknown).toEqual([
+    'The file root.yaml has an unknown field "titel". It is ignored.',
+    'Node "a" has an unknown field "colour". It is ignored.',
+    'Link 1 in root.yaml has an unknown field "retuns". It is ignored.',
+    'The perspective "p" has an unknown field "hidden". It is ignored.',
+    'The tag "s" has an unknown field "lable". It is ignored.',
+    'Step 1 of the tag "s" has an unknown field "asynch". It is ignored.',
+    'A block in the tag "s" has an unknown field "condition". It is ignored.',
+  ]);
+});
+
 test("tags that cannot be read are errors", () => {
   const compile = (tags: string) =>
     compileMap(

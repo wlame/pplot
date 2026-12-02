@@ -8,7 +8,8 @@
     "./dist/define.js"
   ],
   "files": [
-    "dist"
+    "dist",
+    "schemas"
   ],
   "exports": {
     ".": {
@@ -18,6 +19,7 @@
     "./define": {
       "types": "./dist/define.d.ts",
       "default": "./dist/define.js"
-    }
+    },
+    "./schemas/*": "./schemas/*"
   }
 }
