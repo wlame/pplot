@@ -57,6 +57,9 @@ export type Ctx2D = Pick<
   | "textAlign"
   | "textBaseline"
   | "globalAlpha"
+  | "save"
+  | "restore"
+  | "clip"
 >;
 
 /** Everything needed to draw one frame. */
@@ -216,33 +219,62 @@ const GROUND_LINE_PX = 1;
 /** A level with more marks than this is left out: it would be noise, and slow to draw. */
 const MAX_GROUND_MARKS = 12_000;
 
+/** A rounded rectangle on screen that the ground texture is drawn into. */
+interface GroundRegion {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  radius: number;
+}
+
 /**
- * Draws the ground texture over the plain background. Every mark is placed on whole device
- * pixels, so that dots and lines stay sharp while the view moves.
+ * Draws the ground texture. Every mark is placed on whole device pixels, so that dots and
+ * lines stay sharp while the view moves.
+ *
+ * Without a region it covers the whole view, over the plain background. With a region it is
+ * drawn only inside it, with the given strength: an open tinted area covers the ground, and
+ * gets the same marks over its tint, so the texture runs on without a gap. The marks are
+ * fixed to the map in both cases, so they line up across the border of the area.
  */
-function drawGround(ctx: Ctx2D, frame: Frame): void {
+function drawGround(ctx: Ctx2D, frame: Frame, region?: GroundRegion, strength = 1): void {
   const { theme, viewport, dpr } = frame;
   if (theme.ground === "none") return;
+  // The part of the view to fill with marks.
+  const x0 = Math.max(0, region?.left ?? 0);
+  const y0 = Math.max(0, region?.top ?? 0);
+  const x1 = Math.min(viewport.width, region ? region.left + region.width : viewport.width);
+  const y1 = Math.min(viewport.height, region ? region.top + region.height : viewport.height);
+  if (x1 <= x0 || y1 <= y0) return;
   const root = nodePlacement(frame.camera, frame.index, frame.layout, ROOT);
   const snap = (value: number) => Math.round(value * dpr) / dpr;
+  if (region) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(region.left, region.top, region.width, region.height, region.radius);
+    ctx.clip();
+  }
   ctx.fillStyle = theme.groundColor;
   for (const level of groundLevels(root.left, root.top, root.width, theme.groundSize)) {
-    if (level.strength < MIN_VISIBLE_ALPHA) continue;
-    const columns = Math.ceil((viewport.width - level.offsetX) / level.spacing);
-    const rows = Math.ceil((viewport.height - level.offsetY) / level.spacing);
+    if (level.strength * strength < MIN_VISIBLE_ALPHA) continue;
+    // The first mark at or after the start of the part, in each direction.
+    const firstX = level.offsetX + Math.ceil((x0 - level.offsetX) / level.spacing) * level.spacing;
+    const firstY = level.offsetY + Math.ceil((y0 - level.offsetY) / level.spacing) * level.spacing;
+    const columns = Math.ceil((x1 - firstX) / level.spacing);
+    const rows = Math.ceil((y1 - firstY) / level.spacing);
     const marks = theme.ground === "grid" ? columns + rows : columns * rows;
     if (marks > MAX_GROUND_MARKS) continue;
-    ctx.globalAlpha = level.strength;
+    ctx.globalAlpha = level.strength * strength;
     // All marks of a level go into one path, which is filled once.
     ctx.beginPath();
     for (let column = 0; column < columns; column++) {
-      const x = snap(level.offsetX + column * level.spacing);
+      const x = snap(firstX + column * level.spacing);
       if (theme.ground === "grid") {
-        ctx.rect(x, 0, GROUND_LINE_PX, viewport.height);
+        ctx.rect(x, y0, GROUND_LINE_PX, y1 - y0);
         continue;
       }
       for (let row = 0; row < rows; row++) {
-        const y = snap(level.offsetY + row * level.spacing);
+        const y = snap(firstY + row * level.spacing);
         if (theme.ground === "dots") {
           ctx.rect(x - GROUND_DOT_PX / 2, y - GROUND_DOT_PX / 2, GROUND_DOT_PX, GROUND_DOT_PX);
         } else {
@@ -253,11 +285,12 @@ function drawGround(ctx: Ctx2D, frame: Frame): void {
     }
     if (theme.ground === "grid") {
       for (let row = 0; row < rows; row++) {
-        ctx.rect(0, snap(level.offsetY + row * level.spacing), viewport.width, GROUND_LINE_PX);
+        ctx.rect(x0, snap(firstY + row * level.spacing), x1 - x0, GROUND_LINE_PX);
       }
     }
     ctx.fill();
   }
+  if (region) ctx.restore();
   ctx.globalAlpha = 1;
 }
 
@@ -748,6 +781,15 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       ctx.fillStyle = kind.surface === "tint" ? theme.tints[kind.tone] : theme.cardFill;
       ctx.globalAlpha = shown * (1 - frameFade);
       ctx.fill();
+      // The tint of an open area covers the ground texture. The texture comes back over the
+      // tint while the area opens, as it comes back through the fading frame of a plain one.
+      const textureStrength = kind.surface === "tint" ? shown * stage(open, FRAME_FADE_FROM, 1) : 0;
+      if (textureStrength >= MIN_VISIBLE_ALPHA) {
+        drawGround(ctx, frame, { left, top, width, height, radius }, textureStrength);
+        // The texture used the path; the border below needs the card's outline again.
+        ctx.beginPath();
+        ctx.roundRect(left, top, width, height, radius);
+      }
       ctx.globalAlpha = shown * (1 - frameFade * (1 - OPEN_BORDER_ALPHA));
       // Something outside the system has a dashed border.
       if (kind.shape === "dashed") ctx.setLineDash(DASHED_BORDER);

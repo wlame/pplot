@@ -150,6 +150,38 @@ test("the frame of a fully open plain container fades, and a tinted area keeps i
   expect(alphasFor("area")).toBe(1); // the tint stays
 });
 
+test("an open tinted area shows the ground texture over its tint, clipped to the area", () => {
+  const drawn = (kind: string, count: number) => {
+    const ctx = fakeContext();
+    const nodes: CompiledMap["nodes"] = [];
+    for (let i = 0; i < count; i++)
+      nodes.push({ id: `p${i}`, kind }, { id: `p${i}/a`, parentId: `p${i}` });
+    drawFrame(ctx, frameFor({ version: 1, nodes }), createRenderCaches());
+    return ctx;
+  };
+  // One area that fills the view is fully open: the texture is drawn again inside it.
+  const open = drawn("area", 1);
+  const clip = open.calls.findIndex((c) => c.op === "clip");
+  expect(clip).toBeGreaterThan(-1);
+  const tint = open.calls.findIndex(
+    (c) => c.op === "set fillStyle" && c.args[0] === LIGHT_THEME.tints.gray,
+  );
+  expect(tint).toBeLessThan(clip); // over the tint, not under it
+  const afterClip = open.calls.slice(clip);
+  expect(
+    afterClip.some((c) => c.op === "set fillStyle" && c.args[0] === LIGHT_THEME.groundColor),
+  ).toBe(true);
+  // The border is drawn on the card's outline again after the texture.
+  const restore = afterClip.findIndex((c) => c.op === "restore");
+  expect(afterClip.slice(restore).find((c) => c.op === "roundRect" || c.op === "stroke")!.op).toBe(
+    "roundRect",
+  );
+  // A plain container lets the ground show through its fading frame; it needs no clip.
+  expect(drawn("service", 1).calls.some((c) => c.op === "clip")).toBe(false);
+  // Closed areas are cards: no texture on them.
+  expect(drawn("area", 25).calls.some((c) => c.op === "clip")).toBe(false);
+});
+
 // ---- Shapes of kinds ---------------------------------------------------------------
 
 /** Draws a map of top-level cards and returns the recorded canvas calls. */
