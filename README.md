@@ -58,7 +58,11 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
 - The page keeps the map, the view and the selection in the URL.
 
 A breadcrumb line at the top shows the path from the whole map to the item in the centre
-of the view; click a crumb to fly to that container. While you are zoomed in, a minimap at
+of the view; click a crumb to fly to that container. Each "›" in the line opens a menu of
+the items inside the crumb before it. Pointing at an item of the menu (or pressing its own
+"›") opens the items inside it as the next column, and a click on a name flies there, so
+any item of the map is two clicks away. In the menu, the arrow keys move between items and
+levels, and Escape closes it. While you are zoomed in, a minimap at
 the bottom right shows the whole map with a frame where the view is; press or drag on it
 to move the view. `breadcrumbs="none"` and `minimap="none"` hide them, and `map.location`
 is the id of the item in the centre.

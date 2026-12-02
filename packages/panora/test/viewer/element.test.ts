@@ -1914,7 +1914,7 @@ test("the tooltip and the tree for screen readers say the status and the owner i
 const crumbsOf = (el: PanoraMapElement) =>
   el.shadowRoot!.querySelector<HTMLElement>("[part=breadcrumbs]")!;
 const crumbTexts = (el: PanoraMapElement) =>
-  [...crumbsOf(el).querySelectorAll("button")].map((button) => button.textContent);
+  [...crumbsOf(el).querySelectorAll("button.crumb")].map((button) => button.textContent);
 const minimapOf = (el: PanoraMapElement) =>
   el.shadowRoot!.querySelector<HTMLElement>("[part=minimap]")!;
 
@@ -1925,7 +1925,7 @@ test("the breadcrumb line shows the path to the item in the centre of the view",
   expect(el.location).toBe("c0/c1/c2");
   expect(crumbsOf(el).hidden).toBe(false);
   expect(crumbTexts(el)).toEqual(["Map", "c0", "c1", "c2"]);
-  const last = crumbsOf(el).querySelectorAll("button")[3]!;
+  const last = crumbsOf(el).querySelectorAll("button.crumb")[3]!;
   expect(last.getAttribute("aria-current")).toBe("location");
   // The centre item is what F flies into when nothing is selected.
   await el.fit();
@@ -1941,11 +1941,11 @@ test("a click on a crumb flies to that container, and the first crumb shows the 
   await el.flyTo("c0/c1/c2");
   await nextFrame();
   const views = listen("view-change");
-  crumbsOf(el).querySelectorAll("button")[1]!.click(); // "c0"
+  crumbsOf(el).querySelectorAll<HTMLButtonElement>("button.crumb")[1]!.click(); // "c0"
   await nextFrame();
   expect(views.length).toBeGreaterThan(0);
   expect(el.getViewState()).toEqual(atOuter); // the same view as flying to "c0"
-  crumbsOf(el).querySelector("button")!.click(); // "Map"
+  crumbsOf(el).querySelector<HTMLButtonElement>("button.crumb")!.click(); // "Map"
   await nextFrame();
   expect(el.getViewState()).toEqual(whole);
 });
@@ -1957,6 +1957,163 @@ test("names from the map are shown as text in the breadcrumb line", async () => 
   await nextFrame();
   expect(crumbTexts(el)).toContain("<b>bold</b>");
   expect(crumbsOf(el).querySelector("b")).toBeNull();
+});
+
+const separatorsOf = (el: PanoraMapElement) => [
+  ...crumbsOf(el).querySelectorAll<HTMLButtonElement>("button.separator"),
+];
+const menuColumns = (el: PanoraMapElement) => [
+  ...crumbsOf(el).querySelectorAll<HTMLElement>(".crumb-menu .column"),
+];
+const rowNames = (column: HTMLElement) =>
+  [...column.querySelectorAll(".row .name")].map((name) => name.textContent);
+/** The row of an item in a column of the menu. */
+const rowOf = (column: HTMLElement, name: string) =>
+  [...column.querySelectorAll<HTMLElement>(".row")].find(
+    (row) => row.querySelector(".name")!.textContent === name,
+  )!;
+
+/** Two branches with three levels each, for walking the tree through the menus. */
+function branchMap(): CompiledMap {
+  return {
+    version: 1,
+    nodes: [
+      n("shop"),
+      n("shop/orders"),
+      n("shop/orders/web"),
+      n("shop/orders/web/Controller", { label: "<i>Controller</i>" }),
+      n("shop/orders/domain"),
+      n("shop/billing"),
+      n("shop/billing/api"),
+      n("bank"),
+    ],
+  };
+}
+
+test("a separator of the breadcrumb line opens a menu of the items inside its crumb", async () => {
+  const el = await ready(branchMap());
+  await el.flyTo("shop/orders");
+  await nextFrame();
+  // Every crumb with items inside is followed by a separator: Map, shop, orders.
+  expect(crumbTexts(el).slice(0, 3)).toEqual(["Map", "shop", "orders"]);
+  const [afterMap, afterShop] = separatorsOf(el);
+  expect(afterMap!.getAttribute("aria-label")).toBe("Items of the map");
+  expect(afterShop!.getAttribute("aria-label")).toBe("Items inside shop");
+  expect(menuColumns(el)).toHaveLength(0);
+  afterShop!.click();
+  expect(afterShop!.getAttribute("aria-expanded")).toBe("true");
+  expect(menuColumns(el)).toHaveLength(1);
+  expect(rowNames(menuColumns(el)[0]!)).toEqual(["orders", "billing"]);
+  // The first item has the focus, so the menu can be used with the keyboard at once.
+  expect(el.shadowRoot!.activeElement!.textContent).toBe("●orders");
+  // The same separator closes it again; another separator opens its own menu.
+  afterShop!.click();
+  expect(menuColumns(el)).toHaveLength(0);
+  expect(afterShop!.getAttribute("aria-expanded")).toBe("false");
+  afterMap!.click();
+  expect(rowNames(menuColumns(el)[0]!)).toEqual(["shop", "bank"]);
+  // "bank" has nothing inside: it has no button for a next level.
+  expect(rowOf(menuColumns(el)[0]!, "bank").querySelector(".more")).toBeNull();
+});
+
+test("an item of the menu opens the next level beside it, down to any depth", async () => {
+  const el = await ready(branchMap());
+  await el.flyTo("shop");
+  await nextFrame();
+  separatorsOf(el)[0]!.click(); // the items of the map
+  const first = () => menuColumns(el)[0]!;
+  // Pointing at an item with items inside opens them as the next column.
+  rowOf(first(), "shop").dispatchEvent(new PointerEvent("pointerenter"));
+  expect(menuColumns(el)).toHaveLength(2);
+  expect(rowNames(menuColumns(el)[1]!)).toEqual(["orders", "billing"]);
+  expect(rowOf(first(), "shop").classList.contains("open")).toBe(true);
+  // The button of an item does the same, for touch and for the keyboard.
+  rowOf(menuColumns(el)[1]!, "orders").querySelector<HTMLButtonElement>(".more")!.click();
+  expect(menuColumns(el)).toHaveLength(3);
+  expect(rowNames(menuColumns(el)[2]!)).toEqual(["web", "domain"]);
+  // Pointing at another item of an earlier column replaces what was open after it.
+  rowOf(menuColumns(el)[1]!, "billing").dispatchEvent(new PointerEvent("pointerenter"));
+  expect(menuColumns(el)).toHaveLength(3);
+  expect(rowNames(menuColumns(el)[2]!)).toEqual(["api"]);
+  // Pointing at an item with nothing inside closes the deeper columns.
+  rowOf(first(), "bank").dispatchEvent(new PointerEvent("pointerenter"));
+  expect(menuColumns(el)).toHaveLength(1);
+});
+
+test("choosing an item of the menu flies to it and closes the menu", async () => {
+  const el = await ready(branchMap());
+  await el.flyTo("shop");
+  await nextFrame();
+  const views = listen("view-change");
+  separatorsOf(el)[0]!.click();
+  rowOf(menuColumns(el)[0]!, "shop").querySelector<HTMLButtonElement>(".more")!.click();
+  rowOf(menuColumns(el)[1]!, "orders").querySelector<HTMLButtonElement>(".more")!.click();
+  rowOf(menuColumns(el)[2]!, "web").querySelector<HTMLButtonElement>(".more")!.click();
+  // Names from the map are text in the menu, never markup.
+  expect(rowNames(menuColumns(el)[3]!)).toEqual(["<i>Controller</i>"]);
+  expect(crumbsOf(el).querySelector("i")).toBeNull();
+  rowOf(menuColumns(el)[3]!, "<i>Controller</i>").querySelector<HTMLButtonElement>(".go")!.click();
+  await nextFrame();
+  expect(menuColumns(el)).toHaveLength(0);
+  expect(el.location).toBe("shop/orders/web/Controller");
+  expect(views.length).toBeGreaterThan(0);
+});
+
+test("the menu is used with the arrow keys, and Escape gives the focus back", async () => {
+  const el = await ready(branchMap());
+  await el.flyTo("shop");
+  await nextFrame();
+  const opener = separatorsOf(el)[0]!;
+  opener.click();
+  const key = (name: string) => {
+    const event = new KeyboardEvent("keydown", {
+      key: name,
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+    el.shadowRoot!.activeElement!.dispatchEvent(event);
+    return event;
+  };
+  const focused = () => el.shadowRoot!.activeElement!.textContent;
+  const whole = el.getViewState();
+  expect(focused()).toBe("●shop");
+  key("ArrowDown");
+  expect(focused()).toBe("●bank");
+  key("ArrowDown"); // from the last item round to the first
+  expect(focused()).toBe("●shop");
+  key("ArrowRight");
+  expect(menuColumns(el)).toHaveLength(2);
+  expect(focused()).toBe("●orders");
+  key("End");
+  expect(focused()).toBe("●billing");
+  key("ArrowLeft");
+  expect(focused()).toBe("●shop");
+  expect(menuColumns(el)).toHaveLength(1);
+  // The arrow keys did not reach the map: the view and the keyboard cursor are as before.
+  expect(el.getViewState()).toEqual(whole);
+  expect(treeOf(el).contains(el.shadowRoot!.activeElement)).toBe(false);
+  const closing = key("Escape");
+  expect(closing.defaultPrevented).toBe(true);
+  expect(menuColumns(el)).toHaveLength(0);
+  expect(el.shadowRoot!.activeElement).toBe(opener);
+});
+
+test("a press outside the breadcrumb line, a move of the view and a new map close the menu", async () => {
+  const el = await ready(branchMap());
+  await el.flyTo("shop");
+  await nextFrame();
+  separatorsOf(el)[0]!.click();
+  canvasOf(el).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+  expect(menuColumns(el)).toHaveLength(0);
+  separatorsOf(el)[0]!.click();
+  expect(menuColumns(el)).toHaveLength(1);
+  await el.flyTo("shop/orders/web"); // the path of the line changes
+  await nextFrame();
+  expect(menuColumns(el)).toHaveLength(0);
+  separatorsOf(el)[0]!.click();
+  el.data = shopMap();
+  expect(menuColumns(el)).toHaveLength(0);
 });
 
 test("the minimap appears when the view shows only a part of the map", async () => {

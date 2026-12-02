@@ -83,6 +83,9 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   path changed. `#drawMinimap` draws `scene.minimap` (node places in shares of the whole
   map, `core/minimap.ts`, made once per map) and the frame of the view on a second, small
   canvas. The main canvas must stay the first canvas in the shadow tree: tests find it so.
+  Each separator of the line is a button that opens `viewer/crumb-menu.ts`: columns side
+  by side, one per level (not nested fly-outs, which a scrolling list would cut off). The
+  menu stops its arrow keys from reaching the map's own key handler.
 - **Card indications.** `core/status.ts` has the four states and the owner helpers. The
   status dot is drawn after the title, and alone in the middle of a card that shows no
   title (`drawLoneStatus`). Its colours are theme tokens (`--panora-status-ok` and so on).

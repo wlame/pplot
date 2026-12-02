@@ -67,6 +67,7 @@ import type {
 } from "../core/types";
 import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
+import { CrumbMenu } from "./crumb-menu";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
 import { buildSequenceView } from "./sequence-view";
 import { type ArrowShape, arrowAt, drawLinks, type EdgeLabel, edgeLabelAt } from "./render-links";
@@ -310,7 +311,30 @@ canvas.over-node { cursor: pointer; }
   border: 1px solid var(--_border); border-radius: 8px; background: var(--_surface);
 }
 [part="breadcrumbs"] li { display: flex; align-items: center; min-inline-size: 0; }
-[part="breadcrumbs"] li + li::before { content: "›"; margin-inline: 2px; color: var(--_text-faint); }
+[part="breadcrumbs"] button.separator { padding: 1px 4px; color: var(--_text-faint); font-weight: 600; }
+[part="breadcrumbs"] button.separator[aria-expanded="true"] { background: var(--_hover); color: var(--_text); }
+[part="breadcrumbs"] .crumb-menu {
+  position: absolute; inset-block-start: calc(100% + 4px); display: flex; align-items: flex-start;
+  overflow-x: auto; z-index: 4; color: var(--_text);
+  border: 1px solid var(--_border); border-radius: 8px; background: var(--_surface);
+}
+[part="breadcrumbs"] .crumb-menu[hidden] { display: none; }
+[part="breadcrumbs"] .column {
+  flex: none; inline-size: 210px; max-block-size: var(--menu-height, 320px); overflow-y: auto;
+  box-sizing: border-box; padding: 4px;
+}
+[part="breadcrumbs"] .column + .column { border-inline-start: 1px solid var(--_border); }
+[part="breadcrumbs"] .row { display: flex; align-items: stretch; border-radius: 6px; }
+[part="breadcrumbs"] .row:hover, [part="breadcrumbs"] .row.open { background: var(--_hover); }
+[part="breadcrumbs"] .row button.go {
+  flex: 1; min-inline-size: 0; max-inline-size: none; display: flex; align-items: center; gap: 6px;
+  padding: 3px 6px; font-weight: 400;
+}
+[part="breadcrumbs"] .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[part="breadcrumbs"] .row .mark { font-size: 8px; }
+[part="breadcrumbs"] .row button.more { flex: none; padding: 3px 8px; color: var(--_text-faint); font-weight: 600; }
+[part="breadcrumbs"] .row button.more:hover { color: var(--_text); }
+[part="breadcrumbs"] .column .note { padding: 3px 6px; color: var(--_text-muted); }
 [part="breadcrumbs"] button {
   all: unset; cursor: pointer; padding: 1px 5px; border-radius: 5px; max-inline-size: 180px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -500,6 +524,9 @@ export class PanoraMapElement extends BaseElement {
   #help: HTMLElement;
   /** The breadcrumb line: the path from the top of the map to the item in the centre. */
   #crumbs: HTMLElement;
+  /** The list of crumbs inside the breadcrumb line, and the menu that a separator opens. */
+  #crumbList: HTMLOListElement;
+  #crumbMenu: CrumbMenu;
   /** The crumb that has the keyboard focus, as the text of its node index, or null. */
   #focusedCrumb: string | null = null;
   /** The path that the breadcrumb line shows now, as node indexes. */
@@ -593,6 +620,43 @@ export class PanoraMapElement extends BaseElement {
     this.#crumbs.setAttribute("part", "breadcrumbs");
     this.#crumbs.setAttribute("aria-label", "Where the view is");
     this.#crumbs.hidden = true;
+    this.#crumbList = document.createElement("ol");
+    this.#crumbMenu = new CrumbMenu({
+      childrenOf: (node) =>
+        node === ROOT
+          ? (this.#scene?.index.topLevel ?? [])
+          : (this.#scene?.index.children[node] ?? []),
+      labelOf: (node) => {
+        const data = this.#scene?.index.nodes[node];
+        return data ? labelOf(data) : "";
+      },
+      colorOf: (node) => {
+        const scene = this.#scene;
+        const data = scene?.index.nodes[node];
+        if (!scene || !data) return this.#theme.tones.gray;
+        const isContainer = scene.index.children[node]!.length > 0;
+        return this.#theme.tones[kindOf(scene.kinds, data, isContainer).tone];
+      },
+      choose: (node) => {
+        this.#closeCrumbMenu();
+        void this.#flyToNode(node, true);
+      },
+      dismissed: () => {
+        // Back to the separator that opened the menu.
+        const opener = this.#crumbList.querySelector<HTMLElement>(
+          '.separator[aria-expanded="true"]',
+        );
+        this.#closeCrumbMenu();
+        opener?.focus();
+      },
+    });
+    this.#crumbs.append(this.#crumbList, this.#crumbMenu.element);
+    // A press anywhere outside the breadcrumb line closes its menu.
+    root.addEventListener("pointerdown", (event) => {
+      const target = event.composedPath()[0];
+      if (target instanceof Node && this.#crumbs.contains(target)) return;
+      if (this.#crumbMenu.parent !== null) this.#closeCrumbMenu();
+    });
     this.#crumbs.addEventListener("focusin", (event) => {
       this.#focusedCrumb = (event.target as HTMLElement).dataset?.crumb ?? null;
     });
@@ -2303,15 +2367,33 @@ export class PanoraMapElement extends BaseElement {
     if (!scene || path.length === 0) return;
     // A crumb with the keyboard focus keeps it when the line is built again.
     const focused = this.#focusedCrumb;
-    crumbs.replaceChildren();
-    const list = this.#add(crumbs, "ol", "");
+    // The path changed, so an open menu no longer belongs to a crumb of the line.
+    this.#crumbMenu.close();
+    const list = this.#crumbList;
+    list.replaceChildren();
     const addCrumb = (text: string, node: number, isLast: boolean, title = text) => {
-      const button = this.#add(this.#add(list, "li", ""), "button", text) as HTMLButtonElement;
+      const item = this.#add(list, "li", "");
+      const button = this.#add(item, "button", text) as HTMLButtonElement;
       button.type = "button";
+      button.className = "crumb";
       button.title = title;
       button.dataset.crumb = String(node);
       if (isLast) button.setAttribute("aria-current", "location");
       button.addEventListener("click", () => void this.#flyToNode(node, true));
+      // The separator after a crumb opens the menu of the items inside that crumb.
+      const inside = node === ROOT ? scene.index.topLevel : scene.index.children[node]!;
+      if (inside.length === 0) return button;
+      const separator = this.#add(item, "button", "›") as HTMLButtonElement;
+      separator.type = "button";
+      separator.className = "separator";
+      separator.dataset.inside = String(node);
+      separator.setAttribute("aria-haspopup", "menu");
+      separator.setAttribute("aria-expanded", "false");
+      separator.setAttribute(
+        "aria-label",
+        node === ROOT ? "Items of the map" : `Items inside ${text}`,
+      );
+      separator.addEventListener("click", () => this.#toggleCrumbMenu(node, separator));
       return button;
     };
     // The first crumb is the whole map. Its text is fixed and short: the title of a map is
@@ -2326,8 +2408,34 @@ export class PanoraMapElement extends BaseElement {
       addCrumb(labelOf(scene.index.nodes[ix]!), ix, position === path.length - 1);
     });
     if (focused !== null) {
-      const buttons = [...list.querySelectorAll<HTMLButtonElement>("button")];
+      const buttons = [...list.querySelectorAll<HTMLButtonElement>("button.crumb")];
       (buttons.find((button) => button.dataset.crumb === focused) ?? buttons.at(-1))?.focus();
+    }
+  }
+
+  /** Opens the menu of the items inside a crumb, or closes it when it is open for that crumb. */
+  #toggleCrumbMenu(node: number, separator: HTMLButtonElement): void {
+    const menu = this.#crumbMenu;
+    const wasOpenHere = menu.parent === node;
+    this.#closeCrumbMenu();
+    if (wasOpenHere) return;
+    // The menu hangs below the line, with its left edge at the separator. It may be as
+    // wide and as high as the room that is left in the element.
+    const left = separator.offsetLeft;
+    menu.element.style.insetInlineStart = `${left}px`;
+    menu.element.style.maxInlineSize = `${Math.max(160, this.#viewport.width - left - 36)}px`;
+    menu.element.style.setProperty(
+      "--menu-height",
+      `${Math.max(120, this.#viewport.height - 140)}px`,
+    );
+    separator.setAttribute("aria-expanded", "true");
+    menu.open(node);
+  }
+
+  #closeCrumbMenu(): void {
+    this.#crumbMenu.close();
+    for (const open of this.#crumbList.querySelectorAll('.separator[aria-expanded="true"]')) {
+      open.setAttribute("aria-expanded", "false");
     }
   }
 
@@ -2614,6 +2722,7 @@ export class PanoraMapElement extends BaseElement {
     this.#startNode = ROOT;
     this.#crumbPath = [];
     this.#centreNode = null;
+    this.#closeCrumbMenu();
     this.#crumbs.hidden = true;
     this.#minimapBox.hidden = true;
     this.#legend.hidden = true;

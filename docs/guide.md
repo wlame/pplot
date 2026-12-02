@@ -575,7 +575,11 @@ click to select and see details, hover for a tooltip, search by name ("/" focuse
 search box), open the map key (☰) to filter link kinds and pick tags, and use the keyboard.
 
 A breadcrumb line at the top shows where the view is: the path from the whole map to the
-item in the centre of the view. A click on a crumb flies to that container. While the view
+item in the centre of the view. A click on a crumb flies to that container. Each "›" of
+the line opens a menu of the items inside the crumb before it; an item of the menu opens
+the items inside it as the next column, and a click on a name flies to that item. So any
+item of the map is two clicks away: one on a "›", one on the item. The menu lists the
+children in the order of the map file, so write them in a meaningful order. While the view
 shows only a part of the map, a minimap at the bottom shows the whole map with a frame at
 the place of the view; a press or a drag on it moves the view there.
 
