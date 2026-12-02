@@ -76,7 +76,9 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   fixed to the map's top-left corner; the finer one fades in while the reader zooms, so the
   spacing on screen stays in one range at any depth. Pattern, colour and spacing are theme
   tokens (`--panora-ground`, `-color`, `-size`). It is left out when the corner is too far
-  away to be known to a fraction of a pixel.
+  away to be known to a fraction of a pixel. An open tinted area covers the ground with its tint, so
+  `drawGround` draws the marks again inside it (clipped to the area, at the strength of
+  the opening); plain frames fade instead.
 - **The centre item, breadcrumbs and minimap are derived every frame.** After drawing,
   `#updateLocation` finds the node under the middle of the view (`hitTest`; on bare ground
   the container the view is in, `locationOf`) and rebuilds the breadcrumb line only when the
@@ -86,6 +88,16 @@ diagram (architecture, call graph, data flow, sequence, data model, network, cod
   Each separator of the line is a button that opens `viewer/crumb-menu.ts`: columns side
   by side, one per level (not nested fly-outs, which a scrolling list would cut off). The
   menu stops its arrow keys from reaching the map's own key handler.
+- **The controls share one layer.** `#buildChrome` in `element.ts` puts every control into
+  one CSS grid with named areas (`.chrome .frame`): toolbar (search, perspectives,
+  breadcrumbs) and panel at the top, map key and the corner (list of keys or minimap, and
+  the buttons) at the bottom. The layer is a size container, so a container query switches
+  to one column on a narrow element. Give a grid item a fixed width with
+  `max-inline-size: 100%`, never a percentage width: the grid sizes its `auto` column from
+  the item and would fall back to its longest text. Each frame, `#coveredBoxes` measures
+  the visible controls, and `moveClear` (`core/clearance.ts`) slides edge labels out from
+  under them. Sizes of the controls are tokens too (`--panora-radius`, `-space`,
+  `-font-size`, `-shadow`); the stylesheet has no pixel radius or font size of its own.
 - **Card indications.** `core/status.ts` has the four states and the owner helpers. The
   status dot is drawn after the title, and alone in the middle of a card that shows no
   title (`drawLoneStatus`). Its colours are theme tokens (`--panora-status-ok` and so on).

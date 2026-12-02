@@ -583,6 +583,13 @@ children in the order of the map file, so write them in a meaningful order. Whil
 shows only a part of the map, a minimap at the bottom shows the whole map with a frame at
 the place of the view; a press or a drag on it moves the view there.
 
+The controls have fixed places and never cover each other: search, perspectives and the
+breadcrumb line at the top left, the detail panel at the top right, the map key at the
+bottom left, the buttons with the minimap or the list of keys at the bottom right. On a
+narrow element the panel moves below the toolbar. The look of the controls (corner radius,
+spacing, text size, shadow) comes from the same CSS variables as the colours; see
+"Colours and themes" in the README.
+
 Keys work after a click on the map or after the Tab key. "?" shows the list on the map.
 
 | Keys             | Action                                                          |

@@ -2,7 +2,9 @@
  * Themes: the colours and fonts of the map.
  *
  * Every colour is a token: one row of the table below, with a CSS custom property that a
- * host page can set, a light default and a dark default. Two things are made from the table:
+ * host page can set, a light default and a dark default. A few tokens are not colours but
+ * sizes of the panels (text size, corner radius, spacing, shadow); they are only used by the
+ * stylesheet. Two things are made from the table:
  *
  * - the stylesheet rules that give the panels their colours (`themeCss`);
  * - the `Theme` object that the canvas drawing code uses (`readTheme`).
@@ -83,6 +85,14 @@ export const THEME_TOKENS = {
   hover: token("#F1EFE8", "#3A3935", "Hovered list entries, filter chips and code blocks."),
   focus: token("#378ADD", "#378ADD", "The outline of the element that has the keyboard focus."),
   font: token(FONT, FONT, "The font family of all text."),
+  "font-size": token("13px", "13px", "Text size of the panels; smaller text is a share of it."),
+  radius: token("8px", "8px", "Corner radius of panels, menus, buttons and the search box."),
+  space: token("12px", "12px", "Distance from the border to the controls; gaps are 2/3 of it."),
+  shadow: token(
+    "0 1px 2px rgb(0 0 0 / 0.06), 0 3px 10px rgb(0 0 0 / 0.07)",
+    "0 1px 2px rgb(0 0 0 / 0.4), 0 3px 10px rgb(0 0 0 / 0.3)",
+    "Shadow under the controls and panels that float over the map; none is flat.",
+  ),
   ground: token("dots", "dots", "The ground texture: dots, grid, cross or none."),
   "ground-color": token("#D6D1C3", "#3B3935", "The marks of the ground texture."),
   "ground-size": token("24", "24", "Smallest distance between two marks, in pixels (8 to 200)."),

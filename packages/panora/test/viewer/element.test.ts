@@ -937,6 +937,42 @@ test("an arrow to something off screen gets a label at the edge, and a click on 
   expect(el.selected).toBeNull(); // the click went to the label, not to what is under it
 });
 
+test("an edge label slides along the edge out from under a control", async () => {
+  const el = await ready(linkedMap());
+  await el.flyTo("a/c");
+  await nextFrame();
+  const lastLabel = () => {
+    const call = [...contextOf(el).calls]
+      .reverse()
+      .find((c) => c.op === "fillText" && c.args[0] === "→ e")!;
+    return { x: call.args[1] as number, y: call.args[2] as number };
+  };
+  const before = lastLabel();
+  // A control now covers the place of the label. The simulated DOM has no layout, so the
+  // box of the buttons is given by hand.
+  const cover = { left: before.x - 60, top: before.y - 30, width: 120, height: 60 };
+  const buttons = el.shadowRoot!.querySelector<HTMLElement>("[part=controls]")!;
+  buttons.getBoundingClientRect = () =>
+    ({
+      ...cover,
+      x: cover.left,
+      y: cover.top,
+      right: cover.left + cover.width,
+      bottom: cover.top + cover.height,
+    }) as DOMRect;
+  el.refreshTheme(); // draws a new frame
+  await nextFrame();
+  const after = lastLabel();
+  const isInside =
+    after.x > cover.left &&
+    after.x < cover.left + cover.width &&
+    after.y > cover.top &&
+    after.y < cover.top + cover.height;
+  expect(isInside).toBe(false);
+  // It moved along its edge only: one of its coordinates is unchanged.
+  expect(after.x === before.x || after.y === before.y).toBe(true);
+});
+
 // ---- Keyboard and screen readers ---------------------------------------------------
 
 const treeOf = (el: PanoraMapElement) => el.shadowRoot!.querySelector<HTMLElement>("[role=tree]")!;
@@ -2213,6 +2249,46 @@ test("colour variables set by the page are used for drawing", async () => {
   } finally {
     globalThis.getComputedStyle = realGetComputedStyle;
   }
+});
+
+test("the controls share one layer: the toolbar holds search, perspectives and breadcrumbs", async () => {
+  const el = await ready();
+  const root = el.shadowRoot!;
+  const toolbar = root.querySelector<HTMLElement>("[part=toolbar]")!;
+  expect([...toolbar.children].map((child) => child.getAttribute("part"))).toEqual([
+    "search",
+    "perspectives",
+    "breadcrumbs",
+  ]);
+  const layer = toolbar.parentElement!;
+  for (const part of ["panel", "legend", "help", "minimap", "controls"]) {
+    expect(layer.contains(root.querySelector(`[part=${part}]`))).toBe(true);
+  }
+  // The map's own canvas is still the first canvas; the minimap's comes later.
+  expect(root.querySelector("canvas")!.parentNode).toBe(root);
+});
+
+test("the list of keys takes the place of the minimap while it is open", async () => {
+  const el = await ready();
+  const root = el.shadowRoot!;
+  const stack = root.querySelector<HTMLElement>("[part=minimap]")!.parentElement!;
+  expect(stack.contains(root.querySelector("[part=help]"))).toBe(true);
+  const keys = root.querySelector<HTMLButtonElement>('button[aria-label="Keys"]')!;
+  keys.click();
+  expect(stack.classList.contains("help-open")).toBe(true);
+  keys.click();
+  expect(stack.classList.contains("help-open")).toBe(false);
+});
+
+test("the sizes of the controls come from the size tokens", async () => {
+  const el = await ready();
+  const own = el.shadowRoot!.querySelector("style")!.textContent!.replace(themeCss(), "");
+  for (const name of ["font-size", "radius", "space", "shadow"]) {
+    expect(own).toContain(`var(--_${name})`);
+  }
+  // 999px is the usual way to make a chip fully round; it does not depend on a size.
+  expect(own).not.toMatch(/border-radius: (?!999px)\d+px/);
+  expect(own).not.toMatch(/font-size: \d+px/);
 });
 
 test("the stylesheet of the element has no colour outside the tokens", async () => {

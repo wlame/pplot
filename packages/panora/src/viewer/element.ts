@@ -16,6 +16,7 @@ import {
   ratioOf,
   type Viewport,
 } from "../core/camera";
+import type { ScreenBox } from "../core/clearance";
 import {
   type ConfigOverrides,
   DEFAULT_CONFIG,
@@ -243,80 +244,110 @@ export function safeHref(url: unknown): string | null {
 
 const STYLE = `
 ${themeCss()}
-:host { display: block; position: relative; block-size: 480px; overflow: hidden; }
+:host {
+  display: block; position: relative; block-size: 480px; overflow: hidden;
+  --gap: calc(var(--_space) * 2 / 3); --radius-inner: calc(var(--_radius) * 0.7);
+  --text-small: calc(var(--_font-size) * 0.92); --text-tiny: calc(var(--_font-size) * 0.85);
+  --text-large: calc(var(--_font-size) * 1.15);
+}
+.chrome {
+  position: absolute; inset: 0; container-type: size; pointer-events: none;
+  font: var(--_font-size)/1.4 var(--_font); color: var(--_text);
+}
+.chrome .frame {
+  position: absolute; inset: var(--_space); display: grid; gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "toolbar panel" "legend panel" "legend corner";
+}
+/* Narrow: one column. The panel and the map key share the free height. */
+@container (max-width: 600px) {
+  .chrome .frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, auto) minmax(0, 1fr) minmax(0, auto) auto;
+    grid-template-areas: "toolbar" "panel" "." "legend" "corner";
+  }
+  .chrome [part="panel"] { inline-size: auto; justify-self: stretch; }
+}
+.chrome .corner {
+  grid-area: corner; align-self: end; justify-self: end; display: flex; align-items: flex-end; gap: var(--gap);
+}
+.chrome .stack { display: flex; flex-direction: column; align-items: flex-end; gap: var(--gap); }
+.chrome .stack.help-open [part="minimap"] { display: none; }
+[part="toolbar"] {
+  grid-area: toolbar; align-self: start; min-inline-size: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap);
+}
+[part="search"], [part="perspectives"], [part="breadcrumbs"] ol, [part="breadcrumbs"] .crumb-menu,
+[part="panel"], [part="legend"], [part="help"], [part="minimap"], [part="controls"] { pointer-events: auto; }
 :host([hidden]) { display: none; }
 canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; touch-action: none; cursor: grab; outline: none; }
 canvas.over-node { cursor: pointer; }
 [part="tree"], [part="announcer"] { ${VISUALLY_HIDDEN} }
 [part="status"] {
   position: absolute; inset: 0; display: grid; place-items: center; padding: 16px;
-  text-align: center; font: 14px/1.4 var(--_font); color: var(--_text-muted); pointer-events: none;
+  text-align: center; font: var(--text-large)/1.4 var(--_font); color: var(--_text-muted); pointer-events: none;
 }
 [part="status"][hidden], [part="controls"][hidden] { display: none; }
 [part="controls"] {
-  position: absolute; inset-block-end: 12px; inset-inline-end: 12px; display: flex; flex-direction: column;
-  border: 1px solid var(--_border); border-radius: 8px; overflow: hidden; background: var(--_surface);
+  flex: none; display: flex; flex-direction: column;
+  border: 1px solid var(--_border); border-radius: var(--_radius); overflow: hidden; background: var(--_surface);
+  box-shadow: var(--_shadow);
 }
-[part="search"] {
-  position: absolute; inset-block-start: 12px; inset-inline-start: 12px; inline-size: min(260px, calc(100% - 24px));
-  font: 13px/1.4 var(--_font); color: var(--_text);
-}
+[part="search"] { position: relative; flex: 0 1 260px; min-inline-size: 140px; }
 [part="search"][hidden] { display: none; }
-[part="perspectives"] {
-  position: absolute; inset-block-start: 12px; inset-inline-start: 284px;
-  max-inline-size: calc(100% - 296px); font: 13px/1.4 var(--_font);
-}
+[part="perspectives"] { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; }
 [part="perspectives"][hidden] { display: none; }
 :host([perspectives="none"]) [part="perspectives"] { display: none; }
-:host([search="none"]) [part="perspectives"] { inset-inline-start: 12px; max-inline-size: calc(100% - 24px); }
 [part="perspectives"] select {
   font: inherit; color: var(--_text); max-inline-size: 100%; box-sizing: border-box; padding: 5px 8px;
-  border: 1px solid var(--_border); border-radius: 8px; background: var(--_surface);
+  border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface);
+  box-shadow: var(--_shadow);
 }
 [part="perspectives"] select:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 :host([search="none"]) [part="search"] { display: none; }
 [part="search"] input {
-  box-sizing: border-box; inline-size: 100%; padding: 6px 10px; border: 1px solid var(--_border); border-radius: 8px;
-  background: var(--_surface); color: inherit; font: inherit;
+  box-sizing: border-box; inline-size: 100%; padding: 6px 10px; border: 1px solid var(--_border);
+  border-radius: var(--_radius); background: var(--_surface); color: inherit; font: inherit; box-shadow: var(--_shadow);
 }
 [part="search"] input:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 [part="search"] ul {
-  margin: 4px 0 0; padding: 4px; list-style: none; border: 1px solid var(--_border); border-radius: 8px;
-  background: var(--_surface); max-block-size: 320px; overflow: auto;
+  position: absolute; inset-block-start: calc(100% + 4px); inset-inline: 0; z-index: 5; min-inline-size: 220px;
+  margin: 0; padding: 4px; list-style: none; border: 1px solid var(--_border); border-radius: var(--_radius);
+  background: var(--_surface); box-shadow: var(--_shadow); max-block-size: min(320px, calc(100cqh - 80px)); overflow: auto;
 }
 [part="search"] ul[hidden] { display: none; }
 [part="search"] li button {
-  all: unset; display: block; inline-size: 100%; box-sizing: border-box; padding: 4px 8px; border-radius: 6px;
+  all: unset; display: block; inline-size: 100%; box-sizing: border-box; padding: 4px 8px; border-radius: var(--radius-inner);
   cursor: pointer; overflow-wrap: anywhere;
 }
 [part="search"] li button:hover, [part="search"] li button:focus-visible { background: var(--_hover); }
-[part="search"] .where { color: var(--_text-faint); font-size: 11px; }
+[part="search"] .where { color: var(--_text-faint); font-size: var(--text-tiny); }
 [part="search"] .none { padding: 4px 8px; color: var(--_text-muted); }
 [part="legend"] {
-  position: absolute; inset-block-end: 12px; inset-inline-start: 12px; inline-size: min(300px, calc(100% - 80px));
-  max-block-size: calc(100% - 24px); overflow: auto; box-sizing: border-box; padding: 10px 12px;
-  border: 1px solid var(--_border); border-radius: 10px; background: var(--_surface); color: var(--_text);
-  font: 12px/1.45 var(--_font);
+  grid-area: legend; align-self: end; justify-self: start; inline-size: 300px; max-inline-size: 100%; max-block-size: 100%;
+  min-block-size: 0; overflow: auto;
+  box-sizing: border-box; padding: 10px 12px; font-size: var(--text-small); line-height: 1.45;
+  border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface); box-shadow: var(--_shadow);
 }
 [part="legend"][hidden] { display: none; }
 [part="breadcrumbs"] {
-  position: absolute; inset-block-start: 50px; inset-inline-start: 12px; max-inline-size: calc(100% - 24px);
-  font: 12px/1.4 var(--_font); color: var(--_text-muted);
+  position: relative; flex: 1 0 100%; min-inline-size: 0; font-size: var(--text-small); color: var(--_text-muted);
 }
 [part="breadcrumbs"][hidden] { display: none; }
 :host([breadcrumbs="none"]) [part="breadcrumbs"] { display: none; }
-:host([search="none"][perspectives="none"]) [part="breadcrumbs"] { inset-block-start: 12px; }
 [part="breadcrumbs"] ol {
-  display: flex; align-items: center; margin: 0; padding: 3px 6px; list-style: none; overflow: hidden;
-  border: 1px solid var(--_border); border-radius: 8px; background: var(--_surface);
+  display: inline-flex; align-items: center; max-inline-size: 100%; box-sizing: border-box; margin: 0; padding: 3px 6px;
+  list-style: none; overflow: hidden; border: 1px solid var(--_border); border-radius: var(--_radius);
+  background: var(--_surface); box-shadow: var(--_shadow);
 }
 [part="breadcrumbs"] li { display: flex; align-items: center; min-inline-size: 0; }
 [part="breadcrumbs"] button.separator { padding: 1px 4px; color: var(--_text-faint); font-weight: 600; }
 [part="breadcrumbs"] button.separator[aria-expanded="true"] { background: var(--_hover); color: var(--_text); }
 [part="breadcrumbs"] .crumb-menu {
   position: absolute; inset-block-start: calc(100% + 4px); display: flex; align-items: flex-start;
-  overflow-x: auto; z-index: 4; color: var(--_text);
-  border: 1px solid var(--_border); border-radius: 8px; background: var(--_surface);
+  overflow-x: auto; z-index: 4; color: var(--_text); max-inline-size: 100%;
+  border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface); box-shadow: var(--_shadow);
 }
 [part="breadcrumbs"] .crumb-menu[hidden] { display: none; }
 [part="breadcrumbs"] .column {
@@ -324,57 +355,56 @@ canvas.over-node { cursor: pointer; }
   box-sizing: border-box; padding: 4px;
 }
 [part="breadcrumbs"] .column + .column { border-inline-start: 1px solid var(--_border); }
-[part="breadcrumbs"] .row { display: flex; align-items: stretch; border-radius: 6px; }
+[part="breadcrumbs"] .row { display: flex; align-items: stretch; border-radius: var(--radius-inner); }
 [part="breadcrumbs"] .row:hover, [part="breadcrumbs"] .row.open { background: var(--_hover); }
 [part="breadcrumbs"] .row button.go {
   flex: 1; min-inline-size: 0; max-inline-size: none; display: flex; align-items: center; gap: 6px;
   padding: 3px 6px; font-weight: 400;
 }
 [part="breadcrumbs"] .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[part="breadcrumbs"] .row .mark { font-size: 8px; }
+[part="breadcrumbs"] .row .mark { font-size: 0.6em; }
 [part="breadcrumbs"] .row button.more { flex: none; padding: 3px 8px; color: var(--_text-faint); font-weight: 600; }
 [part="breadcrumbs"] .row button.more:hover { color: var(--_text); }
 [part="breadcrumbs"] .column .note { padding: 3px 6px; color: var(--_text-muted); }
 [part="breadcrumbs"] button {
-  all: unset; cursor: pointer; padding: 1px 5px; border-radius: 5px; max-inline-size: 180px;
+  all: unset; cursor: pointer; padding: 1px 5px; border-radius: var(--radius-inner); max-inline-size: 180px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 [part="breadcrumbs"] button:hover { background: var(--_hover); color: var(--_text); }
 [part="breadcrumbs"] button:focus-visible { outline: 2px solid var(--_focus); outline-offset: -1px; }
 [part="breadcrumbs"] button[aria-current] { color: var(--_text); font-weight: 600; }
 [part="minimap"] {
-  position: absolute; inset-block-end: 12px; inset-inline-end: 56px; line-height: 0; cursor: pointer;
-  border: 1px solid var(--_border); border-radius: 8px; overflow: hidden; background: var(--_surface);
-  touch-action: none;
+  line-height: 0; cursor: pointer; touch-action: none;
+  border: 1px solid var(--_border); border-radius: var(--_radius); overflow: hidden; background: var(--_surface);
+  box-shadow: var(--_shadow);
 }
 [part="minimap"][hidden] { display: none; }
 :host([minimap="none"]) [part="minimap"] { display: none; }
 [part="minimap"] canvas { position: static; inline-size: auto; block-size: auto; cursor: pointer; }
 [part="help"] {
-  position: absolute; inset-block-end: 12px; inset-inline-end: 56px; inline-size: min(340px, calc(100% - 80px));
-  max-block-size: calc(100% - 24px); overflow: auto; box-sizing: border-box; padding: 10px 12px;
-  border: 1px solid var(--_border); border-radius: 10px; background: var(--_surface); color: var(--_text);
-  font: 12px/1.45 var(--_font); z-index: 3;
+  inline-size: min(340px, calc(100cqw - 2 * var(--_space) - 48px)); max-block-size: calc(100cqh - 2 * var(--_space) - 60px);
+  overflow: auto; box-sizing: border-box; padding: 10px 12px; font-size: var(--text-small); line-height: 1.45;
+  border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface); box-shadow: var(--_shadow);
 }
 [part="help"][hidden] { display: none; }
-[part="help"] h3 { margin: 0 0 6px; font-size: 11px; font-weight: 600; color: var(--_text-muted); letter-spacing: 0.04em; text-transform: uppercase; }
+[part="help"] h3 { margin: 0 0 6px; font-size: var(--text-tiny); font-weight: 600; color: var(--_text-muted); letter-spacing: 0.04em; text-transform: uppercase; }
 [part="help"] dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; align-items: baseline; }
 [part="help"] dd { margin: 0; color: var(--_text-muted); }
 [part="help"] kbd {
-  font: 11px/1.4 var(--_font); padding: 1px 6px; border: 1px solid var(--_border); border-radius: 5px;
+  font: var(--text-tiny)/1.4 var(--_font); padding: 1px 6px; border: 1px solid var(--_border); border-radius: var(--radius-inner);
   background: var(--_hover); white-space: nowrap;
 }
 [part="sequence"] {
   position: absolute; inset: 0; display: flex; flex-direction: column;
-  background: var(--_background); color: var(--_text); font: 12px/1.45 var(--_font);
+  background: var(--_background); color: var(--_text); font: var(--text-small)/1.45 var(--_font);
 }
 [part="sequence"][hidden] { display: none; }
 [part="sequence"] .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-block-end: 1px solid var(--_border); }
-[part="sequence"] .bar h2 { flex: 1; min-inline-size: 120px; margin: 0; font-size: 14px; font-weight: 600; }
+[part="sequence"] .bar h2 { flex: 1; min-inline-size: 120px; margin: 0; font-size: var(--text-large); font-weight: 600; }
 [part="sequence"] .scroller { flex: 1; overflow: auto; }
-[part="sequence"] svg { display: block; margin-inline: auto; font: 12px var(--_font); }
+[part="sequence"] svg { display: block; margin-inline: auto; font: var(--text-small) var(--_font); }
 [part="sequence"] svg text { dominant-baseline: middle; fill: currentColor; }
-[part="sequence"] svg .place { opacity: 0.65; font-size: 11px; }
+[part="sequence"] svg .place { opacity: 0.65; font-size: var(--text-tiny); }
 [part="sequence"] svg .name { font-weight: 600; }
 [part="sequence"] svg .lifeline { stroke: currentColor; stroke-opacity: 0.3; stroke-dasharray: 4 4; }
 [part="sequence"] svg .participant rect { fill: var(--_surface); stroke: var(--_border); }
@@ -384,7 +414,7 @@ canvas.over-node { cursor: pointer; }
 [part="sequence"] svg .return .arrow { stroke-dasharray: 5 4; }
 [part="sequence"] svg .return .caption { font-style: italic; opacity: 0.8; }
 [part="sequence"] svg .group rect { fill: var(--_accent); fill-opacity: 0.05; stroke: currentColor; stroke-opacity: 0.25; }
-[part="sequence"] svg .group-label { font-size: 11px; font-weight: 600; opacity: 0.75; cursor: pointer; }
+[part="sequence"] svg .group-label { font-size: var(--text-tiny); font-weight: 600; opacity: 0.75; cursor: pointer; }
 [part="sequence"] svg .group-label:hover { text-decoration: underline; }
 [part="sequence"] svg text:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
 [part="sequence"] svg .step, [part="sequence"] svg .participant { cursor: pointer; }
@@ -403,7 +433,7 @@ canvas.over-node { cursor: pointer; }
 [part="panel"] .dot { margin-inline-end: 6px; }
 [part="panel"] ul.bar { margin-block: 6px; }
 [part="panel"] ul.bar li { padding: 1px 0; }
-[part="legend"] h3 { margin: 8px 0 4px; font-size: 11px; font-weight: 600; color: var(--_text-muted); letter-spacing: 0.04em; text-transform: uppercase; }
+[part="legend"] h3 { margin: 8px 0 4px; font-size: var(--text-tiny); font-weight: 600; color: var(--_text-muted); letter-spacing: 0.04em; text-transform: uppercase; }
 [part="legend"] h3:first-child { margin-block-start: 0; }
 [part="legend"] .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 [part="legend"] button.chip {
@@ -428,40 +458,39 @@ canvas.over-node { cursor: pointer; }
 [part="legend"] .note { color: var(--_text-muted); margin-block-start: 6px; }
 [part="tooltip"] {
   position: absolute; z-index: 2; max-inline-size: 280px; box-sizing: border-box; padding: 8px 10px;
-  border: 1px solid var(--_border); border-radius: 8px; background: var(--_surface); color: var(--_text);
-  font: 12px/1.4 var(--_font); pointer-events: none; overflow-wrap: anywhere;
+  border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface); color: var(--_text);
+  font: var(--text-small)/1.4 var(--_font); pointer-events: none; overflow-wrap: anywhere; box-shadow: var(--_shadow);
 }
 [part="tooltip"][hidden] { display: none; }
 :host([tooltip="none"]) [part="tooltip"] { display: none; }
-[part="tooltip"] .kind { color: var(--_text-muted); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
-[part="tooltip"] .name { font-weight: 600; font-size: 13px; }
+[part="tooltip"] .kind { color: var(--_text-muted); font-size: var(--text-tiny); letter-spacing: 0.04em; text-transform: uppercase; }
+[part="tooltip"] .name { font-weight: 600; font-size: var(--_font-size); }
 [part="tooltip"] .note { color: var(--_text-muted); }
 [part="panel"] {
-  position: absolute; inset-block-start: 12px; inset-inline-end: 12px; inline-size: min(320px, calc(100% - 24px));
-  max-block-size: calc(100% - 180px); overflow: auto; box-sizing: border-box; padding: 12px 14px;
-  border: 1px solid var(--_border); border-radius: 10px; background: var(--_surface); color: var(--_text);
-  font: 13px/1.45 var(--_font);
+  grid-area: panel; align-self: start; justify-self: end; inline-size: 320px; max-inline-size: 100%;
+  max-block-size: 100%; min-block-size: 0; overflow: auto; box-sizing: border-box; padding: 12px 14px; line-height: 1.45;
+  border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface); box-shadow: var(--_shadow);
 }
 [part="panel"][hidden] { display: none; }
 :host([panel="none"]) [part="panel"] { display: none; }
-[part="panel"] h2 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-[part="panel"] .kind { color: var(--_text-muted); font-size: 12px; margin-block-end: 6px; }
+[part="panel"] h2 { margin: 0; font-size: var(--text-large); font-weight: 600; overflow-wrap: anywhere; }
+[part="panel"] .kind { color: var(--_text-muted); font-size: var(--text-small); margin-block-end: 6px; }
 [part="panel"] p { margin: 6px 0; overflow-wrap: anywhere; }
 [part="panel"] pre { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: var(--_text-muted); }
 [part="panel"] pre.code {
-  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; overflow-x: auto;
-  padding: 6px 8px; border-radius: 6px; background: var(--_hover); color: var(--_text);
+  font: var(--text-small)/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; overflow-x: auto;
+  padding: 6px 8px; border-radius: var(--radius-inner); background: var(--_hover); color: var(--_text);
 }
 [part="panel"] a { color: var(--_accent); overflow-wrap: anywhere; }
-[part="panel"] h3 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--_text-muted); }
+[part="panel"] h3 { margin: 10px 0 4px; font-size: var(--text-small); font-weight: 600; color: var(--_text-muted); }
 [part="panel"] ul { margin: 0; padding: 0; list-style: none; }
 [part="panel"] li button {
-  all: unset; display: block; inline-size: 100%; box-sizing: border-box; padding: 3px 6px; border-radius: 6px;
+  all: unset; display: block; inline-size: 100%; box-sizing: border-box; padding: 3px 6px; border-radius: var(--radius-inner);
   cursor: pointer; overflow-wrap: anywhere;
 }
 [part="panel"] li button:hover { background: var(--_hover); }
 [part="panel"] li button:focus-visible { outline: 2px solid var(--_focus); }
-[part="panel"] .note { color: var(--_text-muted); font-size: 12px; }
+[part="panel"] .note { color: var(--_text-muted); font-size: var(--text-small); }
 [part="controls"] button {
   all: unset; box-sizing: border-box; inline-size: 32px; block-size: 32px; display: grid; place-items: center;
   font: 16px/1 var(--_font); color: var(--_text); cursor: pointer;
@@ -522,6 +551,11 @@ export class PanoraMapElement extends BaseElement {
   #search: HTMLElement;
   /** The list of keys. It opens with "?". */
   #help: HTMLElement;
+  /**
+   * The column above the buttons that holds the list of keys and the minimap. While the
+   * list is open the minimap is hidden: they share the place.
+   */
+  #stack!: HTMLElement;
   /** The breadcrumb line: the path from the top of the map to the item in the centre. */
   #crumbs: HTMLElement;
   /** The list of crumbs inside the breadcrumb line, and the menu that a separator opens. */
@@ -755,14 +789,7 @@ export class PanoraMapElement extends BaseElement {
       this.#mirror.tree,
       this.#canvas,
       this.#statusElement,
-      this.#crumbs,
-      this.#minimapBox,
-      this.#controls,
-      this.#panel,
-      this.#search,
-      this.#perspectiveBox,
-      this.#legend,
-      this.#help,
+      this.#buildChrome(),
       this.#sequenceBox,
       this.#tooltip,
       this.#mirror.live,
@@ -1232,6 +1259,34 @@ export class PanoraMapElement extends BaseElement {
     this.#statusElement.textContent = detail
       ? `${STATUS_TEXT[status]} ${detail}`
       : STATUS_TEXT[status];
+  }
+
+  /**
+   * The layer of controls over the map. It is one grid with named areas, so that no
+   * control is placed on its own and none can cover another:
+   *
+   * - left: the toolbar (search, perspectives, breadcrumb line) at the top, the map key at
+   *   the bottom;
+   * - right: the detail panel at the top, and below it the list of keys or the minimap,
+   *   beside the buttons. The panel gets only the height that the buttons leave.
+   *
+   * When the element is narrow (a container query in the stylesheet), the panel moves
+   * below the toolbar and takes the full width. The layer lets presses through where it
+   * has no control, so the map stays usable between them.
+   */
+  #buildChrome(): HTMLElement {
+    const box = (className: string, ...children: HTMLElement[]) => {
+      const element = document.createElement("div");
+      element.className = className;
+      element.append(...children);
+      return element;
+    };
+    const toolbar = box("", this.#search, this.#perspectiveBox, this.#crumbs);
+    toolbar.removeAttribute("class");
+    toolbar.setAttribute("part", "toolbar");
+    this.#stack = box("stack", this.#help, this.#minimapBox);
+    const corner = box("corner", this.#stack, this.#controls);
+    return box("chrome", box("frame", toolbar, this.#panel, this.#legend, corner));
   }
 
   #buildControls(): HTMLElement {
@@ -2523,10 +2578,42 @@ export class PanoraMapElement extends BaseElement {
     this.#byReader(() => this.#pan(dx, dy));
   }
 
+  /**
+   * The boxes of the controls that are visible now, in the element's own pixels. Drawing
+   * uses them to keep labels out from under the controls.
+   */
+  #coveredBoxes(): ScreenBox[] {
+    const host = this.getBoundingClientRect();
+    const controls = [
+      this.#searchInput,
+      this.#perspectiveMenu,
+      this.#crumbList,
+      this.#panel,
+      this.#legend,
+      this.#help,
+      this.#minimapBox,
+      this.#controls,
+    ];
+    const boxes: ScreenBox[] = [];
+    for (const control of controls) {
+      const rect = control.getBoundingClientRect();
+      // A hidden control has an empty box.
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      boxes.push({
+        left: rect.left - host.left,
+        top: rect.top - host.top,
+        width: rect.width,
+        height: rect.height,
+      });
+    }
+    return boxes;
+  }
+
   /** Shows or hides the list of keys. The list is made from the table of keys. */
   #toggleHelp(): void {
     const help = this.#help;
     help.hidden = !help.hidden;
+    this.#stack.classList.toggle("help-open", !help.hidden);
     if (help.hidden) return;
     help.replaceChildren();
     this.#add(help, "h3", "Keys");
@@ -2727,6 +2814,7 @@ export class PanoraMapElement extends BaseElement {
     this.#minimapBox.hidden = true;
     this.#legend.hidden = true;
     this.#help.hidden = true;
+    this.#stack.classList.remove("help-open");
     this.#searchInput.value = "";
     this.#renderSearch();
     this.#canvas.classList.remove("over-node");
@@ -2835,6 +2923,7 @@ export class PanoraMapElement extends BaseElement {
         index: scene.index,
         settings: this.#config.arrows,
         centreInset: this.#config.view.centreInset,
+        covered: this.#coveredBoxes(),
       },
       this.#caches,
     );

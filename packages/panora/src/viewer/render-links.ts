@@ -3,6 +3,7 @@
  */
 import type { Viewport } from "../core/camera";
 import { inCentre, touchesCentre } from "../core/centre";
+import { type ScreenBox, moveClear } from "../core/clearance";
 import { type ArrowConfig, DEFAULT_CONFIG } from "../core/config";
 import { clamp } from "../core/geometry";
 import {
@@ -50,6 +51,11 @@ export interface LinkFrame {
   settings?: ArrowConfig;
   /** The margin of the centre of the view. The default is used when it is not given. */
   centreInset?: number;
+  /**
+   * Parts of the view that controls cover (the search box, the panels, the buttons). A label
+   * for an off-screen end slides along its edge until it is clear of them.
+   */
+  covered?: readonly ScreenBox[];
 }
 
 /** A label at the edge of the view that names an arrow end which is off screen. */
@@ -80,6 +86,8 @@ export function edgeLabelAt(labels: readonly EdgeLabel[], px: number, py: number
 /** Distance of edge labels from the border of the view, and their largest text width. */
 const EDGE_LABEL_INSET_PX = 16;
 const EDGE_LABEL_MAX_TEXT_PX = 150;
+/** Free space between an edge label and a control it is moved away from. */
+const EDGE_LABEL_CLEARANCE_PX = 4;
 
 /** The line of one drawn arrow, as corner points in CSS pixels. A curve is stored as short pieces. */
 export interface ArrowShape {
@@ -682,9 +690,22 @@ export function drawLinks(
       const textWidth = measure(label);
       const width = textWidth + 14;
       const height = arrows.captionSize + 9;
-      // Keep the whole label inside the view.
-      const left = Math.max(4, Math.min(viewport.width - width - 4, at[0] - width / 2));
-      const top = Math.max(4, Math.min(viewport.height - height - 4, at[1] - height / 2));
+      // Keep the whole label inside the view, and out from under the controls. A label on the
+      // top or the bottom edge slides sideways; one on the left or the right edge, up or down.
+      const isOnTopOrBottom =
+        Math.min(at[1], viewport.height - at[1]) <= Math.min(at[0], viewport.width - at[0]);
+      const { left, top } = moveClear(
+        {
+          left: Math.max(4, Math.min(viewport.width - width - 4, at[0] - width / 2)),
+          top: Math.max(4, Math.min(viewport.height - height - 4, at[1] - height / 2)),
+          width,
+          height,
+        },
+        frame.covered ?? [],
+        isOnTopOrBottom ? "x" : "y",
+        viewport,
+        EDGE_LABEL_CLEARANCE_PX,
+      );
       ctx.globalAlpha = 1;
       ctx.beginPath();
       ctx.roundRect(left, top, width, height, height / 2);

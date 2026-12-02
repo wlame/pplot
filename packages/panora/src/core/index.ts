@@ -1,6 +1,7 @@
 /** The pure core: everything here works without a browser. */
 export * from "./camera";
 export * from "./centre";
+export * from "./clearance";
 export * from "./config";
 export * from "./detail";
 export * from "./filetypes";
