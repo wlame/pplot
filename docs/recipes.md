@@ -2,6 +2,8 @@
 
 Each recipe says how to describe one kind of diagram as a Panora map, starting from an
 existing codebase. Read [guide.md](guide.md) first: it defines every field used here.
+[describing-systems.md](describing-systems.md) says how to plan a map of a real system,
+where the facts come from, and which recipes suit which kind of system.
 
 One rule is the same in every recipe: **a map states only what you can point at in the
 source.** For each recipe, "Evidence" lists where the facts come from.
@@ -20,6 +22,11 @@ perspective per recipe (guide, section 7): "Overview", one per scenario with
 | Tables and how they refer to each other | 5      | database → schema → table          | references              |
 | Machines, networks and open ports       | 6      | site → network → host → port       | connects, routes        |
 | How source folders depend on each other | 7      | repository → folder → file         | imports                 |
+| Which events exist and who reacts       | 8      | the tree of recipe 1, with topics  | publishes, consumes     |
+| Who owns what, and how it is doing      | 9      | area → service                     | calls                   |
+| What a change or migration alters       | 10     | the system, plus what is added     | tagged current, target  |
+| Which states a thing goes through       | 11     | entity → state                     | transition              |
+| The system in its context, C4 style     | 12     | context → containers → components  | uses, calls             |
 
 ## 1. Service architecture
 
@@ -34,12 +41,20 @@ perspective per recipe (guide, section 7): "Overview", one per scenario with
 - **Evidence:** deployment files (compose, Kubernetes, Terraform) for the services and
   stores; HTTP and gRPC client code for `calls`; producer and listener code for topics;
   repository classes, SQL and migrations for tables.
+- **Views:** "Overview" first; "Data" with `only: [reads, writes]` and `focus` on the
+  database; "Messaging" with `only: [publishes, consumes]`; one per scenario (recipe 4).
+- **Layout:** the automatic flow is usually right. When the tiers matter more than the
+  calls, give the system area lanes: `layout: { lanes: [Edge, Services, Data] }`.
 - **Mistakes to avoid:** a link from service to service when you know the class and the
   table; a producer linked directly to a consumer; one giant "shared" container.
 
 ```yaml
 panora: 1
 title: Service architecture
+perspectives:
+  - { id: overview, label: Overview, description: Every service and what connects them. }
+  - { id: data, label: Data, only: [reads, writes], focus: shop/orders-db }
+  - { id: messaging, label: Messaging, only: [publishes, consumes], focus: shop/broker }
 nodes:
   - id: shop
     kind: area
@@ -60,17 +75,30 @@ nodes:
           - { id: ChargeHandler, kind: class }
       - id: orders-db
         kind: database
+        summary: PostgreSQL; owned by the orders service.
         children:
           - { id: orders, kind: table }
       - id: broker
         kind: queue
+        label: Kafka
+        summary: Carries the events between services.
         children:
           - { id: order-created, kind: topic }
 links:
   - { from: shop/orders/OrderController, to: shop/orders/OrderRepository, kind: calls }
   - { from: shop/orders/OrderRepository, to: shop/orders-db/orders, kind: writes, protocol: JDBC }
-  - { from: shop/orders/OrderController, to: shop/broker/order-created, kind: publishes }
-  - { from: shop/broker/order-created, to: shop/billing/ChargeHandler, kind: consumes }
+  - {
+      from: shop/orders/OrderController,
+      to: shop/broker/order-created,
+      kind: publishes,
+      protocol: Kafka,
+    }
+  - {
+      from: shop/broker/order-created,
+      to: shop/billing/ChargeHandler,
+      kind: consumes,
+      protocol: Kafka,
+    }
 ```
 
 ## 2. Call graph of classes and functions
@@ -91,6 +119,13 @@ links:
   analysis tool. Do not infer calls from names. Mark a call made through an interface or a
   callback in `description`, because the target is then a guess of the analysis.
 - **Tags:** `entry` for entry points, `layer/web`, `layer/domain`, `layer/storage`.
+- **Views:** one perspective per important entry point, with `focus` on it; "Calls only"
+  with `hide: [creates, extends, implements]` when the map has those kinds. A scenario of
+  the calls of one entry point, in order, also gives its sequence.
+- **Layout:** calls make a flow. Give a package `layout: { direction: down }` when its
+  calls read better from the top to the bottom.
+- **Mistakes to avoid:** calls guessed from names; one node per overload (merge them into
+  the method); logging, getters and library calls that hide the real path.
 
 ```yaml
 panora: 1
@@ -138,18 +173,24 @@ links:
 - **Tree:** two families of nodes side by side. Processing: pipeline or stage (`group`) →
   job or step (`service`, `function`). Storage: system (`database`, `queue`) → dataset
   (`table`, `topic`, `file`).
-- **Links:** always in the direction the data moves. `reads` goes from the dataset to the
-  step that reads it; `writes` goes from the step to the dataset. This differs from recipe
-  1, where a reader points at what it reads. In a data-flow map the arrows must form the
-  path of the data, so that the layout becomes the flow from the left to the right.
+- **Links:** `flows`, always in the direction the data moves: from a dataset to the step
+  that reads it, and from the step to the dataset it writes. In a data-flow map the arrows
+  must form the path of the data, so that the layout becomes the flow from the left to the
+  right. Do not use `reads` here: in the other recipes `reads` points from the code to the
+  table, the opposite way, and the two directions in one map confuse the reader.
 - **Label:** what moves ("orders of the day", "PII removed").
 - **Fields:** the columns of each dataset. A step that changes the shape of the data is
   then visible by comparing the two cards.
 - **Layout:** put the datasets and steps into lanes, one lane per stage: `Sources`,
   `Processing`, `Outputs`. The reader then sees at once how far along the path a dataset
   is. Without lanes, give the top container `layout: { direction: right }`.
-- **Tags:** `pii`, `freshness/hourly`, `owner/…`. One scenario per data product, with its
-  steps from the source to the report.
+- **Tags:** on the datasets: `pii`, `freshness/hourly`, `owner/…`. Never on the links: a
+  tag on a link makes it a scenario (guide, section 7). One scenario per data product,
+  with its steps from the source to the report, under `scenario/…`.
+- **Views:** one perspective per important dataset with `focus` on it; "Personal data"
+  with `tags: [pii]`.
+- **Mistakes to avoid:** a step linked to a step with no dataset between them (the data
+  has to be somewhere); `reads` and `writes` in a flow map; a pipeline drawn as one node.
 - **Evidence:** job definitions (Airflow, dbt, Spark), SQL `FROM` and `INSERT INTO`,
   connector configuration.
 
@@ -164,6 +205,7 @@ nodes:
       - id: orders
         kind: table
         lane: Sources
+        tags: [pii]
         fields: { id: uuid, customer_email: text, total: numeric }
       - id: clean
         kind: function
@@ -174,7 +216,7 @@ nodes:
       - { id: daily_sales, kind: table, lane: Outputs, fields: { day: date, total: numeric } }
       - { id: report.pdf, kind: file, lane: Outputs }
 links:
-  - { from: pipeline/orders, to: pipeline/clean, kind: flows, label: raw orders, tags: [pii] }
+  - { from: pipeline/orders, to: pipeline/clean, kind: flows, label: raw orders }
   - { from: pipeline/clean, to: pipeline/orders_clean, kind: flows, label: without email }
   - { from: pipeline/orders_clean, to: pipeline/aggregate, kind: flows }
   - { from: pipeline/aggregate, to: pipeline/daily_sales, kind: flows }
@@ -200,12 +242,18 @@ links:
 - **A long failure path:** a separate scenario: `scenario/pay/declined`. It lies below the
   main one in the tag tree, and choosing `scenario/pay` shows all. Use an `alternative`
   block when each outcome is only a step or two.
+- **Views:** a perspective per scenario with `tags: [scenario/…]` and `sequence: true`, so
+  the reader opens the sequence with one click.
 - **Evidence:** a trace of a real request, an integration test, or reading the handler
   code from the entry point.
+- **Mistakes to avoid:** a response written as a step; a message without `async`; every
+  call of the system in one scenario (keep 4 to 12 steps).
 
 ```yaml
 panora: 1
 title: Request sequence
+perspectives:
+  - { id: pay, label: Customer pays, tags: [scenario/pay], sequence: true }
 tags:
   - id: scenario
     label: Scenarios
@@ -284,7 +332,15 @@ handles it, because the publish is marked `async`. The invoice is in a frame nam
 - **Links:** `references` from the table with the foreign key to the table it points at.
   `label` is the column. Columns are fields, not nodes, so a link ends at the table.
 - **Tags:** `domain/…`, `pii`, `retention/90d`.
+- **Layout:** the references make a flow from the tables that refer to the tables they
+  refer to. A schema without references is a grid in the written order: write the main
+  tables first.
+- **Views:** one perspective per domain (`tags: [domain/billing]`); "Personal data"
+  (`tags: [pii]`).
 - **Evidence:** migrations, the schema dump, ORM model classes.
+- **Mistakes to avoid:** columns as nodes (they are `fields`); a link per column when one
+  `references` link with the column as `label` says it; tables of several databases in one
+  container.
 
 ```yaml
 panora: 1
@@ -330,9 +386,15 @@ links:
   port number in `label`.
 - **Badge and stats:** the address, the instance size, the count of replicas.
 - **Tags:** `zone/public`, `zone/private`, `env/prod`.
+- **Layout:** lanes by zone inside a region (`layout: { lanes: [Public, Private, Data] }`)
+  show at once what faces the internet.
+- **Views:** "Public exposure" (`tags: [zone/public]`); one per environment when one map
+  shows several.
 - **Evidence:** Terraform, security groups and firewall rules, Kubernetes services and
   network policies, load-balancer configuration. A connection that no rule allows is not
   a link.
+- **Mistakes to avoid:** connections copied from a diagram rather than from the rules; a
+  port as a `field` when something connects to it (it must be a node to be a link end).
 
 ```yaml
 panora: 1
@@ -377,7 +439,13 @@ links:
 - **Badge and bar:** lines of code, test coverage, the share of files changed last month.
 - **Leave out:** generated code, vendored dependencies, build output, lock files.
 - **Tags:** `layer/…`, `owner/…`, `hotspot` for files that change often.
+- **Views:** one perspective per layer (`tags: [layer/domain]`); "Hotspots" with
+  `tags: [hotspot]`.
+- **Layout:** folders keep the written order (alphabetical is fine); imports turn a folder
+  of linked files into a flow.
 - **Evidence:** the import statements, read by a parser or the language server.
+- **Mistakes to avoid:** every file of a large repository (stop at the folders that matter
+  and add files where the reader needs them); a `bar` without labels.
 
 ```yaml
 panora: 1
@@ -404,4 +472,336 @@ nodes:
 links:
   - { from: repo/src/api/routes.ts, to: repo/src/core/order.ts, kind: imports }
   - { from: repo/src/core/order.ts, to: repo/src/core/price.ts, kind: imports }
+```
+
+## 8. Event-driven system
+
+**Reader's question:** which events exist, who sends and who reacts, and what happens when
+something fails.
+
+- **Tree:** the services as in recipe 1, and each broker as a `queue` with its topics as
+  `topic` children. Put a consumer's handler class inside its service.
+- **Links:** `publishes` from the producing class to the topic, `consumes` from the topic
+  to the handler. Always both: the topic is where messages wait, fail and are replayed.
+- **Scenarios:** one per business flow. Every message step has `async: true`. Consumers
+  that react to the same event go into a `parallel` block, one branch each. A saga's
+  compensation is an `alternative` block: one branch for success, one for failure.
+- **Views:** "Messaging" with `only: [publishes, consumes]` and `focus` on the broker; one
+  perspective per flow with `sequence: true`.
+- **Evidence:** producer calls (`send`, `publish`), listener annotations and subscriptions,
+  the broker's topic configuration, AsyncAPI documents, traces that cross the broker.
+- **Mistakes to avoid:** a link from producer to consumer; a message step without `async`
+  (the sequence then shows the sender waiting for everything the message starts); one topic
+  node for every event when the code uses one topic with several event types (model the
+  topic, and name the event in the link's `label`).
+
+```yaml
+panora: 1
+title: Event-driven shop
+tags:
+  - id: flow
+    label: Flows
+    children:
+      - id: order
+        label: An order is placed
+        steps:
+          - {
+              from: shop/orders/OrderService,
+              to: shop/broker/order-events,
+              kind: publishes,
+              label: OrderPlaced,
+              async: true,
+            }
+          - block: parallel
+            branches:
+              - steps:
+                  - {
+                      from: shop/broker/order-events,
+                      to: shop/billing/OrderListener,
+                      kind: consumes,
+                      label: OrderPlaced,
+                      async: true,
+                    }
+                  - {
+                      from: shop/billing/OrderListener,
+                      to: shop/broker/payment-events,
+                      kind: publishes,
+                      label: PaymentDone,
+                      async: true,
+                    }
+              - steps:
+                  - {
+                      from: shop/broker/order-events,
+                      to: shop/stock/OrderListener,
+                      kind: consumes,
+                      label: OrderPlaced,
+                      async: true,
+                    }
+          - block: alternative
+            branches:
+              - label: payment done
+                steps:
+                  - {
+                      from: shop/broker/payment-events,
+                      to: shop/orders/PaymentListener,
+                      kind: consumes,
+                      label: PaymentDone,
+                      async: true,
+                    }
+              - label: payment failed
+                steps:
+                  - {
+                      from: shop/broker/payment-events,
+                      to: shop/stock/PaymentListener,
+                      kind: consumes,
+                      label: PaymentFailed,
+                      async: true,
+                    }
+perspectives:
+  - { id: messaging, label: Messaging, only: [publishes, consumes], focus: shop/broker }
+  - { id: order, label: An order is placed, tags: [flow/order], sequence: true }
+nodes:
+  - id: shop
+    kind: area
+    children:
+      - id: orders
+        kind: service
+        children:
+          - { id: OrderService, kind: class }
+          - { id: PaymentListener, kind: class }
+      - id: billing
+        kind: service
+        children:
+          - { id: OrderListener, kind: class }
+      - id: stock
+        kind: service
+        children:
+          - { id: OrderListener, kind: class }
+          - { id: PaymentListener, kind: class }
+      - id: broker
+        kind: queue
+        label: Kafka
+        children:
+          - { id: order-events, kind: topic }
+          - { id: payment-events, kind: topic }
+```
+
+## 9. Ownership and health
+
+**Reader's question:** who owns each part, and how is each part doing right now.
+
+- **Tree:** the architecture of recipe 1, kept shallow: areas → services and stores. For a
+  map aimed at managers, teams → their services also works.
+- **Indications:** `owner` on every service (`{ name, url }` with the team's page), `status`
+  from monitoring, a `bar` of test or alert results with a `label` for every part, `badge`
+  for the deployed version, `stats` for counts that the reader compares (endpoints, open
+  incidents).
+- **Tags:** `team/…` (the same names as the owners), `tier/critical` for what pages people.
+- **Views:** one perspective per team (`tags: [team/payments]`), and "Critical" for the tier.
+- **Evidence:** `CODEOWNERS` or a service catalogue for owners; the monitoring system for
+  statuses; CI for bars; the deployment for versions. Write the source in `doc`, and
+  regenerate these fields by script: by hand they go stale within days.
+- **Mistakes to avoid:** a status without a source; a bar without labels (a reader cannot
+  tell green from passed); an owner as free text that matches no tag.
+
+```yaml
+panora: 1
+title: Platform health
+perspectives:
+  - { id: payments, label: Payments team, tags: [team/payments] }
+  - { id: critical, label: Critical services, tags: [tier/critical] }
+nodes:
+  - id: platform
+    kind: area
+    children:
+      - id: checkout
+        kind: service
+        summary: Takes payments from customers.
+        doc: Status from the monitoring system; bar from the last CI run of main.
+        owner: { name: Payments team, url: "https://example.com/teams/payments" }
+        status: ok
+        badge: v4.2.0
+        bar:
+          - { value: 182, tone: teal, label: tests passed }
+          - { value: 3, tone: amber, label: tests flaky }
+        stats: { endpoints: 12, incidents: 0 }
+        tags: [team/payments, tier/critical]
+      - id: ledger
+        kind: service
+        summary: Books every payment.
+        owner: { name: Payments team }
+        status: warn
+        badge: v1.9.3
+        tags: [team/payments]
+      - id: search
+        kind: service
+        summary: Finds products.
+        owner: { name: Discovery team }
+        status: error
+        tags: [team/discovery, tier/critical]
+links:
+  - { from: platform/checkout, to: platform/ledger, kind: calls, protocol: gRPC }
+```
+
+## 10. A change or a migration
+
+**Reader's question:** what changes, what stays, and what the system looks like afterwards.
+
+- **Tree:** the system as it is, plus the nodes that the change adds.
+- **Tags:** `change/current` on what exists today and will go, `change/target` on what the
+  change adds, nothing on what stays. Tag links the same way: a link that the change removes
+  is `change/current`, a new one `change/target`.
+- **Views:** "Today" (`tags: [change/current]`) and "After the change"
+  (`tags: [change/target]`), each keeping what stays visible through the dimming. A scenario
+  of the new path shows the order of the new calls.
+- **Evidence:** the design document or ADR of the change for the target; the code for today.
+  Write the ADR's address in the `url` of the area that changes.
+- **Mistakes to avoid:** two separate maps for before and after (the reader cannot compare
+  them); tagging everything (only what changes needs a tag).
+
+```yaml
+panora: 1
+title: Moving payments out of the monolith
+tags:
+  - id: change
+    label: Change
+    children:
+      - { id: current, label: Today, description: What exists today and goes away. }
+      - { id: target, label: After the change, description: What the change adds. }
+perspectives:
+  - { id: today, label: Today, tags: [change/current] }
+  - { id: after, label: After the change, tags: [change/target] }
+nodes:
+  - id: shop
+    kind: area
+    url: "https://example.com/adr/0042-payments-service"
+    children:
+      - id: monolith
+        kind: service
+        children:
+          - { id: CheckoutController, kind: class }
+          - { id: PaymentModule, kind: module, tags: [change/current] }
+      - id: payments
+        kind: service
+        summary: The new payments service.
+        tags: [change/target]
+        children:
+          - { id: PaymentApi, kind: class, tags: [change/target] }
+      - { id: bank, kind: external }
+links:
+  - {
+      from: shop/monolith/CheckoutController,
+      to: shop/monolith/PaymentModule,
+      kind: calls,
+      tags: [change/current],
+    }
+  - { from: shop/monolith/PaymentModule, to: shop/bank, kind: calls, tags: [change/current] }
+  - {
+      from: shop/monolith/CheckoutController,
+      to: shop/payments/PaymentApi,
+      kind: calls,
+      tags: [change/target],
+    }
+  - { from: shop/payments/PaymentApi, to: shop/bank, kind: calls, tags: [change/target] }
+```
+
+## 11. Lifecycle of an entity (a state machine)
+
+**Reader's question:** which states can this thing be in, and what moves it from one to the
+next.
+
+- **Tree:** the entity as a container (for example the `Order` class or aggregate), with
+  one child per state. Give states a kind of their own, so that they look different from
+  code: `state: { extends: group, mark: circle, tone: blue, shape: pill }`.
+- **Links:** `transition` from state to state, with the event or command as `label`
+  ("PaymentAuthorized") and the guard, if any, in `description`.
+- **Layout:** the transitions make a flow from the first state to the final ones. Write
+  the states in the order of the usual path; that order breaks ties.
+- **Tags:** `final` for end states; a scenario for the usual path, with its transitions as
+  steps, so the reader can follow it in order.
+- **Evidence:** the enum of states and the methods that change it, a state-machine
+  library's definition, the database column and the code that writes it.
+- **Mistakes to avoid:** states as `fields` (transitions need nodes); one link per method
+  when several methods cause the same transition; a state that no code ever sets.
+
+```yaml
+panora: 1
+title: Lifecycle of an order
+kinds:
+  state: { extends: group, mark: circle, tone: blue, shape: pill }
+nodes:
+  - id: Order
+    kind: class
+    summary: An order from approval pending to delivered or cancelled.
+    children:
+      - { id: APPROVAL_PENDING, kind: state }
+      - { id: APPROVED, kind: state }
+      - { id: DELIVERED, kind: state, tags: [final] }
+      - { id: REJECTED, kind: state, tags: [final] }
+      - { id: CANCELLED, kind: state, tags: [final] }
+links:
+  - { from: Order/APPROVAL_PENDING, to: Order/APPROVED, kind: transition, label: approve() }
+  - { from: Order/APPROVAL_PENDING, to: Order/REJECTED, kind: transition, label: reject() }
+  - { from: Order/APPROVED, to: Order/DELIVERED, kind: transition, label: deliver() }
+  - {
+      from: Order/APPROVED,
+      to: Order/CANCELLED,
+      kind: transition,
+      label: cancel(),
+      description: Only before the kitchen accepts the ticket.,
+    }
+```
+
+## 12. System context and the C4 levels
+
+**Reader's question:** what is this system, who uses it, and which other systems does it
+depend on; then, step by step, what is inside.
+
+The C4 model describes a system at four levels: context, containers, components, code.
+In Panora they are not four diagrams but four zoom levels of one map:
+
+| C4 level   | Panora                                                            |
+| ---------- | ----------------------------------------------------------------- |
+| Context    | the top level: the system as one `area`, people and other systems |
+| Containers | the children of the system: applications, databases, brokers      |
+| Components | the children of a container: modules, controllers, repositories   |
+| Code       | the children of a component: classes and functions, where needed  |
+
+- **Tree:** at the top level, the system (`area`), the people who use it (a kind `person`)
+  and the external systems (`external`). Keep the top level to 3 to 8 nodes.
+- **Links:** `uses` with a `label` that says what for ("places orders"). Draw the links
+  between the most specific nodes you know: they are merged into context-level arrows at
+  the top and split up again as the reader zooms in.
+- **Summaries:** every node of the top two levels has one; it is what the reader reads at
+  the context level.
+- **Views:** "Context" (the overview), then perspectives for the questions of the
+  containers level (recipe 1).
+- **Mistakes to avoid:** a separate map per C4 level (the zoom already is the levels);
+  links drawn only at the context level, which then cannot split up when zooming in.
+
+```yaml
+panora: 1
+title: Food delivery, in context
+kinds:
+  person: { extends: external, mark: circle, tone: teal }
+nodes:
+  - { id: customer, kind: person, summary: Orders food from restaurants. }
+  - { id: courier, kind: person, summary: Picks up and delivers orders. }
+  - id: delivery
+    kind: area
+    label: Food delivery system
+    summary: Takes orders, passes them to restaurants and couriers, and charges customers.
+    children:
+      - { id: web, kind: service, summary: The customer's web and mobile front end. }
+      - { id: orders, kind: service, summary: Takes and tracks orders. }
+      - { id: dispatch, kind: service, summary: Assigns couriers. }
+      - { id: orders-db, kind: database }
+  - { id: payments, kind: external, label: Payment provider, summary: Charges cards. }
+links:
+  - { from: customer, to: delivery/web, kind: uses, label: places orders }
+  - { from: courier, to: delivery/dispatch, kind: uses, label: accepts deliveries }
+  - { from: delivery/web, to: delivery/orders, kind: calls, protocol: HTTP }
+  - { from: delivery/orders, to: delivery/orders-db, kind: writes }
+  - { from: delivery/orders, to: delivery/dispatch, kind: calls, protocol: gRPC }
+  - { from: delivery/orders, to: payments, kind: uses, label: charges the customer }
 ```

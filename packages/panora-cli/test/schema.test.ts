@@ -45,7 +45,11 @@ test("every source file of the samples fits the source schema", () => {
 });
 
 test("every complete map in the guide and the recipes fits the source schema", () => {
-  const maps = [...documentMaps("docs/guide.md"), ...documentMaps("docs/recipes.md")];
+  const maps = [
+    ...documentMaps("docs/guide.md"),
+    ...documentMaps("docs/recipes.md"),
+    ...documentMaps("docs/describing-systems.md"),
+  ];
   expect(maps.length).toBeGreaterThan(5);
   for (const map of maps) {
     const problems = validate(source, Bun.YAML.parse(map));

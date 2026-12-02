@@ -141,8 +141,12 @@ reports unknown fields too, so a misspelt field (`retuns`) never goes unnoticed.
 The full reference, with rules for good maps, is [docs/guide.md](docs/guide.md). It is
 written so that a coding agent can build a correct map from it alone.
 [docs/recipes.md](docs/recipes.md) has recipes for the common diagrams: service
-architecture, call graph, data flow, request sequence, data model, network, and codebase
-structure. Each one has a complete example.
+architecture, call graph, data flow, request sequence, data model, network, codebase
+structure, events, ownership and health, a change or migration, the lifecycle of an
+entity, and a system context in the C4 style. Each one has a complete example. [docs/describing-systems.md](docs/describing-systems.md) is the method
+for mapping a real system: a plan to write first, where each fact comes from, the
+workflow, proposals for common kinds of systems, and instructions to give an agent.
+[llms.txt](llms.txt) lists these documents for AI tools.
 
 A map is one or more YAML files. The root file may include others, so that each team can
 own the file of its part.

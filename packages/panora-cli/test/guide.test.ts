@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "bun:test";
 import {
@@ -46,7 +46,7 @@ const recipes = readFileSync(resolve(import.meta.dir, "../../../docs/recipes.md"
 const recipeMaps = [...recipes.matchAll(/```yaml\n([\s\S]*?)```/g)].map((match) => match[1]!);
 
 test("every example of the recipes compiles without problems", () => {
-  expect(recipeMaps.length).toBe(7);
+  expect(recipeMaps.length).toBe(12);
   for (const example of recipeMaps) {
     const result = compileMap("panora.yaml", {
       read: (path) => (path === "panora.yaml" ? example : null),
@@ -91,4 +91,37 @@ test("the sequence recipe gives numbered steps, also for the branch below the sc
     "call 6",
   ]);
   expect(steps("scenario/pay/declined")).toEqual([1]);
+});
+
+test("every YAML block of the method for real systems can be read", () => {
+  const text = readFileSync(
+    resolve(import.meta.dir, "../../../docs/describing-systems.md"),
+    "utf8",
+  );
+  const blocks = [...text.matchAll(/```yaml\n([\s\S]*?)```/g)].map((match) => match[1]!);
+  expect(blocks.length).toBeGreaterThan(0);
+  for (const block of blocks) expect(() => Bun.YAML.parse(block)).not.toThrow();
+});
+
+test("every relative link in the documents points at a file that exists", () => {
+  const repo = resolve(import.meta.dir, "../../..");
+  const documents = [
+    "README.md",
+    "AGENTS.md",
+    "llms.txt",
+    "docs/guide.md",
+    "docs/recipes.md",
+    "docs/describing-systems.md",
+  ];
+  const broken: string[] = [];
+  for (const document of documents) {
+    const text = readFileSync(resolve(repo, document), "utf8");
+    for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+      // Web addresses and anchors inside the same page are not files.
+      if (/^[a-z]+:/.test(target!) || target!.startsWith("#")) continue;
+      const path = resolve(repo, document, "..", target!.split("#")[0]!);
+      if (!existsSync(path)) broken.push(`${document}: ${target}`);
+    }
+  }
+  expect(broken).toEqual([]);
 });

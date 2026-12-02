@@ -59,11 +59,19 @@ just panora config
   the viewer's sequence view (section 7). `--tag=<tag>` is the scenario, `--depth=<n>` the
   level of the participants (0 is the top level; default: the overview level),
   `--theme=light|dark` the look, `--out=<file>` the file (without it, the SVG is printed).
+  `--tag=a,b` draws several scenarios together; a tag covers the tags below it
+  (`--tag=scenario` draws every scenario). `--config=<file>` reads viewer settings: its
+  `sequence` section sets the column width and the row height. A tag without numbered
+  links is an error that lists the scenarios of the map.
   Use it to check a scenario while writing it, and to put the picture into a document.
 - `panora schema source` prints the JSON Schema of the source files, `panora schema map`
-  the one of the compiled JSON. The repository has both in `schemas/`, and the package
+  the one of the compiled JSON; `--out=<file>` writes it to a file. The repository has both in `schemas/`, and the package
   ships them (`panora/schemas/panora-source.schema.json`).
 - `panora config` prints every setting with its default.
+- In this repository: `just samples` compiles every map in `samples/` to JSON and HTML in
+  `out/`; `just schemas` writes the schemas again after the format changed; `just dev`
+  serves the demo page at http://localhost:5173, which compiles `samples/<name>/panora.yaml`
+  on each request (restart it after a change to the compiler).
 - Exit code 0: success. 1: the map has errors. 2: wrong usage.
 
 The compiler prints problems with the file name. An **error** stops the compilation. A
@@ -105,6 +113,8 @@ links: [] # section 6
 
 Rules for `include`:
 
+- An entry is `{ file, under }`, or only the file's path as text when the file needs no
+  mount point: `include: [scenarios.yaml]`.
 - An included file has the same form as the root file, without `title` and `config`.
 - `under` names a node. The ids in the included file are then local to that node: a node
   `web` in a file included under `shop/orders` gets the full id `shop/orders/web`.
@@ -183,6 +193,18 @@ Rules:
   or a list of text (`["id: uuid", "name"]`), or a list of `{ name, type }`. The card shows
   as many as fit, and the detail panel shows all. Use `fields` for parts that have no links
   of their own. A part that other things link to must be a child node.
+- `badgeTone` colours the badge; without it the badge is neutral (gray). Use a tone only
+  when it means something, and the same tone for the same meaning on every card.
+- `icon` sets the file type of the chip on a card whose kind has the `document` shape
+  (`file`, or a kind that extends it); other kinds ignore it. Known types: `ts`, `tsx`,
+  `js`, `jsx`, `mjs`, `py`, `go`, `rs`, `java`, `kt`, `rb`, `php`, `cs`, `c`, `h`, `cpp`,
+  `swift`, `sh`, `sql`, `html`, `css`, `scss`, `vue`, `svelte`, `json`, `yaml`, `yml`, `toml`,
+  `xml`, `csv`, `env`, `proto`, `graphql`, `tf`, `md`, `txt`, `pdf`, `png`, `jpg`, `svg`,
+  `lock`, `dockerfile`, `makefile`, `justfile`. Without `icon`, the type comes from the
+  label's extension (`app.ts`) or its full name (`Dockerfile`).
+- **Search finds a node by its label and its id**, not by its summary or tags. Put the
+  words a reader will type into the label (or keep them in the id): a class known as
+  "OrderService" must not be labelled only "Service".
 - Text is shown as plain text. Markup is not interpreted.
 
 ### How to choose the tree
@@ -232,6 +254,8 @@ The file type of a `file` comes from the extension of its label (`app.ts`, `sche
 shows the ordinary mark.
 
 - A node without a kind is a `group` when it has children and a `note` when it has none.
+  `note` is also the kind for a remark placed on the map: a card that explains, not a part
+  of the system.
 - An unknown kind is a warning, and the same fallback is used.
 - Use `area` for a large region that only groups other things (a domain, a cloud account).
   Its background stays visible when it is open, so the reader keeps the boundary.
@@ -252,7 +276,15 @@ kinds:
 `amber`, `purple`, `blue`, `coral`, `gray`. `surface` is `card` or `tint`. `shape` is one of
 the shapes in the table above. Make each kind
 differ from the others in mark or tone, so that the map key is useful. A kind name may be
-declared only once in the whole map.
+declared only once in the whole map, and a built-in kind cannot be redefined (that is a
+`bad-kind` warning): extend it under a new name instead.
+
+- **Name kinds with readable words.** The map key lists the kinds in use by their names
+  (`saga`, `aggregate`, `read-model`); the detail panel and the tooltip show them too.
+- **Use `surface: tint` for a kind that groups,** like `area`: an open tinted container
+  keeps its coloured background, so the reader sees its boundary at every zoom. Give it a
+  tone that differs from the areas around it (`schema: { extends: database, surface: tint }`).
+  Use a plain card for anything that is a part of the system in its own right.
 
 ## 6. Links
 
@@ -265,7 +297,7 @@ links:
     protocol: HTTP # how the two ends talk
     description: Validates the request, then starts the saga. # shown in the detail panel
     payload: { orderId: 42, items: [{ sku: A1, qty: 2 }] } # an example, shown as JSON
-    weight: 1 # importance; heavier arrows win when only some are drawn
+    weight: 1 # importance: summed on merged arrows; heavier ones are drawn first and pull harder in the layout
     tags: [scenario/checkout] # section 7
     step: 3 # place in the order of a scenario (section 7)
     returns: order id # what comes back to the caller; a return arrow in the sequence view
@@ -289,12 +321,17 @@ Rules:
   code: `calls`, `imports`, `extends`, `implements`, `creates`;
   network: `connects`, `routes`, `forwards`, `resolves`.
 - **Direction follows the action.** The caller points at the callee. A writer points at the
-  table. A publisher points at the topic, and the topic points at its consumer.
+  table, and so does a reader: `reads` goes from the code that reads to the table, because
+  the code acts. A publisher points at the topic, and the topic points at its consumer. In
+  a data flow (recipe 3) `flows` follows the data instead: from the source to the target.
 - **A message that goes through a broker is two links:** producer → topic, topic → consumer.
   Do not draw producer → consumer.
 - **Use `label` for the specific thing:** the endpoint, the method, the event name.
-- Links also decide the layout: inside a container whose children are linked, the children
-  are placed as a flow that follows the arrows (section 8).
+- Links also decide the layout, at every level. A link between two deep nodes counts, at
+  each level above, as a link between the two ancestors that are siblings there; inside a
+  container whose children are linked this way, the children are placed as a flow that
+  follows the arrows (section 8). So links between classes also arrange their services.
+  `weight` makes a link count more, both for the layout and for the merged arrow.
 
 What the reader does with links: hovering an arrow shows its label; clicking it lists every
 link behind it with protocol, description and payload; clicking a card lists its incoming
@@ -340,6 +377,12 @@ Two ways of use, decided by where the tag is:
 2. **A scenario** (tag on links): exactly the tagged links stay bright, with their ends.
    Each arrow shows its step number, and the map key lists the steps in order. Use it for
    a request path, a data flow, a saga, a failure path.
+
+**One tagged link makes a tag a scenario.** When the tags in focus are on at least one
+link, the map shows only the marked links and their ends; tags on nodes then only add
+nodes. So never put a tag that marks a set of nodes (`team/...`, `tech/...`, `pii`) on a
+link: picking it would hide every other arrow. Use two tags when you need both, for
+example `pii` on the tables and `scenario/pii-export` on the links that move the data.
 
 A scenario has a second view: **the sequence**. The button "Show as a sequence" in the list
 of steps replaces the map with a sequence diagram. Each participant is a column, from the
@@ -412,6 +455,12 @@ Rules for scenarios:
   section 6). It gets the tag and the number of its place in the list.
 - A step is a link of its own. If the same call already exists under `links:`, do not
   repeat it as a step: give the existing link `tags: [scenario/checkout]` and `step: 2`.
+  A step counts like any link: in the merged arrows ("calls 3") and in the layout. A call
+  written twice is counted twice.
+- Write a scenario in one way: as `steps`, or as `links:` entries with `step` numbers. A
+  mix works (the numbers are merged; equal numbers mean calls at the same time, in the
+  order of the compiled list, where a file's `links:` come before its `steps`), but the
+  order is then hard to read in the source.
 - A step joins the most specific nodes, like any link.
 - The order of the participants in the sequence is the order in which the steps first use
   them. Start the scenario at the outside (the user, the caller) so that it reads from the
@@ -462,6 +511,8 @@ perspectives:
 - `focus` is the node the view flies to. Without it, the view shows the whole map. In an
   included file, the reference follows the mount point, like a link.
 - `sequence: true` opens the scenario of the `tags` as a sequence.
+- With both `only` and `hide`, `only` is used and the compiler warns. A `focus` on a node
+  that does not exist is a warning, and the view starts on the whole map.
 - A perspective changes only what is shown. It cannot change the tree or the layout.
 - After choosing a perspective, the reader is free: any filter change by hand ends it.
 
@@ -491,6 +542,15 @@ layout: { columns: 4 } # the number of columns of a grid
 layout: { strategy: grid } # force a grid although the children are linked
 layout: { lanes: [edge, services, data] } # the order of the lanes
 ```
+
+- `strategy` is `grid`, `layered` (the flow) or `lanes`; the automatic choice is almost
+  always right. A host page can add strategies of its own (`registerLayout` in the
+  package's API) and name them here.
+- `columns` applies to a grid only. `direction` applies to a flow and to lanes.
+- **The top level takes no hints:** there is no node to write them on. The top-level nodes
+  are laid out like the children of any container (a grid, a flow, or lanes in the order
+  of first use). To control them, put them into one `area` and give the hints to it; that
+  is also the usual design (the system as one area, things outside it beside it).
 
 ### Lanes
 
@@ -665,6 +725,11 @@ children in the order of the map file, so write them in a meaningful order. Whil
 shows only a part of the map, a minimap at the bottom shows the whole map with a frame at
 the place of the view; a press or a drag on it moves the view there.
 
+When an arrow leads to something off screen, a label at the edge of the view names its far
+end ("→ billing"); a click on the label flies there. With a focus, only the labels of the
+related arrows are shown; without one, only when there are few (`arrows.maxEdgeLabels`).
+Labels slide along the edge so that no control covers them.
+
 The controls have fixed places and never cover each other: search, perspectives and the
 breadcrumb line at the top left, the detail panel at the top right, the map key at the
 bottom left, the buttons with the minimap or the list of keys at the bottom right. On a
@@ -680,7 +745,8 @@ Keys work after a click on the map or after the Tab key. "?" shows the list on t
 | `+` `-`          | Zoom in and out                                                 |
 | `0`              | Show the whole map                                              |
 | Arrows           | Go to the next item; Right goes into a container, Left goes out |
-| Enter            | Select the item                                                 |
+| Home, End        | Go to the first or the last item of the same level              |
+| Enter, Space     | Select the item                                                 |
 | `F`              | Fly into the item                                               |
 | `U` or Backspace | Go up one level                                                 |
 | Esc              | Clear the selection, or go up one level                         |
@@ -727,14 +793,35 @@ readers need most in the first places.
 | `location`                          | The id of the item in the centre of the view, or null.           |
 | `perspectives`, `perspective`       | The perspectives of the map; the id of the one in use, or null.  |
 | `showPerspective(id)`               | Switches to a perspective: filters, sequence and start view.     |
+| `refreshTheme()`, `getTheme()`      | Reads the CSS variables again; returns the colours in force.     |
 
 Colours are CSS variables of the host page (`--panora-accent`, `--panora-background` and
 others; the README lists all). They belong to the page that shows the map, not to the map
 file: a map carries no colours of its own beyond the tones of its kinds.
 
-Events: `data-error`, `node-select`, `link-select`, `node-hover`, `view-change`, `perspective-change`,
-`filter-change`. To link to a scenario from documentation, store the view state in the
-page URL; the demo page (`demo/index.html`) shows how.
+Events report what the reader did; methods and property changes fire none. Each event
+carries its data in `event.detail`:
+
+| Event                | `detail`                                                                     |
+| -------------------- | ---------------------------------------------------------------------------- |
+| `node-select`        | `{ id, node }`: the selected node and its data; both null when cleared.      |
+| `node-hover`         | `{ id, node }`: the node under the pointer, or nulls.                        |
+| `link-select`        | `{ from, to, links }`: the two ends of the arrow and the links behind it.    |
+| `view-change`        | `{ view }`: the view state, as `getViewState()` returns it.                  |
+| `filter-change`      | `{ hiddenKinds, tags }`: the filters after the change.                       |
+| `perspective-change` | `{ perspective }`: the id of the perspective in use, or null.                |
+| `data-error`         | `{ problems }`: why the map cannot be shown, each with `code` and `message`. |
+
+The parts of the element can be styled from the page with `::part(...)`: `toolbar`,
+`search`, `perspectives`, `breadcrumbs`, `panel`, `legend`, `help`, `minimap`, `controls`,
+`tooltip`, `sequence`, `status`.
+
+**Linking to a view.** The element never touches the page's address. A page keeps the view
+in its URL by listening to `view-change`, `node-select` and `filter-change`, writing
+`getViewState()` into the address, and calling `setViewState()` on load. The demo page
+(`demo/index.html`) does this: `?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&tags=
+<tag>&seq=1&p=<perspective>`. With it, documentation can link straight to a scenario
+(`&tags=scenario/checkout&seq=1`) or a perspective (`&p=data`).
 
 ## 11. How to build a map from an existing system
 
@@ -756,27 +843,35 @@ page URL; the demo page (`demo/index.html`) shows how.
    screen understandable? Does each container open to something meaningful?
 
 For the tree, the link kinds and the evidence of each common kind of diagram, see
-[recipes.md](recipes.md).
+[recipes.md](recipes.md). For the full method (a plan to write before any file, the
+sources of each kind of fact, how to split a large map into files, proposals for common
+kinds of systems, how to keep a map current, and instructions to give an agent), see
+[describing-systems.md](describing-systems.md).
 
 ## 12. Problems and their meaning
 
-| Code                                                       | Meaning and fix                                                                     |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `bad-yaml`, `bad-file`                                     | The file is not YAML, or its top is not a mapping, or a section has the wrong type. |
-| `unsupported-format`                                       | The file does not start with `panora: 1`.                                           |
-| `missing-file`, `include-outside`                          | An included file does not exist, or lies outside the root folder.                   |
-| `include-cycle`, `duplicate-include`                       | A file includes itself, or is included twice.                                       |
-| `missing-mount`                                            | `under` names a node that does not exist.                                           |
-| `bad-id`, `duplicate-id`                                   | An id has a character that is not allowed, or is used twice under one parent.       |
-| `bad-node`, `bad-link`, `bad-tag`                          | A node, link or tag entry has the wrong form (for example no `id`, no `from`).      |
-| `unknown-link-end`                                         | `from` or `to` names a node that does not exist. Check the mount point.             |
-| `link-not-drawable`                                        | A link joins a node and its own ancestor. Remove it or aim it lower.                |
-| `unknown-kind`, `bad-kind`, `duplicate-kind`, `kind-cycle` | A kind is not declared, is malformed, is declared twice, or extends itself.         |
-| `bad-field`, `bad-weight`                                  | A field has the wrong type. The field is ignored.                                   |
-| `unknown-field`                                            | The format has no such field, most often a misspelling. The field is ignored.       |
-| `duplicate-tag`                                            | A tag is declared twice. The first declaration is used.                             |
-| `bad-config`                                               | A setting does not exist or is out of range. It is ignored.                         |
-| `unknown-layout`                                           | `layout.strategy` names a strategy that does not exist.                             |
+| Code                                                       | Meaning and fix                                                                                                                        |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `bad-yaml`, `bad-file`                                     | The file is not YAML, or its top is not a mapping, or a section has the wrong type.                                                    |
+| `unsupported-format`                                       | The file does not start with `panora: 1`.                                                                                              |
+| `missing-file`, `include-outside`                          | An included file does not exist, or lies outside the root folder.                                                                      |
+| `include-cycle`, `duplicate-include`                       | A file includes itself, or is included twice.                                                                                          |
+| `missing-mount`                                            | `under` names a node that does not exist.                                                                                              |
+| `bad-id`, `duplicate-id`                                   | An id has a character that is not allowed, or is used twice under one parent.                                                          |
+| `bad-node`, `bad-link`, `bad-tag`                          | A node, link or tag entry has the wrong form (for example no `id`, no `from`).                                                         |
+| `unknown-link-end`                                         | `from` or `to` names a node that does not exist. Check the mount point.                                                                |
+| `link-not-drawable`                                        | A link joins a node and its own ancestor. Remove it or aim it lower.                                                                   |
+| `unknown-kind`, `bad-kind`, `duplicate-kind`, `kind-cycle` | A kind is not declared, is malformed, is declared twice, or extends itself.                                                            |
+| `bad-field`, `bad-weight`                                  | A field has the wrong type. The field is ignored.                                                                                      |
+| `unknown-field`                                            | The format has no such field, most often a misspelling. The field is ignored.                                                          |
+| `duplicate-tag`                                            | A tag is declared twice. The first declaration is used.                                                                                |
+| `bad-config`                                               | A setting does not exist or is out of range. It is ignored.                                                                            |
+| `unknown-layout`, `bad-layout`                             | `layout.strategy` names a strategy that does not exist, or a strategy failed.                                                          |
+| `bad-include`, `too-many-files`                            | An include entry has no `file`, or more than 2000 files are included.                                                                  |
+| `bad-perspective`, `duplicate-perspective`                 | A perspective has no valid `id`, a wrong field or a missing `focus`, or is doubled.                                                    |
+| `bad-status`                                               | `status` is not `ok`, `warn`, `error` or `off`. No dot is drawn.                                                                       |
+| `bad-data`                                                 | A recursive YAML alias: the data refers to itself and cannot become JSON.                                                              |
+| `missing-parent`, `parent-cycle`, `id-path-mismatch`       | Compiled JSON written by hand: a `parentId` that does not exist, a loop of parents, or an id that does not start with its parent's id. |
 
 ## 13. Checklist before you deliver
 

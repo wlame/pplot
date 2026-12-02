@@ -1,0 +1,31 @@
+# Panora
+
+> Panora shows a system as one zoomable map: nested items (services, modules, tables, hosts) with links between them, drawn as a web component (`<panora-map>`). Maps are written as YAML files and compiled to the JSON the viewer loads, or to one self-contained HTML page. Scenarios (numbered steps) also show as sequence diagrams.
+
+To write a map, read the documents below in this order. They are complete: an agent can build a correct map from them alone. Every complete example in them is compiled by the tests.
+
+## Writing maps
+
+- [Map format guide](docs/guide.md): every field of the format, with rules for good maps, the problems the compiler reports, a checklist and a complete example.
+- [Recipes](docs/recipes.md): one recipe per kind of diagram (architecture, call graph, data flow, request sequence, data model, network, codebase, events, ownership and health, change, lifecycle, system context in the C4 style), each with a complete map.
+- [Describing real systems](docs/describing-systems.md): how to plan a map, where each fact comes from, the workflow, proposals per kind of system, keeping a map current, and instructions to give an agent.
+
+## Checking maps
+
+- [Source schema](schemas/panora-source.schema.json): JSON Schema of the YAML files. Start each file with `# yaml-language-server: $schema=<path to this file>`.
+- [Compiled map schema](schemas/panora-map.schema.json): JSON Schema of the compiled JSON.
+
+## Commands
+
+All commands run in Docker through `just`; nothing is installed on the host.
+
+- `just panora compile <root.yaml> --out=<map.json>`: compile; prints problems, exit code 1 on errors.
+- `just html <root.yaml> [<page.html>]`: one self-contained page, no server needed.
+- `just panora sequence <root.yaml> --tag=<scenario> --out=<file.svg>`: a scenario as a sequence diagram.
+- `just panora schema source|map`: print a schema. `just panora config`: print every viewer setting.
+
+## Optional
+
+- [README](README.md): what the reader sees, embedding the viewer in a page, themes and CSS variables.
+- [FTGO sample](samples/ftgo/panora.yaml): a real map of 294 items in 10 files, with scenarios and perspectives.
+- [AGENTS.md](AGENTS.md): notes for changing Panora's own code. Not needed to write maps.
