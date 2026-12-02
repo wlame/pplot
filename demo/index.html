@@ -5,14 +5,35 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Panora demo</title>
     <style>
-      :root { color-scheme: light dark; }
+      /*
+       * The page uses the same variables as the map, so its header follows the theme too.
+       * The --page-* values are the page's defaults for the light and the dark look; a theme
+       * class below sets the --panora-* variables, which win.
+       */
+      :root {
+        color-scheme: light;
+        --page-background: #f6f4ef; --page-surface: #ffffff; --page-border: #d8d4ca;
+        --page-text: #2c2c2a; --page-text-muted: #5f5e5a;
+      }
+      :root[data-look="dark"] {
+        color-scheme: dark;
+        --page-background: #1f1e1c; --page-surface: #2b2a27; --page-border: #45433e;
+        --page-text: #eceae3; --page-text-muted: #a8a69d;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-look="light"]) {
+          color-scheme: dark;
+          --page-background: #1f1e1c; --page-surface: #2b2a27; --page-border: #45433e;
+          --page-text: #eceae3; --page-text-muted: #a8a69d;
+        }
+      }
       html, body { height: 100%; margin: 0; }
       body {
         display: flex;
         flex-direction: column;
-        font: 14px/1.4 system-ui, sans-serif;
-        background: #f6f4ef;
-        color: #2c2c2a;
+        font: 14px/1.4 var(--panora-font, system-ui, sans-serif);
+        background: var(--panora-background, var(--page-background));
+        color: var(--panora-text, var(--page-text));
       }
       header {
         display: flex;
@@ -20,14 +41,18 @@
         align-items: center;
         gap: 8px 14px;
         padding: 8px 16px;
-        border-bottom: 1px solid #d8d4ca;
+        border-bottom: 1px solid var(--panora-border, var(--page-border));
       }
       h1 { font-size: 16px; font-weight: 600; margin: 0; }
-      header p { margin: 0; color: #5f5e5a; }
-      select { font: inherit; padding: 3px 6px; }
+      header p { margin: 0; color: var(--panora-text-muted, var(--page-text-muted)); }
+      select {
+        font: inherit; padding: 3px 6px; color: inherit; border-radius: 6px;
+        border: 1px solid var(--panora-border, var(--page-border));
+        background: var(--panora-surface, var(--page-surface));
+      }
       panora-map { flex: 1; block-size: auto; min-height: 0; }
       /* Two example themes. A theme is nothing but values for the --panora-* variables. */
-      panora-map.blueprint {
+      .blueprint {
         --panora-background: #0B2540; --panora-surface: #103358; --panora-border: #3F6FA3;
         --panora-border-strong: #8DBBEC; --panora-text: #EAF3FC; --panora-text-muted: #B4CDE8;
         --panora-text-faint: #8FAFD1; --panora-accent: #FFD166; --panora-accent-soft: #4A4320;
@@ -39,7 +64,7 @@
         /* Drawing paper: a line grid in place of the dots. */
         --panora-ground: grid; --panora-ground-color: #123459; --panora-ground-size: 32;
       }
-      panora-map.contrast {
+      .contrast {
         --panora-background: #FFFFFF; --panora-surface: #FFFFFF; --panora-border: #1A1A1A;
         --panora-border-strong: #000000; --panora-text: #000000; --panora-text-muted: #222222;
         --panora-text-faint: #444444; --panora-accent: #0037B3; --panora-accent-soft: #DCE6FF;
@@ -47,11 +72,6 @@
         --panora-tint-teal: #E3F3EE; --panora-tint-amber: #F6ECD8; --panora-tint-purple: #EAE8FA;
         --panora-tint-blue: #E3EEFA; --panora-tint-coral: #F7E6E0; --panora-tint-gray: #EFEFEF;
         --panora-ground: none;
-      }
-      @media (prefers-color-scheme: dark) {
-        body { background: #1f1e1c; color: #eceae3; }
-        header { border-color: #45433e; }
-        header p { color: #a8a69d; }
       }
     </style>
     <script type="module" src="/dist/define.js"></script>
@@ -79,7 +99,8 @@
       ];
       /**
        * The themes this page offers. `look` is the element's "theme" attribute; `style` is a
-       * class of this page that sets the --panora-* variables (see the stylesheet above).
+       * class of this page that sets the --panora-* variables (see the stylesheet above). Both
+       * go on the page root as well, so the page around the map has the same look.
        */
       const THEMES = [
         { id: "auto", name: "Auto (system)", look: null, style: null },
@@ -100,9 +121,17 @@
       function applyTheme(id) {
         const theme = THEMES.find((entry) => entry.id === id) ?? THEMES[0];
         themePicker.value = theme.id;
-        if (theme.look) map.setAttribute("theme", theme.look);
-        else map.removeAttribute("theme");
-        map.className = theme.style ?? "";
+        const root = document.documentElement;
+        if (theme.look) {
+          map.setAttribute("theme", theme.look);
+          root.dataset.look = theme.look;
+        } else {
+          map.removeAttribute("theme");
+          delete root.dataset.look;
+        }
+        root.className = theme.style ?? "";
+        // The variables now come from the page root, which the map does not watch.
+        map.refreshTheme();
       }
 
       /** Reads the page state from the URL. Unknown or malformed values fall back to defaults. */
