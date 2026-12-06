@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Runs the pplot command from its Docker image, in the current folder.
+#
+#   pplot compile docs/map/pplot.yaml --out=out/pplot/map.json --html=out/pplot/map.html
+#
+# Run it from the root of the repository and give paths relative to it: only the current
+# folder is visible inside the container. Files are written as the current user.
+#
+# PPLOT_IMAGE chooses another image, for example a pinned version (ghcr.io/wlame/pplot:1.2.0)
+# or a local build (pplot:local, made by `just image` in the pplot repository).
+set -euo pipefail
+
+image="${PPLOT_IMAGE:-ghcr.io/wlame/pplot:1}"
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "pplot runs in Docker, and docker was not found. Install Docker, or set up Docker Desktop." >&2
+    exit 127
+fi
+if ! docker info >/dev/null 2>&1; then
+    echo "pplot runs in Docker, and Docker is installed but not running. Start Docker, then try again." >&2
+    exit 1
+fi
+
+exec docker run --rm \
+    --user "$(id -u):$(id -g)" \
+    --volume "$PWD:/work" \
+    --workdir /work \
+    "$image" "$@"

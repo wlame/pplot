@@ -1,0 +1,10 @@
+{
+  "name": "pplot-cli",
+  "version": "0.0.0",
+  "description": "Compiles pplot map sources (YAML) into a compiled map. Requires the Bun runtime.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "pplot": "./src/cli.ts"
+  }
+}

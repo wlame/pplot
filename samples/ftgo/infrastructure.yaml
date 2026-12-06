@@ -1,7 +1,7 @@
-# yaml-language-server: $schema=../../schemas/panora-source.schema.json
+# yaml-language-server: $schema=../../schemas/pplot-source.schema.json
 # FTGO application (https://github.com/microservices-patterns/ftgo-application), Apache License 2.0.
 # All names in this file are taken from that repository.
-panora: 1
+pplot: 1
 nodes:
   - id: "kafka"
     kind: queue

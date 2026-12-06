@@ -1,4 +1,4 @@
-# Panora: single entry point for build, test and development.
+# pplot: single entry point for build, test and development.
 # All JavaScript tooling runs inside Docker. Nothing is installed on the host.
 
 bun_image := "oven/bun:1.4.2"
@@ -47,9 +47,9 @@ lint:
 
 # Type-check the pure core (no browser types), the viewer package, the compiler, and the scripts
 typecheck:
-    just _bun x tsc --noEmit --project packages/panora/tsconfig.core.json
-    just _bun x tsc --noEmit --project packages/panora/tsconfig.json
-    just _bun x tsc --noEmit --project packages/panora-cli/tsconfig.json
+    just _bun x tsc --noEmit --project packages/pplot/tsconfig.core.json
+    just _bun x tsc --noEmit --project packages/pplot/tsconfig.json
+    just _bun x tsc --noEmit --project packages/pplot-cli/tsconfig.json
     just _bun x tsc --noEmit --project tsconfig.json
 
 # Run the tests (pass a path or bun test flags to narrow the run)
@@ -60,7 +60,7 @@ test *args:
 cover:
     just _bun test --coverage
 
-# Bundle the package and emit type declarations into packages/panora/dist
+# Bundle the package and emit type declarations into packages/pplot/dist
 build:
     just _bun run scripts/build.ts
 
@@ -72,11 +72,11 @@ check: ci cover
 
 # ---- Maps -----------------------------------------------------------------
 
-# Run the map compiler, for example: just panora compile samples/ftgo/panora.yaml --out=out/ftgo.json
-panora *args:
-    just _bun run packages/panora-cli/src/cli.ts {{args}}
+# Run the map compiler, for example: just pplot compile samples/ftgo/pplot.yaml --out=out/ftgo.json
+pplot *args:
+    just _bun run packages/pplot-cli/src/cli.ts {{args}}
 
-# Make one self-contained HTML page (viewer and map inside, no server needed): just html path/to/panora.yaml [out/map.html]
+# Make one self-contained HTML page (viewer and map inside, no server needed): just html path/to/pplot.yaml [out/map.html]
 html root out="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -85,21 +85,21 @@ html root out="":
     if [ -z "$target" ]; then
         target="out/$(basename "$(cd "$(dirname "{{root}}")" && pwd)").html"
     fi
-    just panora compile "{{root}}" --html="$target"
+    just pplot compile "{{root}}" --html="$target"
 
 # Compile every sample map in samples/ into out/, as JSON and as a single HTML page
 samples:
     #!/usr/bin/env bash
     set -euo pipefail
-    for root in samples/*/panora.yaml; do
+    for root in samples/*/pplot.yaml; do
         name="$(basename "$(dirname "$root")")"
-        just panora compile "$root" --out="out/$name.json" --html="out/$name.html"
+        just pplot compile "$root" --out="out/$name.json" --html="out/$name.html"
     done
 
 # Write the JSON Schemas of the source files and of the compiled map into schemas/
 schemas:
-    just panora schema source --out=schemas/panora-source.schema.json
-    just panora schema map --out=schemas/panora-map.schema.json
+    just pplot schema source --out=schemas/pplot-source.schema.json
+    just pplot schema map --out=schemas/pplot-map.schema.json
 
 # ---- Development ----------------------------------------------------------
 
@@ -109,14 +109,14 @@ dev:
     set -euo pipefail
     # A fixed container name lets a stale server from an earlier run be removed first.
     # The port is published on this machine only, not on the local network.
-    docker rm --force panora-dev >/dev/null 2>&1 || true
-    exec docker run --rm --init --name=panora-dev -p 127.0.0.1:{{port}}:{{port}} -v "$PWD:/app" -w /app {{bun_image}} bun --watch scripts/dev-server.ts
+    docker rm --force pplot-dev >/dev/null 2>&1 || true
+    exec docker run --rm --init --name=pplot-dev -p 127.0.0.1:{{port}}:{{port}} -v "$PWD:/app" -w /app {{bun_image}} bun --watch scripts/dev-server.ts
 
 # ---- Release --------------------------------------------------------------
 
-# Build the Docker image of the panora command, tagged panora:<version> and panora:local
+# Build the Docker image of the pplot command, tagged pplot:<version> and pplot:local
 image:
-    docker build --build-arg=VERSION={{version}} --tag=panora:{{version}} --tag=panora:local .
+    docker build --build-arg=VERSION={{version}} --tag=pplot:{{version}} --tag=pplot:local .
 
 # Build the package and make the tarball that would be published, in out/package
 pack: build
@@ -143,7 +143,7 @@ release new_version:
         exit 1
     fi
     if [[ "{{new_version}}" == 0.* ]]; then
-        echo "Note: a 0.x release publishes no ghcr.io/wlame/panora:1 tag, which the Claude Code" >&2
+        echo "Note: a 0.x release publishes no ghcr.io/wlame/pplot:1 tag, which the Claude Code" >&2
         echo "plugin runs. Make the first release of the plugin's image 1.0.0." >&2
     fi
     just ci
@@ -159,10 +159,10 @@ release new_version:
     else
         echo "  (no remote named origin is set; add one, then: git push origin v{{new_version}})"
     fi
-    echo "  docker run --rm -it -v \"\$PWD:/app\" -w /app {{bun_image}} bun publish out/package/panora-{{new_version}}.tgz"
+    echo "  docker run --rm -it -v \"\$PWD:/app\" -w /app {{bun_image}} bun publish out/package/pplot-{{new_version}}.tgz"
     echo "Pushing the tag also runs .github/workflows/release.yml, which publishes the image"
-    echo "ghcr.io/wlame/panora:{{new_version}} (and the tags of its minor and major version, and latest)."
-    echo "After the first image is published, make the package public once: GitHub, Packages, panora,"
+    echo "ghcr.io/wlame/pplot:{{new_version}} (and the tags of its minor and major version, and latest)."
+    echo "After the first image is published, make the package public once: GitHub, Packages, pplot,"
     echo "Package settings, Change visibility. A new package is private, and others cannot pull it."
 
 # Tag the next release: just bump patch, just bump minor or just bump major
@@ -183,7 +183,7 @@ bump part:
 
 # Remove build and coverage output
 clean:
-    rm -rf packages/panora/dist coverage out
+    rm -rf packages/pplot/dist coverage out
 
 # Print the version a build would be stamped with
 version:

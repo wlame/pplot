@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "panora-workspace",
+      "name": "pplot-workspace",
       "devDependencies": {
         "@biomejs/biome": "2.6.9",
         "@happy-dom/global-registrator": "21.0.4",
@@ -12,8 +12,8 @@
         "typescript": "7.0.2",
       },
     },
-    "packages/panora": {
-      "name": "panora",
+    "packages/pplot": {
+      "name": "pplot",
       "version": "0.0.0",
     },
   },
@@ -100,7 +100,7 @@
 
     "happy-dom": ["happy-dom@21.0.4", "", { "dependencies": { "@types/node": ">=20.0.0", "@types/whatwg-mimetype": "^3.0.2", "@types/ws": "^8.18.1", "buffer-image-size": "^0.6.4", "entities": "^7.0.1", "whatwg-mimetype": "^3.0.0", "ws": "^8.21.0" } }, "sha512-tFm+GaLBgo6o0awHnvHaNoraVo27qJ+2tZEtZ+cIa08hXbeitrxAJajLI05hsUy/2/YTKcUjQYzHe5mCcraLBw=="],
 
-    "panora": ["panora@workspace:packages/panora"],
+    "pplot": ["pplot@workspace:packages/pplot"],
 
     "pure-rand": ["pure-rand@8.4.2", "", {}, "sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng=="],
 

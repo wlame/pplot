@@ -11,7 +11,7 @@ import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const PACKAGE_DIR = "packages/panora";
+const PACKAGE_DIR = "packages/pplot";
 const OUT_DIR = "out/package";
 /** A tag such as v1.2.3, or what `git describe` adds after it (v1.2.3-4-gabc123-dirty). */
 const TAG_PATTERN = /^v?(\d+\.\d+\.\d+)(?:-(.+))?$/;
@@ -37,7 +37,7 @@ if (import.meta.main) {
   }
   // The copy is made outside the repository. Inside it, the pack tool would apply the
   // repository's ignore rules, which exclude build output.
-  const stageDir = await mkdtemp(join(tmpdir(), "panora-pack-"));
+  const stageDir = await mkdtemp(join(tmpdir(), "pplot-pack-"));
   await rm(OUT_DIR, { recursive: true, force: true });
   await mkdir(OUT_DIR, { recursive: true });
   await cp(`${PACKAGE_DIR}/dist`, `${stageDir}/dist`, { recursive: true });
@@ -56,5 +56,5 @@ if (import.meta.main) {
   });
   await rm(stageDir, { recursive: true, force: true });
   if (pack.exitCode !== 0) process.exit(pack.exitCode ?? 1);
-  console.log(`Packed panora ${version} into ${OUT_DIR}`);
+  console.log(`Packed pplot ${version} into ${OUT_DIR}`);
 }

@@ -1,6 +1,6 @@
-# Panora
+# pplot
 
-> Panora shows a system as one zoomable map: nested items (services, modules, tables, hosts) with links between them, drawn as a web component (`<panora-map>`). Maps are written as YAML files and compiled to the JSON the viewer loads, or to one self-contained HTML page. Scenarios (numbered steps) also show as sequence diagrams.
+> pplot shows a system as one zoomable map: nested items (services, modules, tables, hosts) with links between them, drawn as a web component (`<pplot-map>`). Maps are written as YAML files and compiled to the JSON the viewer loads, or to one self-contained HTML page. Scenarios (numbered steps) also show as sequence diagrams.
 
 To write a map, read the documents below in this order. They are complete: an agent can build a correct map from them alone. Every complete example in them is compiled by the tests.
 
@@ -12,25 +12,25 @@ To write a map, read the documents below in this order. They are complete: an ag
 
 ## Checking maps
 
-- [Source schema](schemas/panora-source.schema.json): JSON Schema of the YAML files. Start each file with `# yaml-language-server: $schema=<path to this file>`.
-- [Compiled map schema](schemas/panora-map.schema.json): JSON Schema of the compiled JSON.
+- [Source schema](schemas/pplot-source.schema.json): JSON Schema of the YAML files. Start each file with `# yaml-language-server: $schema=<path to this file>`.
+- [Compiled map schema](schemas/pplot-map.schema.json): JSON Schema of the compiled JSON.
 
 ## Commands
 
 In any repository, run the published image (only Docker is needed; paths are relative to the current folder):
-`docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/wlame/panora:1 <command>`.
-With Claude Code, the plugin does this for you: `/plugin marketplace add wlame/panora`, then `/plugin install panora@panora`.
-Inside the Panora repository, the same commands run through `just`:
+`docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/wlame/pplot:1 <command>`.
+With Claude Code, the plugin does this for you: `/plugin marketplace add wlame/pplot`, then `/plugin install pplot@pplot`.
+Inside the pplot repository, the same commands run through `just`:
 
-- `just panora compile <root.yaml> --out=<map.json>`: compile; prints problems, exit code 1 on errors.
+- `just pplot compile <root.yaml> --out=<map.json>`: compile; prints problems, exit code 1 on errors.
 - `just html <root.yaml> [<page.html>]`: one self-contained page, no server needed.
-- `just panora sequence <root.yaml> --tag=<scenario> --out=<file.svg>`: a scenario as a sequence diagram.
-- `just panora schema source|map`: print a schema. `just panora config`: print every viewer setting.
-- `just panora docs index|guide|recipes|method`: print a document of this version (the image carries them).
-- `just panora --llm-help`: one self-contained guide for agents (commands with correct and wrong examples, every field, an example map, common mistakes); `--llm-help=json` gives the same as data.
+- `just pplot sequence <root.yaml> --tag=<scenario> --out=<file.svg>`: a scenario as a sequence diagram.
+- `just pplot schema source|map`: print a schema. `just pplot config`: print every viewer setting.
+- `just pplot docs index|guide|recipes|method`: print a document of this version (the image carries them).
+- `just pplot --llm-help`: one self-contained guide for agents (commands with correct and wrong examples, every field, an example map, common mistakes); `--llm-help=json` gives the same as data.
 
 ## Optional
 
 - [README](README.md): what the reader sees, embedding the viewer in a page, themes and CSS variables.
-- [FTGO sample](samples/ftgo/panora.yaml): a real map of 294 items in 10 files, with scenarios and perspectives.
-- [AGENTS.md](AGENTS.md): notes for changing Panora's own code. Not needed to write maps.
+- [FTGO sample](samples/ftgo/pplot.yaml): a real map of 294 items in 10 files, with scenarios and perspectives.
+- [AGENTS.md](AGENTS.md): notes for changing pplot's own code. Not needed to write maps.

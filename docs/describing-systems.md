@@ -1,6 +1,6 @@
-# Describing real systems with Panora
+# Describing real systems with pplot
 
-This document is a method for building a Panora map of a real system: a codebase, a
+This document is a method for building a pplot map of a real system: a codebase, a
 deployment, a data platform, an organisation. It is written for coding agents and for people
 who work like them: it says what to read, what to write, in which order, and how to check
 the result.
@@ -84,7 +84,7 @@ Work in this order. Each step ends with a check; do not go on while a check fail
    team, by layer). _Check:_ every running process and every data store of the deployment is
    in the list, or in "Out".
 2. **Skeleton.** Write the root file with the top level and one included file per large unit
-   (section 4). Give each node a `kind` and a one-line `summary`. _Check:_ `just panora
+   (section 4). Give each node a `kind` and a one-line `summary`. _Check:_ `just pplot
    compile` runs with no problems, and `just html` shows a first screen that the reader
    understands.
 3. **Inside each unit.** Fill each container to the depth of the purpose: modules or layers,
@@ -103,7 +103,7 @@ Work in this order. Each step ends with a check; do not go on while a check fail
 7. **Scenarios.** For each path the reader must know, write a tag with `steps` in the order
    of a real trace or test. Give `returns` to the calls whose answer matters, `async: true`
    to every message, and blocks for loops, options, parallel calls and outcomes.
-   _Check:_ `just panora sequence <root> --tag=scenario/<name>` gives a picture that matches
+   _Check:_ `just pplot sequence <root> --tag=scenario/<name>` gives a picture that matches
    the trace.
 8. **Perspectives.** One "Overview", one per scenario (with `sequence: true` when the order
    is the point), one per question that needs a filter ("Data": `only: [reads, writes]`).
@@ -122,7 +122,7 @@ A map of a real system is several files. The compiler joins them (guide, section
 
 ```text
 architecture/
-  panora.yaml              # title, kinds, top level, include list, perspectives, config
+  pplot.yaml              # title, kinds, top level, include list, perspectives, config
   services/
     orders.yaml            # one file per service, included under its node
     billing.yaml
@@ -131,8 +131,8 @@ architecture/
 ```
 
 ```yaml
-# panora.yaml
-panora: 1
+# pplot.yaml
+pplot: 1
 title: Shop
 nodes:
   - { id: shop, kind: area, summary: Sells products and ships orders. }
@@ -307,12 +307,12 @@ Use these as starting points. Replace the parts in angle brackets.
 **Map a repository.**
 
 ```text
-Build a Panora map of <repository> for <reader>, so that they can <purpose>.
+Build a pplot map of <repository> for <reader>, so that they can <purpose>.
 Read docs/guide.md, docs/recipes.md and docs/describing-systems.md first.
 1. Write the map plan of section 1 of describing-systems.md and show it to me.
 2. Then follow the workflow of section 3, using only facts from the repository.
    Put the source of each non-obvious link in its description.
-3. Compile with `just panora compile <root> --out=out/map.json` until there are no
+3. Compile with `just pplot compile <root> --out=out/map.json` until there are no
    errors and no warnings, then make the page with `just html <root>`.
 4. Report what you left out and which facts you could not confirm.
 ```
@@ -324,7 +324,7 @@ Add the scenario "<name>" to the map in <folder>, from this trace: <trace or tes
 Write it as a tag below "scenario" with steps in the order of the trace. Give returns to
 the calls whose answer the next step needs, async: true to every message, and blocks for
 loops, options, parallel calls and outcomes. Check it with
-`just panora sequence <root> --tag=scenario/<name>`.
+`just pplot sequence <root> --tag=scenario/<name>`.
 ```
 
 **Review a map.**

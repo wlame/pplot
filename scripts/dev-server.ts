@@ -2,7 +2,7 @@
  * Development server for the demo page.
  *
  *   /dist/index.js, /dist/define.js   bundled from source on every request
- *   /samples/<name>.json              compiled on every request from samples/<name>/panora.yaml,
+ *   /samples/<name>.json              compiled on every request from samples/<name>/pplot.yaml,
  *                                     when that folder exists
  *   everything else                   static files from demo/
  *
@@ -10,11 +10,11 @@
  */
 import { existsSync } from "node:fs";
 import { resolve, sep } from "node:path";
-import { folderHost } from "../packages/panora-cli/src/cli";
-import { compileMap, formatProblems } from "../packages/panora-cli/src/compile";
+import { folderHost } from "../packages/pplot-cli/src/cli";
+import { compileMap, formatProblems } from "../packages/pplot-cli/src/compile";
 
 const DEMO_ROOT = resolve("demo");
-const SOURCE_ROOT = resolve("packages/panora/src");
+const SOURCE_ROOT = resolve("packages/pplot/src");
 /** Bundles that the demo may request, and the source file each one is built from. */
 const BUNDLES: Readonly<Record<string, string>> = {
   "/dist/index.js": `${SOURCE_ROOT}/index.ts`,
@@ -50,8 +50,8 @@ async function serveBundle(entry: string): Promise<Response> {
  */
 function serveCompiledSample(name: string): Response | null {
   const folder = resolve(SOURCES_ROOT, name);
-  if (!existsSync(resolve(folder, "panora.yaml"))) return null;
-  const result = compileMap("panora.yaml", folderHost(folder));
+  if (!existsSync(resolve(folder, "pplot.yaml"))) return null;
+  const result = compileMap("pplot.yaml", folderHost(folder));
   if (result.problems.length > 0) console.warn(`${name}:\n${formatProblems(result.problems)}`);
   if (!result.map) {
     return new Response(formatProblems(result.problems), {
@@ -98,5 +98,5 @@ export function startDevServer(options: { port: number }): { port: number; stop(
 // `import.meta.main` is true only when this file is run directly, not when a test imports it.
 if (import.meta.main) {
   const { port } = startDevServer({ port: DEFAULT_PORT });
-  console.log(`Panora demo: http://localhost:${port}`);
+  console.log(`pplot demo: http://localhost:${port}`);
 }

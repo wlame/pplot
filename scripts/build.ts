@@ -1,13 +1,13 @@
 /**
  * Builds the publishable package:
- *   1. bundles the two entry points into packages/panora/dist as browser ES modules;
+ *   1. bundles the two entry points into packages/pplot/dist as browser ES modules;
  *   2. emits the type declaration files with the TypeScript compiler.
  *
  * Run it through `just build`, which executes it inside Docker.
  */
 import { rm } from "node:fs/promises";
 
-const PACKAGE_DIR = "packages/panora";
+const PACKAGE_DIR = "packages/pplot";
 const OUT_DIR = `${PACKAGE_DIR}/dist`;
 const ENTRY_POINTS = [`${PACKAGE_DIR}/src/index.ts`, `${PACKAGE_DIR}/src/define.ts`];
 

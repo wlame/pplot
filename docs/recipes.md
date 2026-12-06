@@ -1,6 +1,6 @@
-# Panora: recipes for common diagrams
+# pplot: recipes for common diagrams
 
-Each recipe says how to describe one kind of diagram as a Panora map, starting from an
+Each recipe says how to describe one kind of diagram as a pplot map, starting from an
 existing codebase. Read [guide.md](guide.md) first: it defines every field used here.
 [describing-systems.md](describing-systems.md) says how to plan a map of a real system,
 where the facts come from, and which recipes suit which kind of system.
@@ -49,7 +49,7 @@ perspective per recipe (guide, section 7): "Overview", one per scenario with
   table; a producer linked directly to a consumer; one giant "shared" container.
 
 ```yaml
-panora: 1
+pplot: 1
 title: Service architecture
 perspectives:
   - { id: overview, label: Overview, description: Every service and what connects them. }
@@ -128,7 +128,7 @@ links:
   the method); logging, getters and library calls that hide the real path.
 
 ```yaml
-panora: 1
+pplot: 1
 title: Call graph of the checkout
 nodes:
   - id: checkout
@@ -195,7 +195,7 @@ links:
   connector configuration.
 
 ```yaml
-panora: 1
+pplot: 1
 title: Data flow of the sales report
 nodes:
   - id: pipeline
@@ -250,7 +250,7 @@ links:
   call of the system in one scenario (keep 4 to 12 steps).
 
 ```yaml
-panora: 1
+pplot: 1
 title: Request sequence
 perspectives:
   - { id: pay, label: Customer pays, tags: [scenario/pay], sequence: true }
@@ -343,7 +343,7 @@ handles it, because the publish is marked `async`. The invoice is in a frame nam
   container.
 
 ```yaml
-panora: 1
+pplot: 1
 title: Data model
 kinds:
   schema: { extends: database, surface: tint }
@@ -397,7 +397,7 @@ links:
   port as a `field` when something connects to it (it must be a node to be a link end).
 
 ```yaml
-panora: 1
+pplot: 1
 title: Network
 nodes:
   - { id: internet, kind: external }
@@ -448,7 +448,7 @@ links:
   and add files where the reader needs them); a `bar` without labels.
 
 ```yaml
-panora: 1
+pplot: 1
 title: Codebase
 nodes:
   - id: repo
@@ -496,7 +496,7 @@ something fails.
   topic, and name the event in the link's `label`).
 
 ```yaml
-panora: 1
+pplot: 1
 title: Event-driven shop
 tags:
   - id: flow
@@ -605,7 +605,7 @@ nodes:
   tell green from passed); an owner as free text that matches no tag.
 
 ```yaml
-panora: 1
+pplot: 1
 title: Platform health
 perspectives:
   - { id: payments, label: Payments team, tags: [team/payments] }
@@ -660,7 +660,7 @@ links:
   them); tagging everything (only what changes needs a tag).
 
 ```yaml
-panora: 1
+pplot: 1
 title: Moving payments out of the monolith
 tags:
   - id: change
@@ -725,7 +725,7 @@ next.
   when several methods cause the same transition; a state that no code ever sets.
 
 ```yaml
-panora: 1
+pplot: 1
 title: Lifecycle of an order
 kinds:
   state: { extends: group, mark: circle, tone: blue, shape: pill }
@@ -758,9 +758,9 @@ links:
 depend on; then, step by step, what is inside.
 
 The C4 model describes a system at four levels: context, containers, components, code.
-In Panora they are not four diagrams but four zoom levels of one map:
+In pplot they are not four diagrams but four zoom levels of one map:
 
-| C4 level   | Panora                                                            |
+| C4 level   | pplot                                                             |
 | ---------- | ----------------------------------------------------------------- |
 | Context    | the top level: the system as one `area`, people and other systems |
 | Containers | the children of the system: applications, databases, brokers      |
@@ -780,7 +780,7 @@ In Panora they are not four diagrams but four zoom levels of one map:
   links drawn only at the context level, which then cannot split up when zooming in.
 
 ```yaml
-panora: 1
+pplot: 1
 title: Food delivery, in context
 kinds:
   person: { extends: external, mark: circle, tone: teal }

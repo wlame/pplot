@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["scripts", "packages/panora-cli/src/text-files.d.ts"]
+  "include": ["scripts", "packages/pplot-cli/src/text-files.d.ts"]
 }

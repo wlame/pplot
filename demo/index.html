@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Panora demo</title>
+    <title>pplot demo</title>
     <style>
       /*
        * The page uses the same variables as the map, so its header follows the theme too.
        * The --page-* values are the page's defaults for the light and the dark look; a theme
-       * class below sets the --panora-* variables, which win.
+       * class below sets the --pplot-* variables, which win.
        */
       :root {
         color-scheme: light;
@@ -31,9 +31,9 @@
       body {
         display: flex;
         flex-direction: column;
-        font: 14px/1.4 var(--panora-font, system-ui, sans-serif);
-        background: var(--panora-background, var(--page-background));
-        color: var(--panora-text, var(--page-text));
+        font: 14px/1.4 var(--pplot-font, system-ui, sans-serif);
+        background: var(--pplot-background, var(--page-background));
+        color: var(--pplot-text, var(--page-text));
       }
       header {
         display: flex;
@@ -41,49 +41,49 @@
         align-items: center;
         gap: 8px 14px;
         padding: 8px 16px;
-        border-bottom: 1px solid var(--panora-border, var(--page-border));
+        border-bottom: 1px solid var(--pplot-border, var(--page-border));
       }
       h1 { font-size: 16px; font-weight: 600; margin: 0; }
-      header p { margin: 0; color: var(--panora-text-muted, var(--page-text-muted)); }
+      header p { margin: 0; color: var(--pplot-text-muted, var(--page-text-muted)); }
       select {
         font: inherit; padding: 3px 6px; color: inherit; border-radius: 6px;
-        border: 1px solid var(--panora-border, var(--page-border));
-        background: var(--panora-surface, var(--page-surface));
+        border: 1px solid var(--pplot-border, var(--page-border));
+        background: var(--pplot-surface, var(--page-surface));
       }
-      panora-map { flex: 1; block-size: auto; min-height: 0; }
-      /* Two example themes. A theme is nothing but values for the --panora-* variables. */
+      pplot-map { flex: 1; block-size: auto; min-height: 0; }
+      /* Two example themes. A theme is nothing but values for the --pplot-* variables. */
       .blueprint {
-        --panora-background: #0B2540; --panora-surface: #103358; --panora-border: #3F6FA3;
-        --panora-border-strong: #8DBBEC; --panora-text: #EAF3FC; --panora-text-muted: #B4CDE8;
-        --panora-text-faint: #8FAFD1; --panora-accent: #FFD166; --panora-accent-soft: #4A4320;
-        --panora-link: #7FA8D6; --panora-hover: #1A4472; --panora-focus: #FFD166;
-        --panora-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-        --panora-tone-gray: #9DB6D3; --panora-tint-teal: #0F3D4A; --panora-tint-amber: #3B3520;
-        --panora-tint-purple: #26306B; --panora-tint-blue: #123A66; --panora-tint-coral: #472C33;
-        --panora-tint-gray: #0F2E50;
+        --pplot-background: #0B2540; --pplot-surface: #103358; --pplot-border: #3F6FA3;
+        --pplot-border-strong: #8DBBEC; --pplot-text: #EAF3FC; --pplot-text-muted: #B4CDE8;
+        --pplot-text-faint: #8FAFD1; --pplot-accent: #FFD166; --pplot-accent-soft: #4A4320;
+        --pplot-link: #7FA8D6; --pplot-hover: #1A4472; --pplot-focus: #FFD166;
+        --pplot-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        --pplot-tone-gray: #9DB6D3; --pplot-tint-teal: #0F3D4A; --pplot-tint-amber: #3B3520;
+        --pplot-tint-purple: #26306B; --pplot-tint-blue: #123A66; --pplot-tint-coral: #472C33;
+        --pplot-tint-gray: #0F2E50;
         /* Drawing paper: a line grid in place of the dots. */
-        --panora-ground: grid; --panora-ground-color: #123459; --panora-ground-size: 32;
+        --pplot-ground: grid; --pplot-ground-color: #123459; --pplot-ground-size: 32;
       }
       .contrast {
-        --panora-background: #FFFFFF; --panora-surface: #FFFFFF; --panora-border: #1A1A1A;
-        --panora-border-strong: #000000; --panora-text: #000000; --panora-text-muted: #222222;
-        --panora-text-faint: #444444; --panora-accent: #0037B3; --panora-accent-soft: #DCE6FF;
-        --panora-link: #333333; --panora-hover: #E8E8E8; --panora-focus: #B30000;
-        --panora-tint-teal: #E3F3EE; --panora-tint-amber: #F6ECD8; --panora-tint-purple: #EAE8FA;
-        --panora-tint-blue: #E3EEFA; --panora-tint-coral: #F7E6E0; --panora-tint-gray: #EFEFEF;
-        --panora-ground: none;
+        --pplot-background: #FFFFFF; --pplot-surface: #FFFFFF; --pplot-border: #1A1A1A;
+        --pplot-border-strong: #000000; --pplot-text: #000000; --pplot-text-muted: #222222;
+        --pplot-text-faint: #444444; --pplot-accent: #0037B3; --pplot-accent-soft: #DCE6FF;
+        --pplot-link: #333333; --pplot-hover: #E8E8E8; --pplot-focus: #B30000;
+        --pplot-tint-teal: #E3F3EE; --pplot-tint-amber: #F6ECD8; --pplot-tint-purple: #EAE8FA;
+        --pplot-tint-blue: #E3EEFA; --pplot-tint-coral: #F7E6E0; --pplot-tint-gray: #EFEFEF;
+        --pplot-ground: none;
       }
     </style>
     <script type="module" src="/dist/define.js"></script>
   </head>
   <body>
     <header>
-      <h1>Panora</h1>
+      <h1>pplot</h1>
       <label>Map <select id="maps"></select></label>
       <label>Theme <select id="themes"></select></label>
       <p>Scroll to zoom. Drag to move. Double-click to fly into an item. Click to see its links.</p>
     </header>
-    <panora-map id="map"></panora-map>
+    <pplot-map id="map"></pplot-map>
     <script type="module">
       // This page shows how a host keeps the view in the URL. The element never touches the
       // URL itself: it reports changes with events, and the page decides what to store.
@@ -99,7 +99,7 @@
       ];
       /**
        * The themes this page offers. `look` is the element's "theme" attribute; `style` is a
-       * class of this page that sets the --panora-* variables (see the stylesheet above). Both
+       * class of this page that sets the --pplot-* variables (see the stylesheet above). Both
        * go on the page root as well, so the page around the map has the same look.
        */
       const THEMES = [

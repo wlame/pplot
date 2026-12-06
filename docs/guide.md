@@ -1,6 +1,6 @@
-# Panora: guide for writing maps
+# pplot: guide for writing maps
 
-This guide is for a person or a coding agent that must describe a system as a Panora map.
+This guide is for a person or a coding agent that must describe a system as a pplot map.
 It states every feature of the map format and of the viewer, with the rules that make a map
 correct and easy to read. Follow it from top to bottom the first time. Use the checklist at
 the end before you deliver a map.
@@ -30,32 +30,32 @@ This has three consequences that you must design for:
 
 ## 2. Files and commands
 
-A map is one or more YAML files. Every file starts with `panora: 1`. The compiler joins
+A map is one or more YAML files. Every file starts with `pplot: 1`. The compiler joins
 them into one JSON file, or one HTML page that needs no server.
 
 ```bash
-just panora compile path/to/panora.yaml --out=out/map.json --html=out/map.html
+just pplot compile path/to/pplot.yaml --out=out/map.json --html=out/map.html
 ```
 
 ```bash
-just html path/to/panora.yaml out/map.html
+just html path/to/pplot.yaml out/map.html
 ```
 
 ```bash
-just panora sequence path/to/panora.yaml --tag=scenario/checkout --out=out/checkout.svg
+just pplot sequence path/to/pplot.yaml --tag=scenario/checkout --out=out/checkout.svg
 ```
 
 ```bash
-just panora config
+just pplot config
 ```
 
-- `--out=<file>` writes the compiled map as JSON. The viewer loads it: `<panora-map src="map.json">`.
+- `--out=<file>` writes the compiled map as JSON. The viewer loads it: `<pplot-map src="map.json">`.
 - `--html=<file>` writes one self-contained page with the viewer and the map inside. It
   needs no server: open it from disk or send it. `just html <root.yaml> [<page.html>]` is
   the short form (default: `out/<folder of the root file>.html`).
 - `--config=<file>` gives a YAML file of viewer settings (section 9).
 - `--no-layout` leaves the stored layout out; the viewer then computes it when loading.
-- `panora sequence` draws the sequence of one scenario as an SVG file, the same picture as
+- `pplot sequence` draws the sequence of one scenario as an SVG file, the same picture as
   the viewer's sequence view (section 7). `--tag=<tag>` is the scenario, `--depth=<n>` the
   level of the participants (0 is the top level; default: the overview level),
   `--theme=light|dark` the look, `--out=<file>` the file (without it, the SVG is printed).
@@ -64,19 +64,19 @@ just panora config
   `sequence` section sets the column width and the row height. A tag without numbered
   links is an error that lists the scenarios of the map.
   Use it to check a scenario while writing it, and to put the picture into a document.
-- `panora schema source` prints the JSON Schema of the source files, `panora schema map`
+- `pplot schema source` prints the JSON Schema of the source files, `pplot schema map`
   the one of the compiled JSON; `--out=<file>` writes it to a file. The repository has both in `schemas/`, and the package
-  ships them (`panora/schemas/panora-source.schema.json`).
-- `panora config` prints every setting with its default.
-- `panora docs index|guide|recipes|method` prints this guide and the other documents, as they
-  are in the version that runs. The Docker image `ghcr.io/wlame/panora` carries them, so an
+  ships them (`pplot/schemas/pplot-source.schema.json`).
+- `pplot config` prints every setting with its default.
+- `pplot docs index|guide|recipes|method` prints this guide and the other documents, as they
+  are in the version that runs. The Docker image `ghcr.io/wlame/pplot` carries them, so an
   agent outside this repository reads the documents of exactly the image it uses.
-- `panora --llm-help` prints a self-contained guide for agents: the commands with correct
+- `pplot --llm-help` prints a self-contained guide for agents: the commands with correct
   and wrong examples, a reference of every field (made from the schema), an example map and
   the common mistakes. `--llm-help=json` gives the same facts as data. `--help` is short.
 - In this repository: `just samples` compiles every map in `samples/` to JSON and HTML in
   `out/`; `just schemas` writes the schemas again after the format changed; `just dev`
-  serves the demo page at http://localhost:5173, which compiles `samples/<name>/panora.yaml`
+  serves the demo page at http://localhost:5173, which compiles `samples/<name>/pplot.yaml`
   on each request (restart it after a change to the compiler).
 - Exit code 0: success. 1: the map has errors. 2: wrong usage.
 
@@ -89,8 +89,8 @@ Start every source file with a line that names the schema, with a path relative 
 file:
 
 ```yaml
-# yaml-language-server: $schema=../schemas/panora-source.schema.json
-panora: 1
+# yaml-language-server: $schema=../schemas/pplot-source.schema.json
+pplot: 1
 ```
 
 Editors that use the YAML language server (for example VS Code with the YAML extension)
@@ -103,7 +103,7 @@ use JSON Schema draft 2020-12.
 ## 3. The root file
 
 ```yaml
-panora: 1 # required, in every file
+pplot: 1 # required, in every file
 title: Online shop # root file only
 include: # other files, paths relative to this file
   - file: services/orders.yaml
@@ -601,7 +601,7 @@ comes from the map: a map with very many arrows, very long names, or a wall disp
 Places, later wins: the `config:` section of the root file; the file given with
 `--config=<file>`; the `config` property of the element.
 
-All settings with their defaults (the output of `panora config`):
+All settings with their defaults (the output of `pplot config`):
 
 ```yaml
 detail:
@@ -714,8 +714,8 @@ Common changes:
 ## 10. The viewer
 
 ```html
-<script type="module" src="panora/define.js"></script>
-<panora-map src="map.json" style="height: 100vh"></panora-map>
+<script type="module" src="pplot/define.js"></script>
+<pplot-map src="map.json" style="height: 100vh"></pplot-map>
 ```
 
 What the reader can do: scroll to zoom, drag to move, double-click to fly into an item,
@@ -801,7 +801,7 @@ readers need most in the first places.
 | `showPerspective(id)`               | Switches to a perspective: filters, sequence and start view.     |
 | `refreshTheme()`, `getTheme()`      | Reads the CSS variables again; returns the colours in force.     |
 
-Colours are CSS variables of the host page (`--panora-accent`, `--panora-background` and
+Colours are CSS variables of the host page (`--pplot-accent`, `--pplot-background` and
 others; the README lists all). They belong to the page that shows the map, not to the map
 file: a map carries no colours of its own beyond the tones of its kinds.
 
@@ -859,7 +859,7 @@ kinds of systems, how to keep a map current, and instructions to give an agent),
 | Code                                                       | Meaning and fix                                                                                                                        |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `bad-yaml`, `bad-file`                                     | The file is not YAML, or its top is not a mapping, or a section has the wrong type.                                                    |
-| `unsupported-format`                                       | The file does not start with `panora: 1`.                                                                                              |
+| `unsupported-format`                                       | The file does not start with `pplot: 1`.                                                                                               |
 | `missing-file`, `include-outside`                          | An included file does not exist, or lies outside the root folder.                                                                      |
 | `include-cycle`, `duplicate-include`                       | A file includes itself, or is included twice.                                                                                          |
 | `missing-mount`                                            | `under` names a node that does not exist.                                                                                              |
@@ -899,7 +899,7 @@ kinds of systems, how to keep a map current, and instructions to give an agent),
 ## 14. A complete small example
 
 ```yaml
-panora: 1
+pplot: 1
 title: Online shop
 kinds:
   controller: { extends: class, mark: square, tone: blue }

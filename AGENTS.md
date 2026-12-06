@@ -1,6 +1,6 @@
-# Panora: notes for coding agents
+# pplot: notes for coding agents
 
-Panora shows a tree of nested items with links between them as one zoomable map on a
+pplot shows a tree of nested items with links between them as one zoomable map on a
 canvas. Read `README.md` first for what a user sees and for the map format.
 
 To write a map (not to change the code), start at `llms.txt`. `docs/guide.md` is the
@@ -9,7 +9,7 @@ recipe per kind of diagram (architecture, call graph, data flow, sequence, data 
 network, codebase, events, ownership and health, change, lifecycle, C4 context).
 `docs/describing-systems.md` is
 the method: plan, evidence, workflow, proposals per kind of system. Keep all three true
-when the format changes: `packages/panora-cli/test/guide.test.ts` compiles every complete
+when the format changes: `packages/pplot-cli/test/guide.test.ts` compiles every complete
 example and checks the settings list and the kinds, and `schema.test.ts` checks every
 complete map in the docs against the source schema.
 
@@ -70,7 +70,7 @@ complete map in the docs against the source schema.
   in `steps`); `placeBlocks` maps them to rows, counting only steps whose link carries the
   tag, since two scenarios can share step numbers. The view gives rows extra room above a
   block's first row and branches (`rowPositions`), so row positions are not uniform.
-  One build path serves the view, the "Download SVG" button and `panora sequence`:
+  One build path serves the view, the "Download SVG" button and `pplot sequence`:
   `scenarioSequence` (core) gives the sequence and blocks for a set of tags,
   `describeSequence` the texts, and `buildSequenceView` writes through `SvgNode`, which is
   a DOM element in the viewer and an `SvgText` (`viewer/svg-text.ts`, escaped markup) for a
@@ -83,7 +83,7 @@ complete map in the docs against the source schema.
   the filters, the sequence, and the node the view starts on. The element only remembers
   its id (`perspective`), and forgets it when a filter is changed by hand.
 - **Colours are tokens.** `viewer/theme.ts` has one table (`THEME_TOKENS`): each token has a
-  CSS custom property (`--panora-accent`), a light and a dark default. `themeCss()` turns the
+  CSS custom property (`--pplot-accent`), a light and a dark default. `themeCss()` turns the
   table into the rules that feed the panels' stylesheet (as inner properties `--_accent`),
   and `readTheme()` into the `Theme` object for the canvas, which reads the page's values
   with `getComputedStyle`. Never write a colour in `element.ts` or in drawing code; add a
@@ -91,7 +91,7 @@ complete map in the docs against the source schema.
 - **The ground texture has levels.** `core/ground.ts` gives two levels of marks per frame,
   fixed to the map's top-left corner; the finer one fades in while the reader zooms, so the
   spacing on screen stays in one range at any depth. Pattern, colour and spacing are theme
-  tokens (`--panora-ground`, `-color`, `-size`). It is left out when the corner is too far
+  tokens (`--pplot-ground`, `-color`, `-size`). It is left out when the corner is too far
   away to be known to a fraction of a pixel. An open tinted area covers the ground with its tint, so
   `drawGround` draws the marks again inside it (clipped to the area, at the strength of
   the opening); plain frames fade instead.
@@ -112,11 +112,11 @@ complete map in the docs against the source schema.
   `max-inline-size: 100%`, never a percentage width: the grid sizes its `auto` column from
   the item and would fall back to its longest text. Each frame, `#coveredBoxes` measures
   the visible controls, and `moveClear` (`core/clearance.ts`) slides edge labels out from
-  under them. Sizes of the controls are tokens too (`--panora-radius`, `-space`,
+  under them. Sizes of the controls are tokens too (`--pplot-radius`, `-space`,
   `-font-size`, `-shadow`); the stylesheet has no pixel radius or font size of its own.
 - **Card indications.** `core/status.ts` has the four states and the owner helpers. The
   status dot is drawn after the title, and alone in the middle of a card that shows no
-  title (`drawLoneStatus`). Its colours are theme tokens (`--panora-status-ok` and so on).
+  title (`drawLoneStatus`). Its colours are theme tokens (`--pplot-status-ok` and so on).
   A colour never stands alone: the tooltip, the panel and the tree for screen readers say
   the state in words.
 - **Layout per container.** A strategy (`core/layout/strategy.ts`) arranges the direct
@@ -129,10 +129,10 @@ complete map in the docs against the source schema.
 
 - **Distribution: an image and a plugin.** The `Dockerfile` bundles the command
   (`cli.ts`, with the documents inside: `documents.ts` imports them as text) and the viewer
-  (`panora-viewer.js`, which `--html` uses when it lies next to the command). `just image`
-  builds it locally; `.github/workflows/release.yml` publishes `ghcr.io/wlame/panora` for
+  (`pplot-viewer.js`, which `--html` uses when it lies next to the command). `just image`
+  builds it locally; `.github/workflows/release.yml` publishes `ghcr.io/wlame/pplot` for
   amd64 and arm64 when a version tag is pushed. The Claude Code plugin is
-  `plugins/panora` (skill, four commands, a wrapper that runs the image), listed by the
+  `plugins/pplot` (skill, four commands, a wrapper that runs the image), listed by the
   marketplace in `.claude-plugin/marketplace.json`. The plugin has no version field: it
   pins the image's major tag and reads the documents from the image. `test/plugin.test.ts`
   checks every command line written in the plugin against `checkArgs`.
@@ -140,13 +140,13 @@ complete map in the docs against the source schema.
   plugin's text to use a new command or option only after a release whose image has it.
   The first release must be 1.0.0 or later: the plugin runs the `:1` tag, and a 0.x
   release publishes no major tag.
-- **The command line is a table.** `packages/panora-cli/src/commands.ts` describes every
+- **The command line is a table.** `packages/pplot-cli/src/commands.ts` describes every
   command (`COMMANDS`: arguments, options, output, side effects, notes, examples marked
   correct or wrong). `--help`, `--llm-help` and `--llm-help=json` are made from it, and
   `checkArgs` checks every command line against it before `cli.ts` runs the command. Add a
   command or an option there; the tests check every example against `checkArgs` and that
   the field reference of `--llm-help` covers the source schema.
-- **The formats have JSON Schemas, built from code.** `packages/panora-cli/src/schema.ts`
+- **The formats have JSON Schemas, built from code.** `packages/pplot-cli/src/schema.ts`
   builds the schema of the source files and the one of the compiled map from the code's
   tables (`TONES`, `MARKS`, `SHAPES`, `SURFACES` in `core/kinds.ts`, `STATUS_LABELS`,
   `BLOCK_KINDS`, `CONFIG_RULES`). The compiler warns about any field missing from the
@@ -157,15 +157,15 @@ complete map in the docs against the source schema.
 
 ## Where things live
 
-- `packages/panora/src/core/`: pure logic. No DOM. Type-checked with a config that has no
+- `packages/pplot/src/core/`: pure logic. No DOM. Type-checked with a config that has no
   DOM library (`tsconfig.core.json`), so a DOM use there fails `just typecheck`.
-- `packages/panora/src/viewer/`: `element.ts` (the custom element: data, camera, flights,
+- `packages/pplot/src/viewer/`: `element.ts` (the custom element: data, camera, flights,
   selection, panel, frame loop), `render.ts` (cards), `render-links.ts` (arrows),
   `input.ts` and `gestures.ts` (wheel, pointer, pinch), `surface.ts` (canvas sizing),
   `theme.ts`.
-- `packages/panora-cli/src/`: `compile.ts` (pure compiler over a file-reading function),
+- `packages/pplot-cli/src/`: `compile.ts` (pure compiler over a file-reading function),
   `cli.ts` (the command), `html.ts` (single-file page).
-- `packages/panora/test/`: `setup-dom.ts` preloads a simulated DOM, a recording fake canvas
+- `packages/pplot/test/`: `setup-dom.ts` preloads a simulated DOM, a recording fake canvas
   (`viewer/fake-context.ts`) and a controllable `ResizeObserver` for every test file.
 
 ## Build, run, test
@@ -174,20 +174,20 @@ Everything runs in Docker through `just`. There is no JavaScript runtime on the 
 not install one.
 
 - `just deps`, `just dev` (demo at http://localhost:5173), `just test [path]`, `just ci`,
-  `just check` (adds coverage), `just panora compile <root.yaml> --out=<file>`,
-  `just panora sequence <root.yaml> --tag=<tag> --out=<file.svg>`, `just schemas`,
+  `just check` (adds coverage), `just pplot compile <root.yaml> --out=<file>`,
+  `just pplot sequence <root.yaml> --tag=<tag> --out=<file.svg>`, `just schemas`,
   `just html <root.yaml> [<page.html>]` (one self-contained page, no server needed).
 - `just fmt` before `just ci`: the formatter is a gate.
 - `just pack` makes the tarball; `just release X.Y.Z` and `just bump patch|minor|major` tag a
   release and print the publish commands. The version comes from the git tag
   (`scripts/pack.ts`); `.github/workflows/ci.yml` runs the same `just` recipes.
-- The dev server compiles `samples/<name>/panora.yaml` on each request for
+- The dev server compiles `samples/<name>/pplot.yaml` on each request for
   `/samples/<name>.json`. Restart `just dev` after changing `scripts/dev-server.ts`; file
   watching through the Docker mount is unreliable on macOS.
 
 ## Principles the project follows
 
-- Zero runtime dependencies in `packages/panora`. Ask the owner before adding any.
+- Zero runtime dependencies in `packages/pplot`. Ask the owner before adding any.
 - Map data is untrusted. Text reaches the screen only through `fillText` or `textContent`.
   URLs go through `safeHref`. Lookups by id use `Map` or `Object.hasOwn`, never a bare
   object index (the id `__proto__` is valid).
@@ -199,7 +199,7 @@ not install one.
 
 ## Gotchas
 
-- `packages/panora/package.json` declares the package free of side effects. An import that
+- `packages/pplot/package.json` declares the package free of side effects. An import that
   exists only for its side effect is removed by bundlers. Built-in layout strategies are
   therefore part of the registry's initial value (`core/layout/registry.ts`).
   `test/bundle.test.ts` runs the real bundle to catch this class of bug.
