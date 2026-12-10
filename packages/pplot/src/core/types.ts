@@ -65,7 +65,7 @@ export interface MapNode {
   /**
    * The full id of the node this one is a running copy of: a container of the C4 model
    * deployed on a server. The panels join the two; the compiler fills in what the copy
-   * does not set (label, kind, summary, doc, url, owner) from the original.
+   * does not set (label, kind, subtitle, summary, doc, url, owner) from the original.
    */
   instanceOf?: NodeId;
   /** A list of named parts shown on the card: the columns of a table, the members of a class. */

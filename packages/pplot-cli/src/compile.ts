@@ -812,7 +812,7 @@ export function compileMap(
     const original = byId.get(copy.instanceOf!);
     if (!original || original === copy) continue;
     copy.label ??= original.label ?? original.id.slice(original.id.lastIndexOf("/") + 1);
-    for (const field of ["kind", "summary", "doc", "url", "owner"] as const) {
+    for (const field of ["kind", "subtitle", "summary", "doc", "url", "owner"] as const) {
       if (copy[field] === undefined && original[field] !== undefined) {
         Object.assign(copy, { [field]: original[field] });
       }

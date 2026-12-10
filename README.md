@@ -248,8 +248,8 @@ Rules:
 - Node fields: `id`, `kind`, `label` (defaults to the id), `summary` (shown on the card when
   there is room), `doc` (longer text for the detail panel), `url`, `tags`, `weight` (relative
   size; 4 doubles the card's width), `layout`, `lane`, `children`, `instanceOf` (this node
-  is a running copy of another node, such as a service on a host; it takes the label, kind
-  and summary of the original, and the detail panels of the two lead to each other).
+  is a running copy of another node, such as a service on a host; it takes the label, kind,
+  subtitle and summary of the original, and the detail panels of the two lead to each other).
 - Indications on a card: `status: ok | warn | error | off` is a coloured dot after the title
   that stays visible on a card too small for text. `owner: Orders team` (or `{ name,
   initials, url }`) is a chip with initials in the footer; the name, as a link when a `url`

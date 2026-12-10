@@ -237,8 +237,8 @@ nodes:
           - { id: orders-2, instanceOf: shop/orders, status: warn }
 ```
 
-- A copy takes from its original what it does not set itself: `label`, `kind`, `summary`,
-  `doc`, `url` and `owner`. Its own `status`, `tags` and links are its own.
+- A copy takes from its original what it does not set itself: `label`, `kind`,
+  `subtitle`, `summary`, `doc`, `url` and `owner`. Its own `status`, `tags` and links are its own.
 - The detail panel of a copy lists "Instance of" with its original, and the panel of the
   original lists "Runs as" with every copy, by full id. A click flies there.
 - `instanceOf` is not a link: it draws no arrow. Draw the links of the running system between

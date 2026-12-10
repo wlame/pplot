@@ -609,7 +609,7 @@ include: [{ file: deploy.yaml, under: cloud }]
 nodes:
   - id: shop
     children:
-      - { id: orders, label: Orders, kind: service, summary: Takes orders., owner: team-a }
+      - { id: orders, label: Orders, kind: service, subtitle: Java, summary: Takes orders., owner: team-a }
   - id: cloud
 `;
   const deploy = `
@@ -627,6 +627,7 @@ nodes:
     instanceOf: "shop/orders",
     label: "Orders",
     kind: "service",
+    subtitle: "Java",
     summary: "The EU copy.",
     owner: { name: "team-a" },
   });

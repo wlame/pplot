@@ -315,7 +315,7 @@ export function sourceSchema(): Schema {
       meta: freeData("Free data, passed on untouched."),
       layout: layoutHints,
       instanceOf: text(
-        'The node this one is a running copy of (a C4 container on a server): an id relative to the file\'s mount point, or "/" + a full id. Label, kind, summary, doc, url and owner are taken from it when not set.',
+        'The node this one is a running copy of (a C4 container on a server): an id relative to the file\'s mount point, or "/" + a full id. Label, kind, subtitle, summary, doc, url and owner are taken from it when not set.',
       ),
       children: listOf(ref("node"), "The nodes inside this one."),
     },

@@ -408,7 +408,7 @@ links:
   a link.
 - **Software and machines in one map:** keep the software in its own tree and write what
   runs on a host as a copy: `{ id: orders, instanceOf: /shop/orders }` (guide, section 4).
-  The copy takes the label, kind and summary of the original, and the two panels lead to
+  The copy takes the label, kind, subtitle and summary of the original, and the two panels lead to
   each other.
 - **Mistakes to avoid:** connections copied from a diagram rather than from the rules; a
   port as a `field` when something connects to it (it must be a node to be a link end).
