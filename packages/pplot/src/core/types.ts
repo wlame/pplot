@@ -22,6 +22,11 @@ export interface LayoutHints {
   columns?: number;
   /** The order of the lanes, for the lanes strategy. Lanes that are not listed follow. */
   lanes?: string[];
+  /**
+   * "forward": the lanes are the stages of a flow, and every link between two children must
+   * go to a later lane. A link within one lane or to an earlier lane is a warning.
+   */
+  flow?: "forward";
 }
 
 /** One item on the map. A node with children is a container. */
@@ -119,6 +124,15 @@ export interface MapLink {
   returns?: string;
   /** True when the caller does not wait for the target: a message to a queue, an event. */
   async?: boolean;
+  /**
+   * When the link happens: the case in which data goes this way, or the guard of a
+   * transition. Shown in brackets on the arrow; the reader can pick conditions in the map key.
+   */
+  when?: string;
+  /** The event that triggers a transition of a state machine, for example "pay". */
+  event?: string;
+  /** What a transition does, for example "reserve()". Shown after a "/". */
+  action?: string;
   meta?: Record<string, unknown>;
 }
 
@@ -169,6 +183,8 @@ export interface PerspectiveDef {
   onlyKinds?: string[];
   /** The node the view starts on. Without it, the view starts on the whole map. */
   focus?: NodeId;
+  /** The conditions in focus (see `MapLink.when`). */
+  conditions?: string[];
   /** True to open the scenario in focus as a sequence. */
   sequence?: boolean;
 }
@@ -262,6 +278,7 @@ export type ProblemCode =
   | "bad-kind"
   | "bad-weight"
   | "bad-status"
+  | "flow-backward"
   | "bad-layout"
   | "unknown-layout"
   | "bad-config"

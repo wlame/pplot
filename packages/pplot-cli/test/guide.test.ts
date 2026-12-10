@@ -46,7 +46,7 @@ const recipes = readFileSync(resolve(import.meta.dir, "../../../docs/recipes.md"
 const recipeMaps = [...recipes.matchAll(/```yaml\n([\s\S]*?)```/g)].map((match) => match[1]!);
 
 test("every example of the recipes compiles without problems", () => {
-  expect(recipeMaps.length).toBe(12);
+  expect(recipeMaps.length).toBe(13);
   for (const example of recipeMaps) {
     const result = compileMap("pplot.yaml", {
       read: (path) => (path === "pplot.yaml" ? example : null),

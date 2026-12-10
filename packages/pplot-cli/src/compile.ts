@@ -331,6 +331,7 @@ export function compileMap(
       }
       if (typeof strategy === "string") hints.strategy = strategy;
       if (direction === "right" || direction === "down") hints.direction = direction;
+      if (source.layout.flow === "forward") hints.flow = "forward";
       if (typeof columns === "number") hints.columns = columns;
       node.layout = hints;
     }
@@ -369,6 +370,19 @@ export function compileMap(
     };
     for (const field of ["kind", "label", "protocol", "description"] as const) {
       if (typeof source[field] === "string") link[field] = source[field];
+    }
+    // The condition, the event and the action may be written as numbers ("when: 3").
+    for (const field of ["when", "event", "action"] as const) {
+      const value = source[field];
+      if (typeof value === "string" || typeof value === "number") {
+        if (String(value).trim() !== "") link[field] = String(value).trim();
+      } else if (value !== undefined && value !== null) {
+        warning(
+          file,
+          "bad-field",
+          `Field "${field}" of link ${position + 1} in ${file} must be text. It is ignored.`,
+        );
+      }
     }
     if (typeof source.weight === "number") link.weight = source.weight;
     // `returns: true` asks for a return arrow without a caption.
@@ -464,6 +478,20 @@ export function compileMap(
         );
     }
     if (typeof source.focus === "string") def.focus = resolveRef(source.focus, mount);
+    // The conditions in focus are written as `when`, like the field of a link.
+    if (Array.isArray(source.when)) {
+      const conditions = source.when
+        .filter((entry) => typeof entry === "string" || typeof entry === "number")
+        .map((entry) => String(entry).trim())
+        .filter(Boolean);
+      if (conditions.length > 0) def.conditions = conditions;
+    } else if (source.when !== undefined && source.when !== null) {
+      warning(
+        file,
+        "bad-field",
+        `Field "when" of the perspective "${id}" must be a list of conditions. It is ignored.`,
+      );
+    }
     if (source.sequence === true) def.sequence = true;
     perspectives.push(def);
   }

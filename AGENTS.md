@@ -78,6 +78,12 @@ complete map in the docs against the source schema.
   `sequenceCss`: the element fills them with its CSS variables, a file with the colours. `viewer/sequence-view.ts` draws them as SVG in an overlay
   (`part="sequence"`), not on the canvas: the picture scrolls, its text is real text, and
   its items take keyboard focus. All text goes in through `textContent`.
+- **Conditions are a third filter.** A link's `when` (`core/conditions.ts`) is listed in the
+  map key; chosen conditions mark their links like scenario tags do, and the element joins
+  both marks (`#applyFilters`). `MapFilters`, the saved view and perspectives carry
+  `conditions`. `linkCaption` is the one caption rule (label or event, `[when]`, `/ action`)
+  for arrows, the sequence view and the panel. `flowProblems` (`core/layout/lanes.ts`)
+  reports links against `layout.flow: forward`; it works on ids, so `validateMap` runs it.
 - **Perspectives are presets, not modes.** `core/perspectives.ts` reads the `perspectives`
   of a map into checked records. Using one sets the same state a reader can set by hand:
   the filters, the sequence, and the node the view starts on. The element only remembers

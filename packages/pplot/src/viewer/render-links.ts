@@ -5,6 +5,7 @@ import type { Viewport } from "../core/camera";
 import { inCentre, touchesCentre } from "../core/centre";
 import { type ScreenBox, moveClear } from "../core/clearance";
 import { type ArrowConfig, DEFAULT_CONFIG } from "../core/config";
+import { linkCaption } from "../core/conditions";
 import { clamp } from "../core/geometry";
 import {
   exitPoint,
@@ -582,7 +583,7 @@ export function drawLinks(
     const single = frame.source[frame.links.original[group.firstLink]!];
     // A single link in focus shows its own label. Otherwise the pill says what kind of
     // links the arrow stands for and how many: "calls 3", or "5 links" for mixed kinds.
-    const own = single?.label ?? single?.protocol ?? "";
+    const own = single ? linkCaption(single) : "";
     const kindName = group.kind >= 0 ? frame.links.kindNames[group.kind]! : "";
     const summary =
       group.count > 1

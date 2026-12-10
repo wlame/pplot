@@ -27,6 +27,7 @@ perspective per recipe (guide, section 7): "Overview", one per scenario with
 | What a change or migration alters       | 10     | the system, plus what is added     | tagged current, target  |
 | Which states a thing goes through       | 11     | entity → state                     | transition              |
 | The system in its context, C4 style     | 12     | context → containers → components  | uses, calls             |
+| Which data goes where, in which case    | 13     | flow → stage (lane) → step, store  | with `when` conditions  |
 
 ## 1. Service architecture
 
@@ -805,3 +806,56 @@ links:
   - { from: delivery/orders, to: delivery/dispatch, kind: calls, protocol: gRPC }
   - { from: delivery/orders, to: payments, kind: uses, label: charges the customer }
 ```
+
+## 13. Pipeline with conditions
+
+**Reader's question:** which data goes where, in which case; who writes where under which
+condition.
+
+- **Tree:** one container for the flow, its stages as lanes:
+  `layout: { lanes: [Sources, Ingest, Check, Store, Use], flow: forward }`. Each child gets
+  the `lane` of its stage. Stores (databases, queues) are a stage of their own, so that a
+  reader sees where data rests.
+- **Links:** in the direction of the data: `calls` and `flows` into a step, `writes` and
+  `publishes` from a step to a store, `flows` from a store to the steps that use it. Give
+  every link that happens only in some cases its `when`, and the other cases theirs
+  (`risk ≤ 0.8`, `risk > 0.8`): each condition becomes a chip in the map key.
+- **`flow: forward`** makes the compiler report a link that goes back or stays in one
+  stage. A real loop back (a retry, a correction) is a sign that the stages are wrong, or
+  that the process is not a pipeline: then leave `flow` out.
+- **Views:** "Overview", and one perspective per case that a reader asks about
+  (`when: [risk > 0.8]`). A case that is a whole path through the flow (several links in
+  order) is a scenario (recipe 4) rather than a condition.
+- **Evidence:** the routing code (if/switch on the data), the job or stream definitions,
+  the configuration of queues and topics, the tables a step writes to.
+- **Mistakes to avoid:** the same condition written in two ways (two chips); conditions on
+  every link (only on links that do not always happen); a decision drawn as a node of its
+  own when it is a condition on the outgoing links.
+
+```yaml
+pplot: 1
+title: Order pipeline
+perspectives:
+  - { id: overview, label: Overview }
+  - { id: risky, label: Risky orders, when: [risk > 0.8] }
+nodes:
+  - id: flow
+    kind: area
+    layout: { lanes: [Ingest, Check, Store, Use], flow: forward }
+    children:
+      - { id: api, kind: service, lane: Ingest }
+      - { id: checker, kind: service, lane: Check, summary: Scores the risk of an order. }
+      - { id: orders, kind: table, lane: Store }
+      - { id: review-queue, kind: queue, lane: Store }
+      - { id: fulfilment, kind: service, lane: Use }
+      - { id: support, kind: service, lane: Use }
+links:
+  - { from: flow/api, to: flow/checker, kind: calls }
+  - { from: flow/checker, to: flow/orders, kind: writes, when: risk ≤ 0.8 }
+  - { from: flow/checker, to: flow/review-queue, kind: publishes, when: risk > 0.8 }
+  - { from: flow/orders, to: flow/fulfilment, kind: flows }
+  - { from: flow/review-queue, to: flow/support, kind: flows }
+```
+
+The demo's "Order pipeline" sample is a larger version, with three conditions and their
+perspectives.

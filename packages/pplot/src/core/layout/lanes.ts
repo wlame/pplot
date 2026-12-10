@@ -11,6 +11,7 @@
  */
 import { DEFAULT_CONFIG } from "../config";
 import { type MapIndex, ROOT } from "../tree";
+import type { MapLink, MapNode, NodeId } from "../types";
 import { scaleForWeight } from "./grid";
 import type { LayoutRequest, LayoutStrategy } from "./strategy";
 
@@ -264,3 +265,62 @@ export const lanesLayout: LayoutStrategy = (request: LayoutRequest): Float64Arra
   rects[count * 4 + 3] = size.height + pad;
   return rects;
 };
+
+/** A link that goes against the direction of a flow: from its lane to the same or an earlier one. */
+export interface FlowProblem {
+  /** Position of the link in the map's list. */
+  linkIndex: number;
+  /** The container whose lanes flow forward. */
+  container: NodeId;
+  fromLane: string;
+  toLane: string;
+}
+
+/**
+ * Finds the links that go against a flow. A container with `layout: { flow: forward }`
+ * treats its lanes as the stages of a flow: every link between two of its children (or
+ * nodes inside them) must go to a later lane. Children without a lane are not checked.
+ *
+ * It works on the plain lists, before an index exists: a node's id is the path of its
+ * ancestors, so the child of a flow container that holds a link end is found by walking
+ * the end's path.
+ */
+export function flowProblems(nodes: readonly MapNode[], links: readonly MapLink[]): FlowProblem[] {
+  const flows = new Set(nodes.filter((node) => node.layout?.flow === "forward").map((n) => n.id));
+  if (flows.size === 0) return [];
+  // For each child of a flow container: its container, and the position of its lane.
+  const stageOf = new Map<NodeId, { container: NodeId; lane: number; name: string }>();
+  for (const container of flows) {
+    const children = nodes.filter((node) => node.parentId === container);
+    const lanes = children.map((child) =>
+      typeof child.lane === "string" ? child.lane.trim() : "",
+    );
+    const holder = nodes.find((node) => node.id === container);
+    const order = laneOrder(holder?.layout?.lanes, lanes);
+    children.forEach((child, position) => {
+      const name = lanes[position]!;
+      if (name !== "") stageOf.set(child.id, { container, lane: order.indexOf(name), name });
+    });
+  }
+  /** The stages that hold an end, by container: walks the end's path from the top. */
+  const stagesOf = (end: string) => {
+    const found = new Map<NodeId, { lane: number; name: string }>();
+    const parts = end.split("/");
+    for (let length = 1; length <= parts.length; length++) {
+      const stage = stageOf.get(parts.slice(0, length).join("/"));
+      if (stage) found.set(stage.container, stage);
+    }
+    return found;
+  };
+  const problems: FlowProblem[] = [];
+  links.forEach((link, linkIndex) => {
+    const from = stagesOf(link.from);
+    for (const [container, to] of stagesOf(link.to)) {
+      const start = from.get(container);
+      if (start && start.lane >= to.lane) {
+        problems.push({ linkIndex, container, fromLane: start.name, toLane: to.name });
+      }
+    }
+  });
+  return problems;
+}

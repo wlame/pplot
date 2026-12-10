@@ -570,6 +570,32 @@ tags:
   ]);
 });
 
+test("conditions, events and actions of links, and the flow hint, are compiled", () => {
+  const root = `
+pplot: 1
+nodes:
+  - id: p
+    layout: { lanes: [In, Out], flow: forward }
+    children: [{ id: a, lane: In }, { id: b, lane: Out }]
+links:
+  - { from: p/a, to: p/b, when: "total > 1000", event: 7, action: " save() " }
+  - { from: p/a, to: p/b, when: [nope] }
+perspectives:
+  - { id: large, when: ["total > 1000", 2] }
+  - { id: broken, when: large }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root }));
+  const map = result.map!;
+  expect(map.links![0]).toMatchObject({ when: "total > 1000", event: "7", action: "save()" });
+  expect(map.links![1]!.when).toBeUndefined();
+  expect(map.nodes[0]!.layout).toEqual({ lanes: ["In", "Out"], flow: "forward" });
+  expect(map.perspectives![0]!.conditions).toEqual(["total > 1000", "2"]);
+  expect(map.perspectives![1]!.conditions).toBeUndefined();
+  const messages = result.problems.map((p) => p.message);
+  expect(messages.some((m) => m.includes('Field "when" of link 2'))).toBe(true);
+  expect(messages.some((m) => m.includes('Field "when" of the perspective "broken"'))).toBe(true);
+});
+
 test("tags that cannot be read are errors", () => {
   const compile = (tags: string) =>
     compileMap(

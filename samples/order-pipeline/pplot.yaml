@@ -1,0 +1,81 @@
+# yaml-language-server: $schema=../../schemas/pplot-source.schema.json
+pplot: 1
+title: Order pipeline
+perspectives:
+  - { id: overview, label: Overview, description: Every stage and where the orders go. }
+  - id: risky
+    label: Risky orders
+    description: Where an order goes when its risk score is high.
+    when: [risk > 0.8]
+  - id: large
+    label: Large orders
+    description: What happens in addition to an order over 1000.
+    when: [total > 1000]
+nodes:
+  - id: pipeline
+    kind: area
+    label: Order pipeline
+    summary: Takes orders from every channel, checks them, and stores them for fulfilment and reporting.
+    layout: { lanes: [Sources, Ingest, Check, Store, Use], flow: forward }
+    children:
+      - { id: web-shop, kind: external, lane: Sources, summary: Orders from the web shop. }
+      - { id: mobile-app, kind: external, lane: Sources, summary: Orders from the mobile app. }
+      - {
+          id: partners,
+          kind: external,
+          lane: Sources,
+          summary: Partner shops send files of orders.,
+        }
+      - { id: api, kind: service, lane: Ingest, summary: Takes orders one by one. }
+      - {
+          id: file-import,
+          kind: service,
+          lane: Ingest,
+          summary: Reads the partner files every hour.,
+        }
+      - id: checker
+        kind: service
+        lane: Check
+        summary: Checks each order and scores its risk, then sends it on.
+      - id: orders-db
+        kind: database
+        lane: Store
+        summary: The orders that can be fulfilled.
+        children:
+          - { id: orders, kind: table, fields: { id: uuid, total: numeric, risk: numeric } }
+      - {
+          id: review-queue,
+          kind: queue,
+          lane: Store,
+          label: Review queue,
+          summary: Orders that a person must check.,
+        }
+      - {
+          id: archive,
+          kind: database,
+          lane: Store,
+          label: Large-order archive,
+          summary: Kept for ten years.,
+        }
+      - { id: fulfilment, kind: service, lane: Use, summary: Packs and ships. }
+      - {
+          id: support,
+          kind: service,
+          lane: Use,
+          label: Support desk,
+          summary: Calls the customer about a risky order.,
+        }
+      - { id: reporting, kind: service, lane: Use, summary: Daily sales and audit reports. }
+links:
+  - { from: pipeline/web-shop, to: pipeline/api, kind: calls, label: POST /orders }
+  - { from: pipeline/mobile-app, to: pipeline/api, kind: calls, label: POST /orders }
+  - { from: pipeline/partners, to: pipeline/file-import, kind: flows, label: orders.csv }
+  - { from: pipeline/api, to: pipeline/checker, kind: calls, label: check }
+  - { from: pipeline/file-import, to: pipeline/checker, kind: calls, label: check }
+  - { from: pipeline/checker, to: pipeline/orders-db/orders, kind: writes, when: risk ≤ 0.8 }
+  - { from: pipeline/checker, to: pipeline/review-queue, kind: publishes, when: risk > 0.8 }
+  - { from: pipeline/checker, to: pipeline/archive, kind: writes, when: total > 1000 }
+  - { from: pipeline/orders-db/orders, to: pipeline/fulfilment, kind: flows, label: new orders }
+  - { from: pipeline/orders-db/orders, to: pipeline/reporting, kind: flows }
+  - { from: pipeline/review-queue, to: pipeline/support, kind: flows, label: case }
+  - { from: pipeline/archive, to: pipeline/reporting, kind: flows, label: audit }

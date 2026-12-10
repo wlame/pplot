@@ -1340,13 +1340,15 @@ test("switching a link kind off removes its arrows and fires filter-change and v
   chip(el, "calls").click();
   expect(chip(el, "calls").getAttribute("aria-pressed")).toBe("false");
   expect(await curveCount(el)).toBe(2);
-  expect(filterEvents.map((e) => e.detail)).toEqual([{ hiddenKinds: ["calls"], tags: [] }]);
+  expect(filterEvents.map((e) => e.detail)).toEqual([
+    { hiddenKinds: ["calls"], tags: [], conditions: [] },
+  ]);
   expect(viewEvents.length).toBeGreaterThan(0);
   expect(el.getViewState()!.hiddenKinds).toEqual(["calls"]);
   chip(el, "other").click(); // links without a kind
   expect(await curveCount(el)).toBe(1);
   chip(el, "Show everything").click();
-  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [] });
+  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [], conditions: [] });
   expect(await curveCount(el)).toBe(4);
 });
 
@@ -1375,9 +1377,9 @@ test("setFilters ignores unknown kinds and tags and fires no event", async () =>
   const el = await ready(filterMap());
   const events = listen("filter-change");
   el.setFilters({ hiddenKinds: ["calls", "nope", ""], tags: ["nope"] });
-  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tags: [] });
+  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tags: [], conditions: [] });
   el.setFilters({ tags: ["core"] });
-  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tags: ["core"] });
+  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tags: ["core"], conditions: [] });
   expect(events).toHaveLength(0);
 });
 
@@ -1389,9 +1391,9 @@ test("filters are part of a saved view and are reset by a new map", async () => 
   expect(saved.tags).toEqual(["core"]);
   const el = await ready(filterMap());
   el.setViewState(saved);
-  expect(el.getFilters()).toEqual({ hiddenKinds: ["reads"], tags: ["core"] });
+  expect(el.getFilters()).toEqual({ hiddenKinds: ["reads"], tags: ["core"], conditions: [] });
   el.data = shopMap();
-  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [] });
+  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [], conditions: [] });
   expect(legendOf(el).hidden).toBe(true);
 });
 
@@ -1403,6 +1405,57 @@ test("tag and kind names from the map are shown as text in the legend", async ()
   openLegend(el);
   expect(legendOf(el).querySelector("b, i")).toBeNull();
   expect(chipsOf(el).some((c) => c.textContent === "<b>x<b>1")).toBe(true);
+});
+
+/** A small pipeline whose router writes to one of two stores, depending on a condition. */
+function conditionMap(): CompiledMap {
+  return {
+    version: 1,
+    perspectives: [{ id: "large", label: "Large orders", conditions: ["total > 1000"] }],
+    nodes: [n("web"), n("router"), n("archive"), n("hot")],
+    links: [
+      { from: "web", to: "router", label: "order" },
+      { from: "router", to: "archive", label: "writes", when: "total > 1000" },
+      { from: "router", to: "hot", label: "writes", when: "otherwise" },
+    ],
+  };
+}
+
+test("conditions are listed in the map key, and picking one keeps its links bright", async () => {
+  const el = await ready(conditionMap());
+  openLegend(el);
+  expect(legendOf(el).textContent).toContain("Conditions");
+  const changes = listen("filter-change");
+  chip(el, "total > 1000").click();
+  expect(changes.map((e) => e.detail)).toEqual([
+    { hiddenKinds: [], tags: [], conditions: ["total > 1000"] },
+  ]);
+  expect(el.getViewState()!.conditions).toEqual(["total > 1000"]);
+  // The marked arrow shows its caption with the condition; the other one shows nothing.
+  contextOf(el).calls.length = 0;
+  await el.zoomBy(1.0001);
+  await nextFrame();
+  const texts = contextOf(el)
+    .calls.filter((c) => c.op === "fillText")
+    .map((c) => String(c.args[0]));
+  // The caption is cut to its short arrow; its start shows the condition follows the label.
+  expect(texts.some((t) => t.startsWith("writes ["))).toBe(true);
+  expect(texts.some((t) => t.includes("otherwise"))).toBe(false);
+  // A condition the map does not have is ignored.
+  el.setFilters({ conditions: ["never"] });
+  expect(el.getFilters().conditions).toEqual([]);
+});
+
+test("a saved view and a perspective carry the conditions in focus", async () => {
+  const el = await ready(conditionMap());
+  expect(await el.showPerspective("large")).toBe(true);
+  expect(el.getFilters().conditions).toEqual(["total > 1000"]);
+  const saved = el.getViewState()!;
+  const other = await ready(conditionMap());
+  other.setViewState(saved);
+  expect(other.getFilters().conditions).toEqual(["total > 1000"]);
+  other.setViewState({ ...saved, conditions: [] });
+  expect(other.getFilters().conditions).toEqual([]);
 });
 
 /** A map with a tree of tags and a scenario whose links are numbered. */
@@ -1760,7 +1813,7 @@ test("choosing a perspective sets its filters, its sequence and its start, and t
   choose(el, "data");
   await nextFrame();
   // Only the "reads" links stay; the tags and the sequence of the earlier perspective go.
-  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "uses"], tags: [] });
+  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "uses"], tags: [], conditions: [] });
   expect(el.sequenceOpen).toBe(false);
   expect(el.getViewState()!.w).toBeLessThan(0.9); // the view moved in to "api"
   expect(menuOf(el).value).toBe("data");

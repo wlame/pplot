@@ -14,6 +14,7 @@ test("a perspective is read with its defaults", () => {
       label: "plain",
       description: "",
       tags: [],
+      conditions: [],
       hiddenKinds: [],
       onlyKinds: null,
       focus: null,

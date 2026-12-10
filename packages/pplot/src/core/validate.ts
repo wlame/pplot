@@ -5,6 +5,7 @@
  */
 import { resolveConfig } from "./config";
 import { resolveKinds } from "./kinds";
+import { flowProblems } from "./layout/lanes";
 import { readPerspectives } from "./perspectives";
 import { STATUS_LABELS, statusOf } from "./status";
 import type { CompiledMap, KindDef, MapLink, MapNode, Problem, ValidationResult } from "./types";
@@ -155,6 +156,22 @@ export function validateMap(input: unknown): ValidationResult {
       });
     }
   });
+
+  // In a container whose lanes are the stages of a flow, every link must go forward.
+  for (const problem of flowProblems(nodes, links)) {
+    const { linkIndex, container, fromLane, toLane } = problem;
+    const link = links[linkIndex]!;
+    const where =
+      fromLane === toLane
+        ? `stays in the stage "${fromLane}"`
+        : `goes back from the stage "${fromLane}" to "${toLane}"`;
+    problems.push({
+      severity: "warning",
+      code: "flow-backward",
+      message: `Link ${linkIndex} from "${link.from}" to "${link.to}" ${where} of "${container}", whose stages flow forward.`,
+      linkIndex,
+    });
+  }
 
   // Perspectives that cannot be used are reported; the viewer leaves them out.
   const perspectives = readPerspectives(input.perspectives, (id) => firstIndexById.has(id));

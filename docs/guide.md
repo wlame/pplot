@@ -308,6 +308,7 @@ links:
     step: 3 # place in the order of a scenario (section 7)
     returns: order id # what comes back to the caller; a return arrow in the sequence view
     async: true # the caller does not wait: a message to a queue or topic, an event
+    when: total > 1000 # the case in which the link happens: shown as "[total > 1000]"
     meta: { anything: you need }
 ```
 
@@ -333,6 +334,13 @@ Rules:
 - **A message that goes through a broker is two links:** producer → topic, topic → consumer.
   Do not draw producer → consumer.
 - **Use `label` for the specific thing:** the endpoint, the method, the event name.
+- **Use `when` for the case in which a link happens:** "writes to the archive when the
+  total is over 1000". The arrow's caption reads `writes [total > 1000]`, and the map key
+  lists every condition of the map: picking one keeps exactly the links that need it
+  bright, with their ends. Write each condition with the same text wherever it is used
+  (`total > 1000`, not once `total>1000`): different text is a different condition. Write
+  the opposite case too (`otherwise`, `total ≤ 1000`), so that every branch can be picked.
+  In a state machine, `when` is the guard of a transition (section 6, "State machines").
 - Links also decide the layout, at every level. A link between two deep nodes counts, at
   each level above, as a link between the two ancestors that are siblings there; inside a
   container whose children are linked this way, the children are placed as a flow that
@@ -508,6 +516,9 @@ perspectives:
     label: Payments team
     tags: [team/payments]
     hide: [uses] # switch these link kinds off
+  - id: large-orders
+    label: Large orders
+    when: [total > 1000] # the conditions in focus
 ```
 
 - `id` is required: letters, digits, "_", "." and "-". It is what links and the host page use.
@@ -517,6 +528,8 @@ perspectives:
 - `focus` is the node the view flies to. Without it, the view shows the whole map. In an
   included file, the reference follows the mount point, like a link.
 - `sequence: true` opens the scenario of the `tags` as a sequence.
+- `when` lists conditions to put in focus, exactly as if the reader picked them in the map
+  key. Give each important case of a flow its perspective.
 - With both `only` and `hide`, `only` is used and the compiler warns. A `focus` on a node
   that does not exist is a warning, and the view starts on the whole map.
 - A perspective changes only what is shown. It cannot change the tree or the layout.
@@ -547,6 +560,7 @@ layout: { direction: right } # or down: the direction of a flow or of the lanes
 layout: { columns: 4 } # the number of columns of a grid
 layout: { strategy: grid } # force a grid although the children are linked
 layout: { lanes: [edge, services, data] } # the order of the lanes
+layout: { lanes: [Sources, Ingest, Store], flow: forward } # lanes are stages; links go forward
 ```
 
 - `strategy` is `grid`, `layered` (the flow) or `lanes`; the automatic choice is almost
@@ -590,6 +604,10 @@ nodes:
   container a lane, or none.
 - Lanes belong to one container. Its children may have lanes of their own inside.
 - Use 2 to 6 lanes. With more, the cards become small.
+- **Stages of a flow:** add `flow: forward` when the lanes are the stages of a pipeline. Every
+  link between two children (or nodes inside them) must then go to a later lane; a link
+  within one lane or back to an earlier one is the warning `flow-backward`. Move a node to
+  the right stage, or leave `flow` out when the process has real loops back.
 
 The layout of one container never depends on another container. Adding a node changes only
 the container it is in, and sometimes the size of the containers around it.
@@ -875,6 +893,7 @@ kinds of systems, how to keep a map current, and instructions to give an agent),
 | `unknown-layout`, `bad-layout`                             | `layout.strategy` names a strategy that does not exist, or a strategy failed.                                                          |
 | `bad-include`, `too-many-files`                            | An include entry has no `file`, or more than 2000 files are included.                                                                  |
 | `bad-perspective`, `duplicate-perspective`                 | A perspective has no valid `id`, a wrong field or a missing `focus`, or is doubled.                                                    |
+| `flow-backward`                                            | A link goes back, or stays within one stage, in a container with `flow: forward`.                                                      |
 | `bad-status`                                               | `status` is not `ok`, `warn`, `error` or `off`. No dot is drawn.                                                                       |
 | `bad-data`                                                 | A recursive YAML alias: the data refers to itself and cannot become JSON.                                                              |
 | `missing-parent`, `parent-cycle`, `id-path-mismatch`       | Compiled JSON written by hand: a `parentId` that does not exist, a loop of parents, or an id that does not start with its parent's id. |

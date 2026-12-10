@@ -257,7 +257,9 @@ Rules:
   `description` (comments), `payload` (an example of what is sent: text, or any YAML or JSON
   value, shown as formatted JSON), `weight`, `tags`, `step` (the place of the link in the
   order of a scenario), `returns` (what comes back to the caller), `async` (the caller does
-  not wait), `meta` (any other data).
+  not wait), `when` (the case in which the link happens: shown as `[case]` on the arrow, and
+  pickable in the map key), `event` and `action` (for state machines), `meta` (any other
+  data).
 - Built-in kinds: `group`, `area`, `service`, `database`, `table`, `queue`, `topic`,
   `module`, `class`, `function`, `external`, `note`, `folder`, `file`, `network`, `host`,
   `port`. A custom kind sets `extends`, `mark` (`square`, `circle`, `diamond`, `triangle`,

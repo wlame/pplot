@@ -203,7 +203,9 @@ offer. The recipes give complete examples of the techniques.
 - **Tree:** sources → ingestion jobs → storage layers (raw, cleaned, curated) → consumers
   (dashboards, models, exports). Put the stages in one container with `lane` per stage
   (`layout: { lanes: [Sources, Ingest, Raw, Curated, Serve] }`): the reader sees the flow
-  from the left to the right.
+  from the left to the right. Add `flow: forward`, so that a link against the flow is
+  reported, and give a step's outgoing links their `when` when the data goes one way or
+  another (recipe 13).
 - **Links:** `flows` for every movement of data, in its direction: from a dataset to the
   job that reads it, and from the job to the dataset it writes. Give each dataset its
   `fields` when the columns matter.

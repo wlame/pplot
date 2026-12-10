@@ -642,6 +642,11 @@
                 "type": ["string", "number"]
               },
               "description": "The order of the lanes. Lanes that are not listed follow."
+            },
+            "flow": {
+              "type": "string",
+              "enum": ["forward"],
+              "description": "The lanes are the stages of a flow: every link between the children must go to a later lane."
             }
           },
           "additionalProperties": false
@@ -704,6 +709,18 @@
         "async": {
           "type": "boolean",
           "description": "True when the caller does not wait: a message."
+        },
+        "when": {
+          "type": ["string", "number"],
+          "description": "When the link happens: a condition (\"total > 1000\") or the guard of a transition. Shown in brackets; the reader can pick conditions."
+        },
+        "event": {
+          "type": ["string", "number"],
+          "description": "The event that triggers a transition, for example \"pay\"."
+        },
+        "action": {
+          "type": ["string", "number"],
+          "description": "What a transition does, for example \"reserve()\". Shown after a \"/\"."
         },
         "meta": {
           "type": "object",
@@ -833,6 +850,13 @@
             "type": "string"
           },
           "description": "The only link kinds to show."
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The conditions in focus (see the link field `when`)."
         }
       },
       "required": ["id"],

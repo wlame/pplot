@@ -18,6 +18,12 @@ import {
 } from "../core/camera";
 import type { ScreenBox } from "../core/clearance";
 import {
+  type ConditionInfo,
+  conditionsOf,
+  linkCaption,
+  marksOfConditions,
+} from "../core/conditions";
+import {
   type ConfigOverrides,
   DEFAULT_CONFIG,
   overridesSection,
@@ -109,6 +115,11 @@ export interface MapFilters {
    * for all tags below it: "scenario" covers "scenario/checkout".
    */
   tags: string[];
+  /**
+   * The conditions in focus (the `when` of links). The links with one of them stay bright,
+   * with their ends; everything else is dimmed.
+   */
+  conditions: string[];
 }
 
 /**
@@ -130,6 +141,8 @@ export interface ViewState {
   hiddenKinds?: string[];
   /** The tags in focus: everything without one of them is dimmed. */
   tags?: string[];
+  /** The conditions in focus: the links without one of them are dimmed. */
+  conditions?: string[];
   /** True while the scenario in focus is shown as a sequence, not on the map. */
   sequence?: boolean;
   /** The id of the perspective that is in use, if one is. */
@@ -158,6 +171,8 @@ interface Scene {
   groups: Map<number, LinkGroup>;
   /** The tags of the map, as a tree. */
   tagTree: TagTree;
+  /** The conditions of the map's links, in the order of first use. */
+  conditions: ConditionInfo[];
   /** The perspectives of the map, in the order of the menu. */
   perspectives: Perspective[];
   /** The nodes that the minimap shows, with their places on the whole map. */
@@ -583,7 +598,9 @@ export class PplotMapElement extends BaseElement {
   #hiddenKindFlags: Uint8Array | undefined;
   /** The tags in focus. */
   #tags = new Set<string>();
-  /** What the tags in focus mark in the map. Null while no tag is in focus. */
+  /** The conditions in focus. */
+  #conditions = new Set<string>();
+  /** What the tags and the conditions in focus mark in the map. Null while none is in focus. */
   #tagMarks: { nodes: number[]; links: LinkMarks | null } | null = null;
   #context: Ctx2D | null = null;
 
@@ -1000,7 +1017,11 @@ export class PplotMapElement extends BaseElement {
 
   /** The current filters: hidden link kinds and the tags in focus. */
   getFilters(): MapFilters {
-    return { hiddenKinds: [...this.#hiddenKinds].sort(), tags: [...this.#tags].sort() };
+    return {
+      hiddenKinds: [...this.#hiddenKinds].sort(),
+      tags: [...this.#tags].sort(),
+      conditions: [...this.#conditions].sort(),
+    };
   }
 
   /**
@@ -1015,6 +1036,7 @@ export class PplotMapElement extends BaseElement {
         ? filters.hiddenKinds
         : [...this.#hiddenKinds],
       tags: Array.isArray(filters.tags) ? filters.tags : [...this.#tags],
+      conditions: Array.isArray(filters.conditions) ? filters.conditions : [...this.#conditions],
     });
   }
 
@@ -1030,6 +1052,7 @@ export class PplotMapElement extends BaseElement {
       selected: this.#idOf(this.#selected),
       ...(this.#hiddenKinds.size > 0 ? { hiddenKinds: [...this.#hiddenKinds].sort() } : {}),
       ...(this.#tags.size > 0 ? { tags: [...this.#tags].sort() } : {}),
+      ...(this.#conditions.size > 0 ? { conditions: [...this.#conditions].sort() } : {}),
       ...(this.sequenceOpen ? { sequence: true } : {}),
       ...(this.#perspective !== null ? { perspective: this.#perspective } : {}),
     };
@@ -1173,6 +1196,7 @@ export class PplotMapElement extends BaseElement {
       placements: new FramePlacements(index, layout),
       groups: new Map(),
       tagTree: buildTagTree(result.map),
+      conditions: conditionsOf(result.map.links ?? []),
       perspectives: readPerspectives(result.map.perspectives, (id) => index.ixById.has(id))
         .perspectives,
       minimap: minimapNodes(index, layout, MINIMAP_DEPTH),
@@ -1402,16 +1426,19 @@ export class PplotMapElement extends BaseElement {
     }
     this.#camera = restored;
     // Filters are part of a saved view. A view without them leaves the filters as they are.
-    if (state.hiddenKinds !== undefined || state.tags !== undefined) {
+    const hasFilters =
+      state.hiddenKinds !== undefined || state.tags !== undefined || state.conditions !== undefined;
+    if (hasFilters) {
       this.#applyFilters({
         hiddenKinds: Array.isArray(state.hiddenKinds) ? state.hiddenKinds : [...this.#hiddenKinds],
         tags: Array.isArray(state.tags) ? state.tags : [...this.#tags],
+        conditions: Array.isArray(state.conditions) ? state.conditions : [...this.#conditions],
       });
     }
     if (typeof state.perspective === "string") {
       const perspective = this.#perspectiveById(state.perspective);
       // A view that names a perspective but no filters takes the filters of the perspective.
-      if (perspective && state.hiddenKinds === undefined && state.tags === undefined) {
+      if (perspective && !hasFilters) {
         this.#usePerspective(perspective);
       } else {
         this.#markPerspective(perspective?.id ?? null);
@@ -1694,9 +1721,11 @@ export class PplotMapElement extends BaseElement {
     for (const i of members.slice(0, this.#config.panels.panelLinks)) {
       const link = source[scene.links.original[i]!];
       if (!link) continue;
-      const what = [link.kind, link.label].filter(Boolean).join(": ");
+      const caption = linkCaption({ ...link, protocol: undefined });
+      const what = [link.kind, caption].filter(Boolean).join(": ");
       this.#add(panel, "h3", what || "link");
       if (link.protocol) this.#add(panel, "div", `Protocol: ${link.protocol}`, "kind");
+      if (link.when) this.#add(panel, "div", `When: ${link.when}`, "kind");
       if (link.description) this.#add(panel, "p", link.description);
       if (link.async === true) this.#add(panel, "div", "The caller does not wait.", "kind");
       if (typeof link.returns === "string" && link.returns !== "") {
@@ -1850,14 +1879,28 @@ export class PplotMapElement extends BaseElement {
       this.#sequenceDepth = null;
     }
     this.#tags = tags;
+    // Only conditions that the map's links have are kept.
+    const known = new Set(scene?.conditions.map((condition) => condition.text) ?? []);
+    this.#conditions = new Set(
+      filters.conditions.filter((text) => typeof text === "string" && known.has(text)),
+    );
     this.#tagMarks = null;
-    if (scene && this.#map && tags.size > 0) {
-      const marks = marksOfTags(scene.index, this.#map, tags);
+    if (scene && this.#map && (tags.size > 0 || this.#conditions.size > 0)) {
+      // Tags and conditions mark together: a link is marked by either, and so are its ends.
       const source = this.#map.links ?? [];
+      const byTags =
+        tags.size > 0 ? marksOfTags(scene.index, this.#map, tags) : { nodes: [], links: null };
+      const byConditions = marksOfConditions(scene.index, source, this.#conditions);
+      const flags = byTags.links || byConditions.links ? new Uint8Array(source.length) : null;
+      if (flags) {
+        for (let i = 0; i < flags.length; i++) {
+          flags[i] = (byTags.links?.[i] ?? 0) | (byConditions.links?.[i] ?? 0);
+        }
+      }
       this.#tagMarks = {
-        nodes: marks.nodes,
-        links: marks.links && {
-          flags: marks.links,
+        nodes: [...new Set([...byTags.nodes, ...byConditions.nodes])],
+        links: flags && {
+          flags,
           steps: Float64Array.from(source, (link) =>
             typeof link.step === "number" && link.step > 0 ? link.step : 0,
           ),
@@ -1926,6 +1969,7 @@ export class PplotMapElement extends BaseElement {
     this.#applyFilters({
       hiddenKinds: hiddenKindsOf(perspective, scene.links.kindNames),
       tags: perspective.tags,
+      conditions: perspective.conditions,
     });
     if (perspective.sequence) this.#renderSequence();
     else this.hideSequence();
@@ -2169,7 +2213,11 @@ export class PplotMapElement extends BaseElement {
           const hidden = new Set(this.#hiddenKinds);
           if (hidden.has(kind)) hidden.delete(kind);
           else hidden.add(kind);
-          this.#filterByReader({ hiddenKinds: [...hidden], tags: [...this.#tags] });
+          this.#filterByReader({
+            hiddenKinds: [...hidden],
+            tags: [...this.#tags],
+            conditions: [...this.#conditions],
+          });
         });
       }
     }
@@ -2196,7 +2244,11 @@ export class PplotMapElement extends BaseElement {
               const next = new Set(this.#tags);
               if (chosen) next.delete(tag.id);
               else next.add(tag.id);
-              this.#filterByReader({ hiddenKinds: [...this.#hiddenKinds], tags: [...next] });
+              this.#filterByReader({
+                hiddenKinds: [...this.#hiddenKinds],
+                tags: [...next],
+                conditions: [...this.#conditions],
+              });
             },
           );
           button.classList.add("tag");
@@ -2209,6 +2261,29 @@ export class PplotMapElement extends BaseElement {
       addRows(tree.top, false);
       this.#add(legend, "div", "Pick tags to dim everything without them.", "note");
       this.#renderSteps(legend);
+    }
+
+    // Conditions of links: picking one keeps the links that need it bright.
+    if (scene.conditions.length > 0) {
+      this.#add(legend, "h3", "Conditions");
+      const chips = this.#add(legend, "div", "", "chips");
+      chips.setAttribute("role", "group");
+      chips.setAttribute("aria-label", "Conditions");
+      for (const { text, count } of scene.conditions) {
+        const chosen = this.#conditions.has(text);
+        const button = this.#addChip(chips, text, count, chosen, () => {
+          const next = new Set(this.#conditions);
+          if (chosen) next.delete(text);
+          else next.add(text);
+          this.#filterByReader({
+            hiddenKinds: [...this.#hiddenKinds],
+            tags: [...this.#tags],
+            conditions: [...next],
+          });
+        });
+        button.classList.add("tag");
+      }
+      this.#add(legend, "div", "Pick conditions to see the links that need them.", "note");
     }
 
     // The key: which mark stands for which kind, for the kinds this map uses.
@@ -2225,9 +2300,9 @@ export class PplotMapElement extends BaseElement {
       mark.style.color = this.#theme.tones[kind.tone];
       row.append(kind.name);
     }
-    if (this.#hiddenKinds.size > 0 || this.#tags.size > 0) {
+    if (this.#hiddenKinds.size > 0 || this.#tags.size > 0 || this.#conditions.size > 0) {
       const reset = this.#addChip(legend, "Show everything", null, true, () => {
-        this.#filterByReader({ hiddenKinds: [], tags: [] });
+        this.#filterByReader({ hiddenKinds: [], tags: [], conditions: [] });
       });
       reset.style.marginBlockStart = "8px";
     }
@@ -2815,6 +2890,7 @@ export class PplotMapElement extends BaseElement {
     this.#hiddenKinds = new Set();
     this.#hiddenKindFlags = undefined;
     this.#tags = new Set();
+    this.#conditions = new Set();
     this.#tagMarks = null;
     this.hideSequence();
     this.#sequenceDepth = null;

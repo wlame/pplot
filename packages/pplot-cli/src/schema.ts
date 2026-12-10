@@ -125,6 +125,10 @@ const layoutHints = record("Hints for the layout of the children of this contain
     { type: ["string", "number"] },
     "The order of the lanes. Lanes that are not listed follow.",
   ),
+  flow: choice(
+    ["forward"],
+    "The lanes are the stages of a flow: every link between the children must go to a later lane.",
+  ),
 });
 
 /** The `config` section: every setting of the viewer, with its default and range. */
@@ -169,6 +173,19 @@ const linkFields = {
     description: "The place of the link in the order of a scenario: 1 for the first call.",
   },
   async: { type: "boolean", description: "True when the caller does not wait: a message." },
+  when: {
+    type: ["string", "number"],
+    description:
+      'When the link happens: a condition ("total > 1000") or the guard of a transition. Shown in brackets; the reader can pick conditions.',
+  },
+  event: {
+    type: ["string", "number"],
+    description: 'The event that triggers a transition, for example "pay".',
+  },
+  action: {
+    type: ["string", "number"],
+    description: 'What a transition does, for example "reserve()". Shown after a "/".',
+  },
   meta: freeData("Free data, passed on untouched."),
 };
 
@@ -353,6 +370,10 @@ export function sourceSchema(): Schema {
         "Link kinds to switch off; null stands for links without a kind.",
       ),
       only: listOf({ type: ["string", "null"] }, "The only link kinds to show."),
+      when: listOf(
+        { type: ["string", "number"] },
+        "The conditions in focus: the links with them stay bright.",
+      ),
     },
     ["id"],
   );
@@ -516,6 +537,10 @@ export function mapSchema(): Schema {
         'Link kinds to switch off. "" stands for links without a kind.',
       ),
       onlyKinds: listOf({ type: "string" }, "The only link kinds to show."),
+      conditions: listOf(
+        { type: "string" },
+        "The conditions in focus (see the link field `when`).",
+      ),
     },
     ["id"],
   );

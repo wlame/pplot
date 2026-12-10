@@ -7,6 +7,7 @@
  * set with `textContent`. Nothing is ever parsed as markup.
  */
 import type { SequenceConfig } from "../core/config";
+import { linkCaption } from "../core/conditions";
 import { kindOf } from "../core/kinds";
 import type { Sequence, SequenceBlock } from "../core/sequence";
 import { truncateToWidth } from "../core/text";
@@ -482,7 +483,7 @@ export function describeSequence(
           description: `${to} returns${back === "" ? "" : ` ${back}`} to ${from}.`,
         };
       }
-      const caption = link.label ?? link.protocol ?? link.kind ?? "";
+      const caption = linkCaption(link) || (link.kind ?? "");
       const what = caption === "" ? "" : `: ${caption}`;
       const waits = step.async ? " The caller does not wait." : "";
       const note = link.description ? ` ${link.description}` : "";

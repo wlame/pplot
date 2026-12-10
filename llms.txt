@@ -7,7 +7,7 @@ To write a map, read the documents below in this order. They are complete: an ag
 ## Writing maps
 
 - [Map format guide](docs/guide.md): every field of the format, with rules for good maps, the problems the compiler reports, a checklist and a complete example.
-- [Recipes](docs/recipes.md): one recipe per kind of diagram (architecture, call graph, data flow, request sequence, data model, network, codebase, events, ownership and health, change, lifecycle, system context in the C4 style), each with a complete map.
+- [Recipes](docs/recipes.md): one recipe per kind of diagram (architecture, call graph, data flow, request sequence, data model, network, codebase, events, ownership and health, change, lifecycle, system context in the C4 style, pipeline with conditions), each with a complete map.
 - [Describing real systems](docs/describing-systems.md): how to plan a map, where each fact comes from, the workflow, proposals per kind of system, keeping a map current, and instructions to give an agent.
 
 ## Checking maps
