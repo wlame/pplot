@@ -217,7 +217,10 @@ export function compileMap(
     return join(mount, ref);
   };
 
-  function addNode(source: unknown, parentId: string, file: string): void {
+  /** Copies of other nodes (`instanceOf`), filled in from their originals once all files are read. */
+  const instances: MapNode[] = [];
+
+  function addNode(source: unknown, parentId: string, file: string, mount: string): void {
     if (!isObject(source)) {
       error(file, "bad-node", `A node under "${parentId || "the top"}" is not a mapping.`);
       return;
@@ -324,6 +327,17 @@ export function compileMap(
       else if (fields.length > 0) node.fields = fields;
     }
     if (isObject(source.meta)) node.meta = source.meta;
+    // A reference, like a link end: relative to the file's mount point, or "/" from the top.
+    if (typeof source.instanceOf === "string" && source.instanceOf.trim() !== "") {
+      node.instanceOf = resolveRef(source.instanceOf.trim(), mount);
+      instances.push(node);
+    } else if (source.instanceOf !== undefined && source.instanceOf !== null) {
+      warning(
+        file,
+        "bad-field",
+        `Field "instanceOf" of node "${id}" must be a node id. It is ignored.`,
+      );
+    }
     if (isObject(source.layout)) {
       const hints: LayoutHints = {};
       const { strategy, direction, columns, lanes } = source.layout;
@@ -347,7 +361,7 @@ export function compileMap(
       error(file, "bad-node", `"children" of node "${id}" must be a list.`);
       return;
     }
-    for (const child of source.children) addNode(child, id, file);
+    for (const child of source.children) addNode(child, id, file, mount);
   }
 
   function addLink(
@@ -718,7 +732,7 @@ export function compileMap(
     }
 
     if (Array.isArray(document.nodes)) {
-      for (const node of document.nodes) addNode(node, mount, path);
+      for (const node of document.nodes) addNode(node, mount, path, mount);
     } else if (document.nodes !== undefined && document.nodes !== null) {
       error(path, "bad-file", `"nodes" in ${path} must be a list.`);
     }
@@ -788,6 +802,20 @@ export function compileMap(
         "missing-mount",
         `${mount.file} includes a file under "${mount.id}", but no such node exists.`,
       );
+    }
+  }
+
+  // A copy takes from its original what it does not set itself. An unknown original is
+  // reported by the validation below.
+  const byId = new Map(nodes.map((node) => [node.id, node] as const));
+  for (const copy of instances) {
+    const original = byId.get(copy.instanceOf!);
+    if (!original || original === copy) continue;
+    copy.label ??= original.label ?? original.id.slice(original.id.lastIndexOf("/") + 1);
+    for (const field of ["kind", "summary", "doc", "url", "owner"] as const) {
+      if (copy[field] === undefined && original[field] !== undefined) {
+        Object.assign(copy, { [field]: original[field] });
+      }
     }
   }
 

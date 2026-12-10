@@ -153,6 +153,7 @@ nodes:
     fields: { id: uuid, total: numeric } # named parts: columns of a table, members of a class
     icon: ts # file type of the chip on a file's card; default: the extension
     lane: services # the lane of the node inside its container (section 8)
+    instanceOf: shop/orders # this node is a running copy of another node (see below)
     weight: 2 # relative size; omit it (see below)
     layout: { direction: down } # section 8
     meta: { anything: you need } # kept in the data, shown nowhere
@@ -214,6 +215,35 @@ Rules:
   words a reader will type into the label (or keep them in the id): a class known as
   "OrderService" must not be labelled only "Service".
 - Text is shown as plain text. Markup is not interpreted.
+
+### Copies of a node: where things run
+
+One thing can appear in two trees: a service in the tree of the software, and its running
+copies in the tree of the machines (the deployment view of C4). Write each copy as a node of
+its own and name the original with `instanceOf`, like a link end: relative to the file's
+mount point, or from the top with a leading "/".
+
+```yaml
+nodes:
+  - id: shop
+    children:
+      - { id: orders, kind: container, summary: Takes and tracks orders. }
+  - id: aws
+    kind: area
+    children:
+      - id: eu-west
+        children:
+          - { id: orders-1, instanceOf: shop/orders }
+          - { id: orders-2, instanceOf: shop/orders, status: warn }
+```
+
+- A copy takes from its original what it does not set itself: `label`, `kind`, `summary`,
+  `doc`, `url` and `owner`. Its own `status`, `tags` and links are its own.
+- The detail panel of a copy lists "Instance of" with its original, and the panel of the
+  original lists "Runs as" with every copy, by full id. A click flies there.
+- `instanceOf` is not a link: it draws no arrow. Draw the links of the running system between
+  the copies, and the links of the design between the originals.
+- A copy cannot name itself, a node around it or a node inside it (`bad-instance`).
 
 ### How to choose the tree
 
@@ -990,6 +1020,7 @@ kinds of systems, how to keep a map current, and instructions to give an agent),
 | `bad-include`, `too-many-files`                            | An include entry has no `file`, or more than 2000 files are included.                                                                  |
 | `bad-perspective`, `duplicate-perspective`                 | A perspective has no valid `id`, a wrong field or a missing `focus`, or is doubled.                                                    |
 | `bad-link-kind`                                            | A style in `linkKinds` has an unknown `line` or `head`. The default is used.                                                           |
+| `bad-instance`                                             | `instanceOf` names a node that does not exist, the node itself, or a node around or inside it.                                         |
 | `flow-backward`                                            | A link goes back, or stays within one stage, in a container with `flow: forward`.                                                      |
 | `bad-status`                                               | `status` is not `ok`, `warn`, `error` or `off`. No dot is drawn.                                                                       |
 | `bad-data`                                                 | A recursive YAML alias: the data refers to itself and cannot become JSON.                                                              |

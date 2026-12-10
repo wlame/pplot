@@ -674,6 +674,10 @@
           },
           "additionalProperties": false
         },
+        "instanceOf": {
+          "type": "string",
+          "description": "The node this one is a running copy of (a C4 container on a server): an id relative to the file's mount point, or \"/\" + a full id. Label, kind, summary, doc, url and owner are taken from it when not set."
+        },
         "children": {
           "type": "array",
           "items": {

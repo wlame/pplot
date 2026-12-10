@@ -62,6 +62,12 @@ export interface MapNode {
   owner?: Owner;
   /** The lane of the node inside its container, for example "ingest". See the lanes layout. */
   lane?: string;
+  /**
+   * The full id of the node this one is a running copy of: a container of the C4 model
+   * deployed on a server. The panels join the two; the compiler fills in what the copy
+   * does not set (label, kind, summary, doc, url, owner) from the original.
+   */
+  instanceOf?: NodeId;
   /** A list of named parts shown on the card: the columns of a table, the members of a class. */
   fields?: Field[];
   /** The file type for the chip on a file's card, for example "ts". Default: the extension of the label. */
@@ -306,6 +312,7 @@ export type ProblemCode =
   | "bad-status"
   | "flow-backward"
   | "bad-link-kind"
+  | "bad-instance"
   | "bad-layout"
   | "unknown-layout"
   | "bad-config"

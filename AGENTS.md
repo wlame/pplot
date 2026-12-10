@@ -101,6 +101,11 @@ complete map in the docs against the source schema.
   `conditions`. `linkCaption` is the one caption rule (label or event, `[when]`, `/ action`)
   for arrows, the sequence view and the panel. `flowProblems` (`core/layout/lanes.ts`)
   reports links against `layout.flow: forward`; it works on ids, so `validateMap` runs it.
+- **Copies of a node.** A node with `instanceOf` is a running copy of another node (C4
+  deployment). The compiler resolves the reference like a link end and fills the copy's
+  missing label, kind, summary, doc, url and owner from the original; `validateMap` reports
+  `bad-instance`. The element keeps the copies of each node in the scene (`instancesOf`) for
+  the panel's "Instance of" and "Runs as" lists. It is not a link and draws no arrow.
 - **Perspectives are presets, not modes.** `core/perspectives.ts` reads the `perspectives`
   of a map into checked records. Using one sets the same state a reader can set by hand:
   the filters, the sequence, and the node the view starts on. The element only remembers

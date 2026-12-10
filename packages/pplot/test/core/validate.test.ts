@@ -88,6 +88,25 @@ test("a custom kind declared in the map is known", () => {
   expect(r.problems).toEqual([]);
 });
 
+test("a copy of an unknown node, of itself or of a node around it is a warning", () => {
+  const r = validateMap({
+    version: 1,
+    nodes: [
+      n("a"),
+      n("a/b", { parentId: "a", instanceOf: "a" }),
+      n("c", { instanceOf: "c" }),
+      n("d", { instanceOf: "nope" }),
+      n("e", { instanceOf: "a/b" }),
+    ],
+  });
+  expect(r.ok).toBe(true);
+  expect(r.problems.filter((p) => p.code === "bad-instance").map((p) => p.nodeId)).toEqual([
+    "a/b",
+    "c",
+    "d",
+  ]);
+});
+
 test("every message names the id it is about", () => {
   const r = validateMap({ version: 1, nodes: [n("dup"), n("dup")] });
   expect(r.problems[0]!.message).toContain("dup");

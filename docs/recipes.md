@@ -406,6 +406,10 @@ links:
 - **Evidence:** Terraform, security groups and firewall rules, Kubernetes services and
   network policies, load-balancer configuration. A connection that no rule allows is not
   a link.
+- **Software and machines in one map:** keep the software in its own tree and write what
+  runs on a host as a copy: `{ id: orders, instanceOf: /shop/orders }` (guide, section 4).
+  The copy takes the label, kind and summary of the original, and the two panels lead to
+  each other.
 - **Mistakes to avoid:** connections copied from a diagram rather than from the rules; a
   port as a `field` when something connects to it (it must be a node to be a link end).
 
@@ -816,6 +820,10 @@ In pplot they are not four diagrams but four zoom levels of one map:
   the context level.
 - **Views:** "Context" (the overview), then perspectives for the questions of the
   containers level (recipe 1).
+- **Deployment:** C4's deployment view is a second tree beside the system: an `area` per
+  cloud or data centre, `host` nodes inside, and on them copies of the containers
+  (`instanceOf: delivery/orders`). Draw the links of the running system between the
+  copies.
 - **Mistakes to avoid:** a separate map per C4 level (the zoom already is the levels);
   links drawn only at the context level, which then cannot split up when zooming in.
 
@@ -840,6 +848,15 @@ nodes:
       - { id: dispatch, kind: service, summary: Assigns couriers. }
       - { id: orders-db, kind: database }
   - { id: payments, kind: external, label: Payment provider, summary: Charges cards. }
+  - id: cloud
+    kind: area
+    label: Production
+    children:
+      - id: node-1
+        kind: host
+        children:
+          - { id: orders, instanceOf: delivery/orders }
+          - { id: dispatch, instanceOf: delivery/dispatch }
 links:
   - { from: customer, to: delivery/web, kind: uses, label: places orders }
   - { from: courier, to: delivery/dispatch, kind: uses, label: accepts deliveries }

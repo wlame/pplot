@@ -602,6 +602,43 @@ perspectives:
   expect(messages.some((m) => m.includes('Field "when" of the perspective "broken"'))).toBe(true);
 });
 
+test("a copy of a node resolves its original like a link end and takes its missing fields", () => {
+  const root = `
+pplot: 1
+include: [{ file: deploy.yaml, under: cloud }]
+nodes:
+  - id: shop
+    children:
+      - { id: orders, label: Orders, kind: service, summary: Takes orders., owner: team-a }
+  - id: cloud
+`;
+  const deploy = `
+pplot: 1
+nodes:
+  - id: eu
+    children:
+      - { id: orders-1, instanceOf: /shop/orders, summary: The EU copy. }
+      - { id: orders-2, instanceOf: eu/orders-1 }
+      - { id: broken, instanceOf: [shop] }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root, "deploy.yaml": deploy }));
+  const byId = new Map(result.map!.nodes.map((node) => [node.id, node] as const));
+  expect(byId.get("cloud/eu/orders-1")).toMatchObject({
+    instanceOf: "shop/orders",
+    label: "Orders",
+    kind: "service",
+    summary: "The EU copy.",
+    owner: { name: "team-a" },
+  });
+  // A relative reference counts from the mount point of its file.
+  expect(byId.get("cloud/eu/orders-2")!.instanceOf).toBe("cloud/eu/orders-1");
+  expect(byId.get("cloud/eu/broken")!.instanceOf).toBeUndefined();
+  const messages = result.problems.map((p) => p.message);
+  expect(messages.some((m) => m.includes('Field "instanceOf" of node "cloud/eu/broken"'))).toBe(
+    true,
+  );
+});
+
 test("the styles of link kinds are collected from every file; the first one is used", () => {
   const root = `
 pplot: 1

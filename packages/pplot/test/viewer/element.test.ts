@@ -625,6 +625,22 @@ test("the panel shows the selected node and its links, and hides without a selec
   expect(panelOf(el).hidden).toBe(true);
 });
 
+test("the panels of a copy and its original lead to each other by id", async () => {
+  const map = shopMap();
+  map.nodes.push(n("f", { label: "Checkout", instanceOf: "a/c" }), n("g", { instanceOf: "a/c" }));
+  map.links = [];
+  const el = await ready(map);
+  const lists = () =>
+    [...panelOf(el).querySelectorAll("h3")].map((h) => [
+      h.textContent,
+      [...h.nextElementSibling!.querySelectorAll("li")].map((li) => li.textContent),
+    ]);
+  el.select("a/c");
+  expect(lists()).toEqual([["Runs as (2)", ["f", "g"]]]);
+  el.select("f");
+  expect(lists()).toEqual([["Instance of (1)", ["a/c"]]]);
+});
+
 test("a container's panel lists the links of what is inside it, but not its internal links", async () => {
   const el = await ready();
   el.select("a");

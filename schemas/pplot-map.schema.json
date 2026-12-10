@@ -657,6 +657,11 @@
             }
           },
           "additionalProperties": false
+        },
+        "instanceOf": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$",
+          "description": "The full id of the node this one is a running copy of."
         }
       },
       "required": ["id"],

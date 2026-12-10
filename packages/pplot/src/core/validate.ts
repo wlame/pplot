@@ -134,6 +134,20 @@ export function validateMap(input: unknown): ValidationResult {
   });
 
   problems.push(...findParentCycles(nodes, firstIndexById));
+
+  // A copy of a node (C4 deployment) must name another node that exists, outside itself.
+  for (const node of nodes) {
+    const target = node.instanceOf;
+    if (target === undefined) continue;
+    const id = show(node.id);
+    const warning = (message: string) =>
+      problems.push({ severity: "warning", code: "bad-instance", message, nodeId: id });
+    if (typeof target !== "string" || !firstIndexById.has(target)) {
+      warning(`Node "${id}" is a copy of the unknown node ${show(target)}.`);
+    } else if (target === node.id || contains(target, node.id) || contains(node.id, target)) {
+      warning(`Node "${id}" cannot be a copy of itself or of a node around or inside it.`);
+    }
+  }
   problems.push(...kindProblems);
 
   links.forEach((link, linkIndex) => {

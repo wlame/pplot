@@ -180,6 +180,8 @@ interface Scene {
   conditions: ConditionInfo[];
   /** The look of the arrows of link kinds that have a style. */
   linkStyles: Map<string, LinkStyle>;
+  /** For every node that has running copies (`instanceOf`), the copies. */
+  instances: Map<number, number[]>;
   /** For every node, the links that come into it and go out of it, for the outline. */
   crossing: { incoming: Int32Array; outgoing: Int32Array };
   /** For each node drawn as a symbol (a pseudo-state), its shape; null for every other node. */
@@ -244,6 +246,20 @@ export function formatPayload(payload: unknown): string {
     }
   }
   return text.length > MAX_PAYLOAD_CHARS ? `${text.slice(0, MAX_PAYLOAD_CHARS)}\n… (cut)` : text;
+}
+
+/** For every node that has running copies (`instanceOf`), the copies, in the order of the map. */
+function instancesOf(index: MapIndex): Map<number, number[]> {
+  const copies = new Map<number, number[]>();
+  index.nodes.forEach((node, ix) => {
+    const original =
+      typeof node.instanceOf === "string" ? index.ixById.get(node.instanceOf) : undefined;
+    if (original === undefined || original === ix) return;
+    const list = copies.get(original);
+    if (list) list.push(ix);
+    else copies.set(original, [ix]);
+  });
+  return copies;
 }
 
 /** Text symbols that stand for the kind marks in the legend. */
@@ -1309,6 +1325,7 @@ export class PplotMapElement extends BaseElement {
       conditions: conditionsOf(result.map.links ?? []),
       linkStyles: readLinkKinds(result.map.linkKinds).styles,
       crossing: crossingCounts(index, links),
+      instances: instancesOf(index),
       symbolShapes: index.nodes.map((node, ix) => {
         const isContainer = index.children[ix]!.length > 0;
         const shape = kindOf(kinds, node, isContainer).shape;
@@ -1780,6 +1797,18 @@ export class PplotMapElement extends BaseElement {
       }
     }
     if (node.summary) this.#add(panel, "p", node.summary);
+    // A copy and its original lead to each other (C4: a container and where it runs).
+    const original =
+      typeof node.instanceOf === "string" ? scene.index.ixById.get(node.instanceOf) : undefined;
+    if (original !== undefined) {
+      this.#addLinkList(panel, "Instance of", [[original, scene.index.nodes[original]!.id]]);
+    }
+    const copies = scene.instances.get(ix) ?? [];
+    this.#addLinkList(
+      panel,
+      "Runs as",
+      copies.map((copy) => [copy, scene.index.nodes[copy]!.id]),
+    );
     const parts = node.bar ?? [];
     if (parts.some((part) => part.label)) {
       // What the parts of the bar mean, with their values and shares.
