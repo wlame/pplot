@@ -105,6 +105,7 @@ use JSON Schema draft 2020-12.
 ```yaml
 pplot: 1 # required, in every file
 title: Online shop # root file only
+arrows: processes # which arrows the map starts with (section 7), root file only
 include: # other files, paths relative to this file
   - file: services/orders.yaml
     under: shop # the nodes of that file become children of this node
@@ -482,7 +483,8 @@ Two ways of use, decided by where the tag is:
    a request path, a data flow, a saga, a failure path.
 
 **One tagged link makes a tag a scenario.** When the tags in focus are on at least one
-link, the map shows only the marked links and their ends; tags on nodes then only add
+link, only the marked links and their ends stay bright, and every other arrow is dimmed
+(or left out, in the arrow mode "processes only" below); tags on nodes then only add
 nodes. So never put a tag that marks a set of nodes (`team/...`, `tech/...`, `pii`) on a
 link: picking it would hide every other arrow. Use two tags when you need both, for
 example `pii` on the tables and `scenario/pii-export` on the links that move the data.
@@ -580,6 +582,50 @@ Rules for scenarios:
 - Group tags by their question at the top level: `team/…`, `tech/…`, `scenario/…`,
   `zone/…`. Never mix questions in one group.
 
+### Processes and the arrows on the map
+
+A system that is well built still has many links, and a map that draws all of them at once
+is hard to read. The answer is not to leave links out of the map, but to draw only the
+ones the reader asks about. **A process is a scenario seen from the map:** every tag that at
+least one link carries is a process. The bar in the toolbar lists the processes and sets
+which arrows the map draws:
+
+- **All arrows** (the default): every arrow is drawn. A chosen process stays bright, and the
+  other arrows are dimmed.
+- **Processes only**: only the arrows of the chosen processes are drawn. The other links are
+  left out before the arrows are routed, so they take no place on the side of a card and
+  count in no merged arrow: the process looks as if it were alone on the map.
+- **No arrows**: only the structure.
+
+In the last two modes, the selected item keeps its own arrows, so the reader can always see
+what one item is connected to.
+
+A click on a process chooses it alone; a second click clears it. Shift and a click adds a
+process to the chosen ones or takes it away. The keys `[` and `]` choose the previous and
+the next process, and `A` changes the mode. The processes are listed in the order of the
+declared tags, then the others by name; a declared `label` is the text of the button, and
+a `description` is its tooltip.
+
+```yaml
+arrows: processes # the map starts with processes only; root file only
+tags:
+  - { id: process/checkout, label: Checkout, description: The customer pays for an order. }
+  - { id: process/refund, label: Refund, description: Money goes back to the customer. }
+```
+
+Rules:
+
+- Set `arrows: processes` on a map whose overview shows more than about 30 arrows, or where
+  one container has more than about 10 links to the others. The reader then starts with
+  the structure and asks for the arrows by process.
+- Give every flow that a reader asks about a tag on its links, so that it is one button in
+  the bar: a request path, a pipeline, a nightly job, a failure path.
+- Declare the process tags with a `label` and a `description`, in the order readers need
+  them. Put them under one group (`process/…` or `scenario/…`).
+- A link that belongs to no process is still on the map: in "All arrows", and as an arrow
+  of the selected item. Leave it without a tag when it is structure, not a step of a flow.
+- Never put a tag that marks a set of nodes (`team/…`) on a link: it would become a process.
+
 ### Perspectives
 
 A perspective is a prepared way to look at the map, with a name. The reader picks it from
@@ -608,6 +654,9 @@ perspectives:
   - id: large-orders
     label: Large orders
     when: [total > 1000] # the conditions in focus
+  - id: structure
+    label: Structure
+    arrows: none # all, processes or none; without it, the map's own mode
 ```
 
 - `id` is required: letters, digits, "_", "." and "-". It is what links and the host page use.
@@ -619,6 +668,9 @@ perspectives:
 - `sequence: true` opens the scenario of the `tags` as a sequence.
 - `when` lists conditions to put in focus, exactly as if the reader picked them in the map
   key. Give each important case of a flow its perspective.
+- `arrows` sets which arrows are drawn: `all`, `processes` or `none`. Without it, the
+  perspective uses the map's own `arrows`. A perspective of one process with
+  `arrows: processes` shows that process alone on the map.
 - With both `only` and `hide`, `only` is used and the compiler warns. A `focus` on a node
   that does not exist is a warning, and the view starts on the whole map.
 - A perspective changes only what is shown. It cannot change the tree or the layout.
@@ -904,6 +956,8 @@ Keys work after a click on the map or after the Tab key. "?" shows the list on t
 | `P`              | Go to the menu of perspectives                                  |
 | `1` to `9`       | Switch to that perspective                                      |
 | `S`              | Show the scenario as a sequence, or go back                     |
+| `A`              | Draw all arrows, only those of the chosen processes, or none    |
+| `[` `]`          | Choose the previous or the next process                         |
 | `?`              | Show or hide the list of keys                                   |
 
 The digits follow the order of `perspectives:` in the map file: put the perspectives that
@@ -920,6 +974,7 @@ readers need most in the first places.
 | `link-style="curved"`       | Draws curves, not right-angle arrows.                                      |
 | `perspective="<id>"`        | The perspective the map starts with. Changing it switches the perspective. |
 | `perspectives="none"`       | Hides the menu of perspectives.                                            |
+| `processes="none"`          | Hides the bar of arrow modes and processes.                                |
 | `theme="light"` or `"dark"` | Fixes the look. Without it, the map follows the system.                    |
 | `breadcrumbs="none"`        | Hides the breadcrumb line.                                                 |
 | `minimap="none"`            | Hides the minimap.                                                         |
@@ -935,7 +990,7 @@ readers need most in the first places.
 | `flyTo(id)`, `select(id)`           | Go to a node; select a node.                                     |
 | `find(text)`                        | The ids of the nodes whose name matches.                         |
 | `getViewState()`, `setViewState(v)` | The view as plain data: position, selection, filters, tags.      |
-| `getFilters()`, `setFilters(f)`     | `{ hiddenKinds: ["calls"], tags: ["scenario/checkout"] }`.       |
+| `getFilters()`, `setFilters(f)`     | `{ hiddenKinds, tags, conditions, arrows: "processes" }`.        |
 | `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map. |
 | `showOutline()`, `hideOutline()`    | Opens or closes the outline; `outlineOpen` says which.           |
 | `exportSequence()`                  | The sequence of the scenario in focus as SVG text, or null.      |
@@ -958,19 +1013,19 @@ carries its data in `event.detail`:
 | `node-hover`         | `{ id, node }`: the node under the pointer, or nulls.                        |
 | `link-select`        | `{ from, to, links }`: the two ends of the arrow and the links behind it.    |
 | `view-change`        | `{ view }`: the view state, as `getViewState()` returns it.                  |
-| `filter-change`      | `{ hiddenKinds, tags }`: the filters after the change.                       |
+| `filter-change`      | `{ hiddenKinds, tags, conditions, arrows }`: the filters after the change.   |
 | `perspective-change` | `{ perspective }`: the id of the perspective in use, or null.                |
 | `data-error`         | `{ problems }`: why the map cannot be shown, each with `code` and `message`. |
 
 The parts of the element can be styled from the page with `::part(...)`: `toolbar`,
-`search`, `perspectives`, `breadcrumbs`, `panel`, `legend`, `outline`, `help`, `minimap`, `controls`,
+`search`, `perspectives`, `processes`, `breadcrumbs`, `panel`, `legend`, `outline`, `help`, `minimap`, `controls`,
 `tooltip`, `sequence`, `status`.
 
 **Linking to a view.** The element never touches the page's address. A page keeps the view
 in its URL by listening to `view-change`, `node-select` and `filter-change`, writing
 `getViewState()` into the address, and calling `setViewState()` on load. The demo page
 (`demo/index.html`) does this: `?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&tags=
-<tag>&seq=1&p=<perspective>`. With it, documentation can link straight to a scenario
+<tag>&seq=1&p=<perspective>&arrows=processes`. With it, documentation can link straight to a scenario
 (`&tags=scenario/checkout&seq=1`) or a perspective (`&p=data`).
 
 ## 11. How to build a map from an existing system
@@ -1021,6 +1076,7 @@ kinds of systems, how to keep a map current, and instructions to give an agent),
 | `bad-perspective`, `duplicate-perspective`                 | A perspective has no valid `id`, a wrong field or a missing `focus`, or is doubled.                                                    |
 | `bad-link-kind`                                            | A style in `linkKinds` has an unknown `line` or `head`. The default is used.                                                           |
 | `bad-instance`                                             | `instanceOf` names a node that does not exist, the node itself, or a node around or inside it.                                         |
+| `bad-arrows`                                               | `arrows` is not `all`, `processes` or `none`. All arrows are drawn.                                                                    |
 | `flow-backward`                                            | A link goes back, or stays within one stage, in a container with `flow: forward`.                                                      |
 | `bad-status`                                               | `status` is not `ok`, `warn`, `error` or `off`. No dot is drawn.                                                                       |
 | `bad-data`                                                 | A recursive YAML alias: the data refers to itself and cannot become JSON.                                                              |
@@ -1040,6 +1096,8 @@ kinds of systems, how to keep a map current, and instructions to give an agent),
 - Every link comes from evidence.
 - Tags are grouped by question (`team/…`, `tech/…`, `scenario/…`).
 - Each scenario has 4 to 12 steps in the real order, and a `label` that says what happens.
+- A map with more than about 30 arrows on its overview starts with `arrows: processes`, and
+  every flow a reader asks about is a process.
 - The map has an overview perspective and one perspective per question of its purpose.
 - You opened the result and read every level as the reader would.
 

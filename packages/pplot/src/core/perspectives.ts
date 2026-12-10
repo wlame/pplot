@@ -2,10 +2,12 @@
  * Perspectives: named ways to look at one map.
  *
  * A perspective is a preset that the author of a map writes: which tags are in focus, which
- * link kinds are shown, where the view starts, and whether a scenario opens as a sequence.
+ * link kinds are shown, which arrows are drawn, where the view starts, and whether a
+ * scenario opens as a sequence.
  * The reader picks one from a menu. A perspective changes only what is shown; the map, its
  * tree and its layout stay the same.
  */
+import { ARROW_MODES, type ArrowMode, isArrowMode } from "./arrows";
 import { normalizeTag } from "./tags";
 import type { NodeId, PerspectiveDef } from "./types";
 
@@ -27,6 +29,8 @@ export interface Perspective {
   focus: NodeId | null;
   /** True when the scenario in focus opens as a sequence. */
   sequence: boolean;
+  /** Which arrows to draw, or null for the map's own mode. */
+  arrows: ArrowMode | null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -96,6 +100,14 @@ export function readPerspectives(
         `The perspective "${id}" starts on a node that does not exist. It starts on the whole map.`,
       );
     }
+    let arrows: ArrowMode | null = null;
+    if (isArrowMode(def.arrows)) {
+      arrows = def.arrows;
+    } else if (def.arrows !== undefined && def.arrows !== null) {
+      problems.push(
+        `"arrows" of the perspective "${id}" must be one of: ${ARROW_MODES.join(", ")}. It is ignored.`,
+      );
+    }
     perspectives.push({
       id,
       label: typeof def.label === "string" && def.label !== "" ? def.label : id,
@@ -106,6 +118,7 @@ export function readPerspectives(
       onlyKinds,
       focus,
       sequence: def.sequence === true,
+      arrows,
     });
   });
   return { perspectives, problems };

@@ -25,6 +25,7 @@ import {
   STATUS_LABELS,
   SURFACES,
   TONES,
+  ARROW_MODES,
 } from "../../pplot/src/core/index";
 
 /** A JSON Schema, as plain data. Only the keywords listed in `SCHEMA_KEYWORDS` are used. */
@@ -216,6 +217,10 @@ const perspectiveFields = {
   tags: { ...tags, description: "The tags in focus." },
   focus: text("The node the view starts on."),
   sequence: { type: "boolean", description: "True to open the scenario as a sequence." },
+  arrows: choice(
+    ARROW_MODES,
+    "Which arrows to draw: all, processes (only those of the scenarios in focus) or none.",
+  ),
 };
 
 // ---- The source format -------------------------------------------------------------
@@ -423,6 +428,10 @@ export function sourceSchema(): Schema {
       {
         pplot: { const: 1, description: "The version of the format. Every file starts with it." },
         title: text("The title of the map. Used in the root file only."),
+        arrows: choice(
+          ARROW_MODES,
+          "Which arrows the map starts with: all (the default), processes (only those of the chosen scenarios) or none. The reader can change it. Used in the root file only.",
+        ),
         kinds: {
           type: "object",
           additionalProperties: ref("kind"),
@@ -584,6 +593,10 @@ export function mapSchema(): Schema {
         $schema: text("The address of this schema, for editors."),
         version: { const: 1, description: "The version of the format." },
         title: text("The title of the map."),
+        arrows: choice(
+          ARROW_MODES,
+          "Which arrows the map starts with: all (the default), processes (only those of the chosen scenarios) or none. The reader can change it.",
+        ),
         nodes: listOf(ref("node"), "Every node, parents before their children."),
         links: listOf(ref("link"), "Links between nodes."),
         kinds: {

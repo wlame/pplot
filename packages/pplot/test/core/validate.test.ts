@@ -107,6 +107,13 @@ test("a copy of an unknown node, of itself or of a node around it is a warning",
   ]);
 });
 
+test("an unknown arrow mode is a warning, and the map stays usable", () => {
+  const r = validateMap({ version: 1, nodes: [n("a")], arrows: "some" });
+  expect(r.ok).toBe(true);
+  expect(codes(r)).toEqual(["bad-arrows"]);
+  expect(validateMap({ version: 1, nodes: [n("a")], arrows: "processes" }).problems).toEqual([]);
+});
+
 test("every message names the id it is about", () => {
   const r = validateMap({ version: 1, nodes: [n("dup"), n("dup")] });
   expect(r.problems[0]!.message).toContain("dup");

@@ -107,6 +107,15 @@ complete map in the docs against the source schema.
   `validateMap` reports `bad-instance`. The element keeps the copies of each node in the
   scene (`instancesOf`) for the panel's "Instance of" and "Runs as" lists. It is not a link
   and draws no arrow.
+- **Arrow modes and processes.** `core/arrows.ts`: a process is a tag that links carry
+  (`processesOf`), and the arrow mode (`all`, `processes`, `none`) decides which links
+  `groupLinks` may use (`drawnLinks`, passed as `LinkFilter.drawn`). Left-out links are
+  removed before grouping and routing, so they take no ports and no lanes; "dimmed" is a
+  different thing (the mode `all` with a focus). The selected node keeps its own links in
+  every mode. The element caches the mask (`#drawn`) by mode, marks and selection.
+  `viewer/process-bar.ts` is the toolbar part `processes`; the chosen processes are the
+  tags in focus, the same state as the map key. `MapFilters`, the saved view and
+  perspectives carry `arrows`; the map's own default is the top-level `arrows` field.
 - **Perspectives are presets, not modes.** `core/perspectives.ts` reads the `perspectives`
   of a map into checked records. Using one sets the same state a reader can set by hand:
   the filters, the sequence, and the node the view starts on. The element only remembers

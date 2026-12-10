@@ -4,6 +4,7 @@
  * A compiled map is a flat list of nodes (a tree through `parentId`), a list of links between
  * nodes, a table of kinds, and optionally a precomputed layout.
  */
+import type { ArrowMode } from "./arrows";
 import type { ConfigOverrides } from "./config";
 
 /**
@@ -202,6 +203,8 @@ export interface PerspectiveDef {
   conditions?: string[];
   /** True to open the scenario in focus as a sequence. */
   sequence?: boolean;
+  /** Which arrows to draw (see `ArrowMode`). Without it, the map's own mode is used. */
+  arrows?: ArrowMode;
 }
 
 /** Shape of the small mark drawn next to a card's label. */
@@ -290,6 +293,11 @@ export interface CompiledMap {
   tags?: TagDef[];
   /** Named ways to look at the map, in the order of the menu. */
   perspectives?: PerspectiveDef[];
+  /**
+   * Which arrows the map starts with: "all" (the default), "processes" (only those of the
+   * chosen processes) or "none". The reader can change it.
+   */
+  arrows?: ArrowMode;
   /** Settings of the viewer that this map changes. Anything left out keeps its default. */
   config?: ConfigOverrides;
 }
@@ -313,6 +321,7 @@ export type ProblemCode =
   | "flow-backward"
   | "bad-link-kind"
   | "bad-instance"
+  | "bad-arrows"
   | "bad-layout"
   | "unknown-layout"
   | "bad-config"

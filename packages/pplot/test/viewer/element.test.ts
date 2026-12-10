@@ -1358,14 +1358,14 @@ test("switching a link kind off removes its arrows and fires filter-change and v
   expect(chip(el, "calls").getAttribute("aria-pressed")).toBe("false");
   expect(await curveCount(el)).toBe(2);
   expect(filterEvents.map((e) => e.detail)).toEqual([
-    { hiddenKinds: ["calls"], tags: [], conditions: [] },
+    { hiddenKinds: ["calls"], tags: [], conditions: [], arrows: "all" },
   ]);
   expect(viewEvents.length).toBeGreaterThan(0);
   expect(el.getViewState()!.hiddenKinds).toEqual(["calls"]);
   chip(el, "other").click(); // links without a kind
   expect(await curveCount(el)).toBe(1);
   chip(el, "Show everything").click();
-  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [], conditions: [] });
+  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [], conditions: [], arrows: "all" });
   expect(await curveCount(el)).toBe(4);
 });
 
@@ -1394,9 +1394,19 @@ test("setFilters ignores unknown kinds and tags and fires no event", async () =>
   const el = await ready(filterMap());
   const events = listen("filter-change");
   el.setFilters({ hiddenKinds: ["calls", "nope", ""], tags: ["nope"] });
-  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tags: [], conditions: [] });
+  expect(el.getFilters()).toEqual({
+    hiddenKinds: ["", "calls"],
+    tags: [],
+    conditions: [],
+    arrows: "all",
+  });
   el.setFilters({ tags: ["core"] });
-  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "calls"], tags: ["core"], conditions: [] });
+  expect(el.getFilters()).toEqual({
+    hiddenKinds: ["", "calls"],
+    tags: ["core"],
+    conditions: [],
+    arrows: "all",
+  });
   expect(events).toHaveLength(0);
 });
 
@@ -1408,9 +1418,14 @@ test("filters are part of a saved view and are reset by a new map", async () => 
   expect(saved.tags).toEqual(["core"]);
   const el = await ready(filterMap());
   el.setViewState(saved);
-  expect(el.getFilters()).toEqual({ hiddenKinds: ["reads"], tags: ["core"], conditions: [] });
+  expect(el.getFilters()).toEqual({
+    hiddenKinds: ["reads"],
+    tags: ["core"],
+    conditions: [],
+    arrows: "all",
+  });
   el.data = shopMap();
-  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [], conditions: [] });
+  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [], conditions: [], arrows: "all" });
   expect(legendOf(el).hidden).toBe(true);
 });
 
@@ -1445,7 +1460,7 @@ test("conditions are listed in the map key, and picking one keeps its links brig
   const changes = listen("filter-change");
   chip(el, "total > 1000").click();
   expect(changes.map((e) => e.detail)).toEqual([
-    { hiddenKinds: [], tags: [], conditions: ["total > 1000"] },
+    { hiddenKinds: [], tags: [], conditions: ["total > 1000"], arrows: "all" },
   ]);
   expect(el.getViewState()!.conditions).toEqual(["total > 1000"]);
   // The marked arrow shows its caption with the condition; the other one shows nothing.
@@ -1763,6 +1778,124 @@ test("the list of steps in the map key opens the sequence", async () => {
 // ---- Perspectives ----------------------------------------------------------------
 
 /** The scenario map with three perspectives. */
+// ---- Arrow modes and processes -----------------------------------------------------
+
+/** Four nodes in a ring of links; two of the links belong to a process each. */
+function processMap(): CompiledMap {
+  return {
+    version: 1,
+    tags: [{ id: "process/refund", label: "Refund", description: "Money goes back." }],
+    nodes: [n("a"), n("b"), n("c"), n("d")],
+    links: [
+      { from: "a", to: "b", tags: ["process/checkout"] },
+      { from: "b", to: "c", tags: ["process/refund"] },
+      { from: "c", to: "d" },
+      { from: "d", to: "a" },
+    ],
+    perspectives: [
+      { id: "quiet", label: "Structure", arrows: "none" },
+      { id: "plain", label: "Plain" },
+    ],
+  };
+}
+
+const processBarOf = (el: PplotMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=processes]")!;
+const processButtons = (el: PplotMapElement) => [
+  ...processBarOf(el).querySelectorAll<HTMLButtonElement>(".list button"),
+];
+const processButton = (el: PplotMapElement, label: string) =>
+  processButtons(el).find((button) => button.textContent === label)!;
+/** Chooses an arrow mode in the menu the way a reader does. */
+function chooseMode(el: PplotMapElement, mode: string) {
+  const menu = processBarOf(el).querySelector("select")!;
+  menu.value = mode;
+  menu.dispatchEvent(new Event("change"));
+}
+
+test("the process bar lists the processes, and chooses one alone or more with Shift", async () => {
+  const el = await ready(processMap());
+  const changes = listen("filter-change");
+  expect(processBarOf(el).hidden).toBe(false);
+  // Declared tags come first, then the others by name.
+  expect(processButtons(el).map((b) => [b.textContent, b.title])).toEqual([
+    ["Refund", "Money goes back.. 1 links"],
+    ["checkout", "1 links"],
+  ]);
+  processButton(el, "checkout").click();
+  expect(el.getFilters().tags).toEqual(["process/checkout"]);
+  expect(processButton(el, "checkout").getAttribute("aria-pressed")).toBe("true");
+  expect(changes.at(-1)!.detail).toEqual({
+    hiddenKinds: [],
+    tags: ["process/checkout"],
+    conditions: [],
+    arrows: "all",
+  });
+  processButton(el, "Refund").dispatchEvent(
+    new MouseEvent("click", { bubbles: true, shiftKey: true }),
+  );
+  expect(el.getFilters().tags).toEqual(["process/checkout", "process/refund"]);
+  processButton(el, "Refund").click();
+  expect(el.getFilters().tags).toEqual(["process/refund"]);
+  processButton(el, "Refund").click();
+  expect(el.getFilters().tags).toEqual([]);
+  expect(processButtons(el).map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "false"]);
+});
+
+test("a map without links has no process bar", async () => {
+  const el = await ready({ version: 1, nodes: [n("a"), n("b")] });
+  expect(processBarOf(el).hidden).toBe(true);
+});
+
+test("with processes only, only their arrows are drawn, and the selected item keeps its own", async () => {
+  const el = await ready(processMap());
+  const hint = processBarOf(el).querySelector<HTMLElement>(".hint")!;
+  expect(await curveCount(el)).toBe(4);
+  expect(hint.hidden).toBe(true);
+  chooseMode(el, "processes");
+  expect(el.getFilters().arrows).toBe("processes");
+  expect(await curveCount(el)).toBe(0);
+  expect(hint.hidden).toBe(false);
+  processButton(el, "checkout").click();
+  expect(hint.hidden).toBe(true);
+  expect(await curveCount(el)).toBe(1);
+  // c has two links of its own: b to c (refund) and c to d.
+  el.select("c");
+  expect(await curveCount(el)).toBe(3);
+  chooseMode(el, "none");
+  expect(await curveCount(el)).toBe(2);
+  el.select(null);
+  expect(await curveCount(el)).toBe(0);
+  // The mode is part of a saved view.
+  const saved = JSON.parse(JSON.stringify(el.getViewState()));
+  expect(saved.arrows).toBe("none");
+  const other = await ready(processMap());
+  other.setViewState(saved);
+  expect(other.getFilters().arrows).toBe("none");
+});
+
+test("the map and a perspective set the mode, and the keys A, [ and ] change it", async () => {
+  const el = await ready({ ...processMap(), arrows: "processes" });
+  expect(el.getFilters().arrows).toBe("processes");
+  // The map's own mode is not written into a saved view.
+  expect(el.getViewState()!.arrows).toBeUndefined();
+  hotkey(el, "a");
+  expect(el.getFilters().arrows).toBe("none");
+  hotkey(el, "A");
+  expect(el.getFilters().arrows).toBe("all");
+  hotkey(el, "]");
+  expect(el.getFilters().tags).toEqual(["process/refund"]);
+  hotkey(el, "]");
+  expect(el.getFilters().tags).toEqual(["process/checkout"]);
+  hotkey(el, "[");
+  expect(el.getFilters().tags).toEqual(["process/refund"]);
+  choose(el, "quiet");
+  expect(el.getFilters().arrows).toBe("none");
+  // A perspective without a mode brings back the map's own mode.
+  choose(el, "plain");
+  expect(el.getFilters().arrows).toBe("processes");
+});
+
 function perspectiveMap(): CompiledMap {
   return {
     ...deepScenarioMap(),
@@ -1830,7 +1963,12 @@ test("choosing a perspective sets its filters, its sequence and its start, and t
   choose(el, "data");
   await nextFrame();
   // Only the "reads" links stay; the tags and the sequence of the earlier perspective go.
-  expect(el.getFilters()).toEqual({ hiddenKinds: ["", "uses"], tags: [], conditions: [] });
+  expect(el.getFilters()).toEqual({
+    hiddenKinds: ["", "uses"],
+    tags: [],
+    conditions: [],
+    arrows: "all",
+  });
   expect(el.sequenceOpen).toBe(false);
   expect(el.getViewState()!.w).toBeLessThan(0.9); // the view moved in to "api"
   expect(menuOf(el).value).toBe("data");
@@ -2483,6 +2621,7 @@ test("the controls share one layer: the toolbar holds search, perspectives and b
   expect([...toolbar.children].map((child) => child.getAttribute("part"))).toEqual([
     "search",
     "perspectives",
+    "processes",
     "breadcrumbs",
   ]);
   const layer = toolbar.parentElement!;

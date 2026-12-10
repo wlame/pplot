@@ -640,6 +640,40 @@ nodes:
   );
 });
 
+test("the arrow mode is read from the root file and from perspectives", () => {
+  const root = `
+pplot: 1
+include: [part.yaml]
+arrows: processes
+nodes: [{ id: a }, { id: b }]
+links: [{ from: a, to: b, tags: [flow/x] }]
+perspectives:
+  - { id: quiet, arrows: none }
+  - { id: odd, arrows: some }
+`;
+  const part = `
+pplot: 1
+arrows: none
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root, "part.yaml": part }));
+  expect(result.map!.arrows).toBe("processes");
+  expect(result.map!.perspectives!.map((p) => p.arrows)).toEqual(["none", undefined]);
+  // The root file is read before the files it includes.
+  expect(result.problems.map((p) => [p.code, p.message])).toEqual([
+    [
+      "bad-field",
+      'Field "arrows" of the perspective "odd" must be one of: all, processes, none. It is ignored.',
+    ],
+    ["bad-arrows", 'Only the root file may set "arrows". It is ignored in part.yaml.'],
+  ]);
+  const wrong = compileMap(
+    "root.yaml",
+    memory({ "root.yaml": "pplot: 1\narrows: many\nnodes: []\n" }),
+  );
+  expect(wrong.map!.arrows).toBeUndefined();
+  expect(wrong.problems.map((p) => p.code)).toEqual(["bad-arrows"]);
+});
+
 test("the styles of link kinds are collected from every file; the first one is used", () => {
   const root = `
 pplot: 1

@@ -79,6 +79,9 @@ test("the keys of the view and of the panels", () => {
   expect(hotkeyAction("p", false)).toEqual({ kind: "perspectives" });
   expect(hotkeyAction("3", false)).toEqual({ kind: "perspective", number: 3 });
   expect(hotkeyAction("s", false)).toEqual({ kind: "sequence" });
+  expect(hotkeyAction("a", false)).toEqual({ kind: "arrows" });
+  expect(hotkeyAction("[", false)).toEqual({ kind: "process", direction: -1 });
+  expect(hotkeyAction("]", false)).toEqual({ kind: "process", direction: 1 });
   expect(hotkeyAction("?", true)).toEqual({ kind: "help" });
 });
 

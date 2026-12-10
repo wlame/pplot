@@ -33,6 +33,9 @@ import {
   normalizeTag,
   resolveConfig,
   validateMap,
+  ARROW_MODES,
+  type ArrowMode,
+  isArrowMode,
 } from "../../pplot/src/core/index";
 import { sourceFieldNames } from "./schema";
 
@@ -180,6 +183,8 @@ export function compileMap(
   /** Mount points whose existence is checked once all files are read. */
   const mounts: Array<{ id: string; file: string }> = [];
   let title: string | undefined;
+  /** The arrow mode the map starts with, from the root file. */
+  let arrows: ArrowMode | undefined;
   /** The perspectives in the order they were written. */
   const perspectives: PerspectiveDef[] = [];
   /** Declared tags by full id, in the order they were first declared. */
@@ -512,6 +517,14 @@ export function compileMap(
       );
     }
     if (source.sequence === true) def.sequence = true;
+    if (isArrowMode(source.arrows)) def.arrows = source.arrows;
+    else if (source.arrows !== undefined && source.arrows !== null) {
+      warning(
+        file,
+        "bad-field",
+        `Field "arrows" of the perspective "${id}" must be one of: ${ARROW_MODES.join(", ")}. It is ignored.`,
+      );
+    }
     perspectives.push(def);
   }
 
@@ -677,6 +690,23 @@ export function compileMap(
     warnUnknown(path, "file", document, `The file ${path}`);
 
     if (includedFrom === null && typeof document.title === "string") title = document.title;
+    if (document.arrows !== undefined && document.arrows !== null) {
+      if (includedFrom !== null) {
+        warning(
+          path,
+          "bad-arrows",
+          `Only the root file may set "arrows". It is ignored in ${path}.`,
+        );
+      } else if (isArrowMode(document.arrows)) {
+        arrows = document.arrows;
+      } else {
+        warning(
+          path,
+          "bad-arrows",
+          `"arrows" must be one of: ${ARROW_MODES.join(", ")}. All arrows are drawn.`,
+        );
+      }
+    }
     if (document.config !== undefined) {
       if (includedFrom === null) rootConfig = document.config;
       else
@@ -821,6 +851,7 @@ export function compileMap(
 
   const draft: CompiledMap = { version: 1, nodes };
   if (title !== undefined) draft.title = title;
+  if (arrows !== undefined) draft.arrows = arrows;
   if (links.length > 0) draft.links = links;
   if (Object.keys(kinds).length > 0) draft.kinds = kinds;
   if (Object.keys(linkKinds).length > 0) draft.linkKinds = linkKinds;

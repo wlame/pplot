@@ -282,6 +282,22 @@ export interface LinkMarks {
   steps: Float64Array;
 }
 
+/** Which links `groupLinks` uses, and which of them are marked. */
+export interface LinkFilter {
+  /**
+   * One flag per link kind (at position `kind + 1`; position 0 is for links without a
+   * kind). Links whose flag is set are left out.
+   */
+  hiddenKinds?: Uint8Array | undefined;
+  /** One flag per link of the table: only links whose flag is 1 are used. Null: all. */
+  drawn?: Uint8Array | null;
+  /**
+   * Which links are marked (by the chosen tags and conditions). A group remembers whether it
+   * has a marked member, and the smallest step number among them.
+   */
+  marks?: LinkMarks | null;
+}
+
 /** Value of `LinkGroup.kind` for an arrow whose links have different kinds. */
 export const MIXED_KINDS = -2;
 
@@ -299,19 +315,16 @@ const MIN_END_PX = 6;
  * opening two do. A pair is left out only when both stand-ins are far from the view and
  * the line between them does not pass through it.
  *
- * @param marks Optional: which links are marked (by the chosen tags). A group remembers
- *   whether it has a marked member, and the smallest step number among them.
- * @param hiddenKinds Optional filter: one flag per link kind (at position `kind + 1`; position
- *   0 is for links without a kind). Links whose flag is set are left out.
+ * @param filter Optional: which links take part and which are marked (see `LinkFilter`).
  */
 export function groupLinks(
   index: MapIndex,
   links: LinkTable,
   placements: FramePlacements,
   into: Map<number, LinkGroup> = new Map(),
-  hiddenKinds?: Uint8Array,
-  marks?: LinkMarks | null,
+  filter: LinkFilter = {},
 ): Map<number, LinkGroup> {
+  const { hiddenKinds, drawn, marks } = filter;
   into.clear();
   const n = index.nodes.length;
   const sideA: number[] = [];
@@ -330,6 +343,8 @@ export function groupLinks(
   for (let i = 0; i < links.count; i++) {
     // A link kind that the reader switched off: position `kind + 1`, so "no kind" is 0.
     if (hiddenKinds?.[links.kind[i]! + 1]) continue;
+    // A link that the arrow mode leaves out (see `drawnLinks` in `arrows.ts`).
+    if (drawn && drawn[i] !== 1) continue;
     candidates(links.from[i]!, sideA);
     if (sideA.length === 0) continue;
     candidates(links.to[i]!, sideB);

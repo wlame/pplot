@@ -156,6 +156,8 @@
                 tags: params.has("tags") ? params.get("tags").split(",") : [],
                 // A condition may contain commas, so each one is its own parameter.
                 conditions: params.getAll("when"),
+                // Which arrows are drawn. Without it, the map's own mode.
+                arrows: params.get("arrows") || undefined,
                 // True while a scenario is shown as a sequence.
                 sequence: params.get("seq") === "1",
                 // True while the outline of the whole map is open.
@@ -178,6 +180,7 @@
           if (view.hiddenKinds && view.hiddenKinds.length > 0) params.set("hide", view.hiddenKinds.join(","));
           if (view.tags && view.tags.length > 0) params.set("tags", view.tags.join(","));
           for (const condition of view.conditions ?? []) params.append("when", condition);
+          if (view.arrows) params.set("arrows", view.arrows);
           if (view.sequence) params.set("seq", "1");
           if (view.outline) params.set("outline", "1");
           if (view.perspective) params.set("p", view.perspective);

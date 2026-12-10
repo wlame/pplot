@@ -3,6 +3,7 @@
  * hand or by another program. Validation never throws and always terminates; it returns a
  * list of problems instead.
  */
+import { ARROW_MODES, isArrowMode } from "./arrows";
 import { resolveConfig } from "./config";
 import { resolveKinds } from "./kinds";
 import { flowProblems } from "./layout/lanes";
@@ -198,6 +199,15 @@ export function validateMap(input: unknown): ValidationResult {
   const perspectives = readPerspectives(input.perspectives, (id) => firstIndexById.has(id));
   for (const message of perspectives.problems) {
     problems.push({ severity: "warning", code: "bad-perspective", message });
+  }
+
+  // An arrow mode that does not exist: the viewer draws all arrows.
+  if (input.arrows !== undefined && !isArrowMode(input.arrows)) {
+    problems.push({
+      severity: "warning",
+      code: "bad-arrows",
+      message: `"arrows" is ${show(input.arrows)}. Use ${ARROW_MODES.join(", ")}. All arrows are drawn.`,
+    });
   }
 
   if (problems.some((p) => p.severity === "error")) return { ok: false, problems };

@@ -32,6 +32,10 @@ export type HotkeyAction =
   /** Switch to the perspective at this place in the menu, counted from 1. */
   | { kind: "perspective"; number: number }
   | { kind: "sequence" }
+  /** Switch to the next arrow mode: all arrows, processes only, no arrows. */
+  | { kind: "arrows" }
+  /** Choose the previous (-1) or next (1) process alone. */
+  | { kind: "process"; direction: 1 | -1 }
   | { kind: "help" };
 
 /** One row of the hotkey table. */
@@ -75,6 +79,9 @@ export const HOTKEYS: readonly HotkeyRule[] = [
     (number): HotkeyRule => ({ keys: [String(number)], action: { kind: "perspective", number } }),
   ),
   { keys: ["s"], action: { kind: "sequence" } },
+  { keys: ["a"], action: { kind: "arrows" } },
+  { keys: ["["], action: { kind: "process", direction: -1 } },
+  { keys: ["]"], action: { kind: "process", direction: 1 } },
   { keys: ["?"], action: { kind: "help" } },
 ];
 
@@ -94,6 +101,8 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: "P", does: "Go to the menu of perspectives" },
   { keys: "1 to 9", does: "Switch to that perspective" },
   { keys: "S", does: "Show the scenario as a sequence, or go back" },
+  { keys: "A", does: "Draw all arrows, only those of the chosen processes, or none" },
+  { keys: "[  ]", does: "Choose the previous or the next process" },
   { keys: "?", does: "Show or hide this list" },
 ];
 

@@ -63,6 +63,11 @@ perspectives:
     description: "Who reads and writes which schema."
     only: [reads, writes]
     focus: ftgo/mysql
+  - id: create-order-alone
+    label: Create an order, alone on the map
+    description: "Only the arrows of the CreateOrderSaga; every other link is left out."
+    tags: [scenario/create-order]
+    arrows: processes
 tags:
   - id: scenario
     label: Scenarios

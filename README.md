@@ -45,6 +45,11 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
   everything without those tags. A tag that describes a scenario highlights its calls,
   numbers them on the arrows, and lists them in order. The key shows which mark stands for
   which kind. Filters are kept in the URL.
+- The bar beside the search box sets which arrows the map draws: all of them, only those
+  of the chosen processes, or none. A process is a tag on links (a request path, a
+  pipeline). Click a process to see it alone, Shift-click to add another; `[` and `]` step
+  through them and `A` changes the mode. The selected item always keeps its own arrows. A
+  map can start with `arrows: processes`, so a busy system opens as its structure.
 - The ▤ button (or `O`) opens the outline: the whole tree as a list that folds and unfolds,
   with the number of links in and out on every row. Choosing a row flies there; the
   selected row's links are drawn as arcs to the rows they lead to.
@@ -74,7 +79,8 @@ Keyboard: click on the map, or press Tab until the map has the focus (a dashed r
 the current item). Press "?" on the map for the list of keys. Besides the keys for items
 in the table below, there are hotkeys: Shift with an arrow key moves the view, `F` flies
 into the item, `U` or Backspace goes up, `M` opens the map key, `O` the outline, `P` goes to the menu of
-perspectives, `1` to `9` switch to a perspective, `S` shows the scenario as a sequence.
+perspectives, `1` to `9` switch to a perspective, `S` shows the scenario as a sequence, `A`
+changes which arrows are drawn, and `[` and `]` choose the previous or next process.
 
 | Key          | Action                                                      |
 | ------------ | ----------------------------------------------------------- |
@@ -443,14 +449,16 @@ full width, and the map key moves above the buttons. A label that names an off-s
 of an arrow slides along the edge of the view until no control covers it.
 
 The panels can also be styled as parts: `pplot-map::part(toolbar)`, `::part(panel)`,
-`::part(legend)`, `::part(outline)`, `::part(search)`, `::part(perspectives)`, `::part(breadcrumbs)`,
+`::part(legend)`, `::part(outline)`, `::part(search)`, `::part(perspectives)`, `::part(processes)`,
+`::part(breadcrumbs)`,
 `::part(minimap)`, `::part(help)`, `::part(controls)`, `::part(tooltip)`,
 `::part(sequence)`.
 
 ## Perspectives
 
-A perspective is a prepared way to look at the map: tags in focus, link kinds shown, the
-node the view starts on, and whether a scenario opens as a sequence. The reader picks one
+A perspective is a prepared way to look at the map: tags in focus, link kinds shown, which
+arrows are drawn (`arrows: all | processes | none`), the node the view starts on, and
+whether a scenario opens as a sequence. The reader picks one
 from a menu at the top.
 
 ```yaml
@@ -521,7 +529,7 @@ nodes: [...], links: [...] }`. In that form every node carries its full `id` and
 | `up()`                                                               | Flies one level up.                                                                    |
 | `select(id)`                                                         | Selects a node, or nothing with `null`.                                                |
 | `getViewState()` / `setViewState(state)`                             | Saves and restores the view as small plain data.                                       |
-| `getFilters()` / `setFilters(filters)`                               | Reads and sets the filters: `{ hiddenKinds: ["calls"], tags: ["team/payments"] }`.     |
+| `getFilters()` / `setFilters(filters)`                               | Reads and sets the filters: `{ hiddenKinds, tags, conditions, arrows }`.               |
 | `showSequence()` / `hideSequence()`                                  | Shows the scenario in focus as a sequence diagram; goes back to the map.               |
 | `exportSequence()`                                                   | The sequence of the scenario in focus as SVG text, with its colours; null without one. |
 | `showPerspective(id)`, `perspective`, `perspectives`                 | Switches to a perspective of the map; the one in use; all of them.                     |
@@ -530,6 +538,7 @@ nodes: [...], links: [...] }`. In that form every node carries its full `id` and
 | `controls="none"`, `panel="none"`, `tooltip="none"`, `search="none"` | Attributes. Hide the buttons, the detail panel, the tooltip or the search box.         |
 | `link-style="curved"`                                                | Attribute. Draws bowed arrows instead of right-angle ones.                             |
 | `perspective="<id>"`                                                 | Attribute. The perspective the map starts with. `perspectives="none"` hides the menu.  |
+| `processes="none"`                                                   | Attribute. Hides the bar of arrow modes and processes.                                 |
 
 Events (all bubble and cross shadow boundaries): `node-select`, `link-select`, `node-hover`,
 `view-change`, `filter-change`, `data-error`. They report what the reader did. Calling a method or setting a property does

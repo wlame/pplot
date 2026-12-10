@@ -45,6 +45,9 @@ perspective per recipe (guide, section 7): "Overview", one per scenario with
   repository classes, SQL and migrations for tables.
 - **Views:** "Overview" first; "Data" with `only: [reads, writes]` and `focus` on the
   database; "Messaging" with `only: [publishes, consumes]`; one per scenario (recipe 4).
+- **Many arrows:** when the overview is a web of lines, tag the links of each request path
+  as a process (`process/checkout`) and start the map with `arrows: processes`. The reader
+  sees the services first and asks for the arrows one process at a time (guide, section 7).
 - **Layout:** the automatic flow is usually right. When the tiers matter more than the
   calls, give the system area lanes: `layout: { lanes: [Edge, Services, Data] }`.
 - **Mistakes to avoid:** a link from service to service when you know the class and the

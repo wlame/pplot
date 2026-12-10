@@ -90,6 +90,16 @@ test("with both services closed, their links merge into one arrow per direction"
   ]);
 });
 
+test("links that the arrow mode leaves out take no part in a merged arrow", () => {
+  const { index, links, placements } = setup(twoServices(), "s1", 0.55);
+  // Only the first two links: s1/a to s2/x, and s1/b to s2/x (weight 3).
+  const drawn = Uint8Array.from([1, 1, 0, 0, 0]);
+  const groups = groupLinks(index, links, placements, new Map(), { drawn });
+  expect([...groups.values()].map((g) => [index.nodes[g.from]!.id, g.count, g.weight])).toEqual([
+    ["s1", 2, 4],
+  ]);
+});
+
 test("with one service open, its side shows the classes and the other side stays merged", () => {
   const far = setup(twoServices(), "s1", 0.55);
   const p = nodePlacement(far.camera, far.index, far.layout, far.index.ixById.get("s1")!);

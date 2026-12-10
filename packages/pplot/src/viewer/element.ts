@@ -60,10 +60,19 @@ import {
   type LinkTable,
   siblingLinks,
 } from "../core/links";
+import {
+  ARROW_MODE_LABELS,
+  type ArrowMode,
+  drawnLinks,
+  isArrowMode,
+  nextArrowMode,
+  type ProcessInfo,
+  processesOf,
+} from "../core/arrows";
 import { hiddenKindsOf, type Perspective, readPerspectives } from "../core/perspectives";
 import { scenarioSequence } from "../core/sequence";
 import { ownerOf, STATUS_LABELS, statusOf } from "../core/status";
-import { buildTagTree, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
+import { buildTagTree, isChosen, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
 import { buildIndex, labelOf, lowestCommonAncestor, type MapIndex, ROOT } from "../core/tree";
 import type {
   CompiledMap,
@@ -78,6 +87,7 @@ import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
 import { CrumbMenu } from "./crumb-menu";
 import { OutlineView } from "./outline-view";
+import { ProcessBar } from "./process-bar";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
 import { sequenceSvg } from "./sequence-export";
 import { buildSequenceView, describeSequence, SVG_NS, sequenceCss } from "./sequence-view";
@@ -123,7 +133,15 @@ export interface MapFilters {
    * with their ends; everything else is dimmed.
    */
   conditions: string[];
+  /**
+   * Which arrows are drawn: "all", "processes" (only those of the chosen processes and of
+   * the selected item) or "none" (only those of the selected item).
+   */
+  arrows: ArrowMode;
 }
+
+/** Filters as the element applies them: without `arrows`, the arrow mode stays as it is. */
+type FilterChange = Omit<MapFilters, "arrows"> & { arrows?: ArrowMode | undefined };
 
 /**
  * A saved view: small, plain data that a page can keep in its URL.
@@ -146,6 +164,8 @@ export interface ViewState {
   tags?: string[];
   /** The conditions in focus: the links without one of them are dimmed. */
   conditions?: string[];
+  /** Which arrows are drawn, when it is not the map's own mode. */
+  arrows?: ArrowMode;
   /** True while the scenario in focus is shown as a sequence, not on the map. */
   sequence?: boolean;
   /** True while the outline of the whole map is open. */
@@ -188,6 +208,10 @@ interface Scene {
   symbolShapes: Array<string | null>;
   /** The perspectives of the map, in the order of the menu. */
   perspectives: Perspective[];
+  /** The processes of the map: the tags that links carry, in the order of the tag tree. */
+  processes: ProcessInfo[];
+  /** The arrow mode the map starts with (its `arrows` field, else "all"). */
+  arrows: ArrowMode;
   /** The nodes that the minimap shows, with their places on the whole map. */
   minimap: MinimapNode[];
 }
@@ -325,7 +349,7 @@ ${themeCss()}
   grid-area: toolbar; align-self: start; min-inline-size: 0;
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap);
 }
-[part="search"], [part="perspectives"], [part="breadcrumbs"] ol, [part="breadcrumbs"] .crumb-menu,
+[part="search"], [part="perspectives"], [part="processes"], [part="breadcrumbs"] ol, [part="breadcrumbs"] .crumb-menu,
 [part="panel"], [part="legend"], [part="help"], [part="minimap"], [part="controls"] { pointer-events: auto; }
 :host([hidden]) { display: none; }
 canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; touch-action: none; cursor: grab; outline: none; }
@@ -352,6 +376,29 @@ canvas.over-node { cursor: pointer; }
   box-shadow: var(--_shadow);
 }
 [part="perspectives"] select:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
+[part="processes"] {
+  flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; box-sizing: border-box;
+  display: flex; align-items: center; gap: 6px; padding: 3px 4px;
+  border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface);
+  box-shadow: var(--_shadow);
+}
+[part="processes"][hidden], [part="processes"] [hidden] { display: none; }
+:host([processes="none"]) [part="processes"] { display: none; }
+[part="processes"] select {
+  font: inherit; color: var(--_text); padding: 2px 4px; border: none; border-radius: var(--_radius);
+  background: transparent;
+}
+[part="processes"] select:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
+/* Many processes scroll sideways, so the toolbar keeps its height. */
+[part="processes"] .list { display: flex; gap: 4px; min-inline-size: 0; overflow-x: auto; scrollbar-width: thin; }
+[part="processes"] .list button {
+  all: unset; box-sizing: border-box; flex: none; padding: 2px 8px; border: 1px solid var(--_border);
+  border-radius: 999px; cursor: pointer; white-space: nowrap;
+}
+[part="processes"] .list button[aria-pressed="true"] { border-color: var(--_accent); background: var(--_accent-soft); }
+[part="processes"] .list button:hover { background: var(--_hover); }
+[part="processes"] .list button:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
+[part="processes"] .hint { color: var(--_text-muted); white-space: nowrap; padding-inline-end: 4px; }
 :host([search="none"]) [part="search"] { display: none; }
 [part="search"] input {
   box-sizing: border-box; inline-size: 100%; padding: 6px 10px; border: 1px solid var(--_border);
@@ -689,6 +736,20 @@ export class PplotMapElement extends BaseElement {
   #conditions = new Set<string>();
   /** What the tags and the conditions in focus mark in the map. Null while none is in focus. */
   #tagMarks: { nodes: number[]; links: LinkMarks | null } | null = null;
+  /** Which arrows are drawn. */
+  #arrows: ArrowMode = "all";
+  /** The menu of arrow modes and the buttons of the processes, in the toolbar. */
+  #processBar: ProcessBar;
+  /**
+   * The links that the arrow mode lets through (see `drawnLinks`), and what it was worked
+   * out for. It changes only with the mode, the marks and the selection, not every frame.
+   */
+  #drawn: {
+    mode: ArrowMode;
+    marks: LinkMarks | null;
+    selected: number | null;
+    links: Uint8Array | null;
+  } | null = null;
   #context: Ctx2D | null = null;
 
   #status: MapStatus = "empty";
@@ -888,6 +949,10 @@ export class PplotMapElement extends BaseElement {
     );
     this.#perspectiveMenu.addEventListener("change", () => this.#choosePerspective());
     this.#perspectiveBox.append(this.#perspectiveMenu);
+    this.#processBar = new ProcessBar({
+      setMode: (mode) => this.#setArrowsByReader(mode),
+      choose: (tag, adding) => this.#chooseProcess(tag, adding),
+    });
     this.#searchInput.addEventListener("input", () => this.#renderSearch());
     this.#searchInput.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
@@ -1146,6 +1211,7 @@ export class PplotMapElement extends BaseElement {
       hiddenKinds: [...this.#hiddenKinds].sort(),
       tags: [...this.#tags].sort(),
       conditions: [...this.#conditions].sort(),
+      arrows: this.#arrows,
     };
   }
 
@@ -1162,6 +1228,7 @@ export class PplotMapElement extends BaseElement {
         : [...this.#hiddenKinds],
       tags: Array.isArray(filters.tags) ? filters.tags : [...this.#tags],
       conditions: Array.isArray(filters.conditions) ? filters.conditions : [...this.#conditions],
+      arrows: filters.arrows,
     });
   }
 
@@ -1178,6 +1245,7 @@ export class PplotMapElement extends BaseElement {
       ...(this.#hiddenKinds.size > 0 ? { hiddenKinds: [...this.#hiddenKinds].sort() } : {}),
       ...(this.#tags.size > 0 ? { tags: [...this.#tags].sort() } : {}),
       ...(this.#conditions.size > 0 ? { conditions: [...this.#conditions].sort() } : {}),
+      ...(this.#arrows !== this.#scene.arrows ? { arrows: this.#arrows } : {}),
       ...(this.sequenceOpen ? { sequence: true } : {}),
       ...(this.outlineOpen ? { outline: true } : {}),
       ...(this.#perspective !== null ? { perspective: this.#perspective } : {}),
@@ -1314,6 +1382,7 @@ export class PplotMapElement extends BaseElement {
       console.warn(`pplot-map: ${warnings.length} warning(s) in the map data.`, warnings);
     }
     this.#map = result.map;
+    const tagTree = buildTagTree(result.map);
     this.#scene = {
       index,
       layout,
@@ -1321,7 +1390,7 @@ export class PplotMapElement extends BaseElement {
       links,
       placements: new FramePlacements(index, layout),
       groups: new Map(),
-      tagTree: buildTagTree(result.map),
+      tagTree,
       conditions: conditionsOf(result.map.links ?? []),
       linkStyles: readLinkKinds(result.map.linkKinds).styles,
       crossing: crossingCounts(index, links),
@@ -1333,8 +1402,12 @@ export class PplotMapElement extends BaseElement {
       }),
       perspectives: readPerspectives(result.map.perspectives, (id) => index.ixById.has(id))
         .perspectives,
+      processes: processesOf(tagTree, result.map.links ?? []),
+      arrows: isArrowMode(result.map.arrows) ? result.map.arrows : "all",
       minimap: minimapNodes(index, layout, MINIMAP_DEPTH),
     };
+    this.#arrows = this.#scene.arrows;
+    this.#renderProcessBar();
     this.#renderPerspectiveMenu();
     this.#setStatus("ready");
     if (this.#pendingView) {
@@ -1423,6 +1496,8 @@ export class PplotMapElement extends BaseElement {
       this.#minimapBox.hidden = true;
     }
     this.#perspectiveBox.hidden = status !== "ready" || !this.#scene?.perspectives.length;
+    // The arrow menu is for maps that have arrows.
+    this.#processBar.element.hidden = status !== "ready" || !this.#scene?.links.count;
     if (status === "ready") {
       this.#statusElement.textContent = "";
       return;
@@ -1453,7 +1528,13 @@ export class PplotMapElement extends BaseElement {
       element.append(...children);
       return element;
     };
-    const toolbar = box("", this.#search, this.#perspectiveBox, this.#crumbs);
+    const toolbar = box(
+      "",
+      this.#search,
+      this.#perspectiveBox,
+      this.#processBar.element,
+      this.#crumbs,
+    );
     toolbar.removeAttribute("class");
     toolbar.setAttribute("part", "toolbar");
     this.#stack = box("stack", this.#help, this.#minimapBox);
@@ -1565,12 +1646,17 @@ export class PplotMapElement extends BaseElement {
     this.#camera = restored;
     // Filters are part of a saved view. A view without them leaves the filters as they are.
     const hasFilters =
-      state.hiddenKinds !== undefined || state.tags !== undefined || state.conditions !== undefined;
+      state.hiddenKinds !== undefined ||
+      state.tags !== undefined ||
+      state.conditions !== undefined ||
+      state.arrows !== undefined;
     if (hasFilters) {
       this.#applyFilters({
         hiddenKinds: Array.isArray(state.hiddenKinds) ? state.hiddenKinds : [...this.#hiddenKinds],
         tags: Array.isArray(state.tags) ? state.tags : [...this.#tags],
         conditions: Array.isArray(state.conditions) ? state.conditions : [...this.#conditions],
+        // A saved view without a mode has the map's own mode.
+        arrows: state.arrows ?? this.#scene?.arrows,
       });
     }
     if (typeof state.perspective === "string") {
@@ -2010,7 +2096,8 @@ export class PplotMapElement extends BaseElement {
   // ---- Filters and the legend ---------------------------------------------------
 
   /** Sets the filters, keeping only values that exist in the current map. Fires no event. */
-  #applyFilters(filters: MapFilters): void {
+  #applyFilters(filters: FilterChange): void {
+    if (isArrowMode(filters.arrows)) this.#arrows = filters.arrows;
     const scene = this.#scene;
     const kindNames = scene?.links.kindNames ?? [];
     const hidden = new Set<string>();
@@ -2069,13 +2156,106 @@ export class PplotMapElement extends BaseElement {
       };
     }
     if (!this.#legend.hidden) this.#renderLegend();
+    this.#renderProcessBar();
     // An open sequence follows the tags in focus, and closes when they hold no steps.
     if (this.sequenceOpen) this.#renderSequence();
     this.#schedule();
   }
 
+  // ---- Arrow modes and processes ----------------------------------------------------
+
+  /** Draws the arrow menu and the process buttons from the current state. */
+  #renderProcessBar(): void {
+    this.#processBar.render({
+      mode: this.#arrows,
+      processes: this.#scene?.processes ?? [],
+      chosen: this.#tags,
+    });
+  }
+
+  /**
+   * The links the arrow mode lets through this frame, worked out again only when the mode,
+   * the marks or the selection changed. The marks are a new object after every change of
+   * the tags or conditions, so comparing them by identity is enough.
+   */
+  #drawnLinks(scene: Scene): Uint8Array | null {
+    const marks = this.#tagMarks?.links ?? null;
+    const cached = this.#drawn;
+    if (
+      cached &&
+      cached.mode === this.#arrows &&
+      cached.marks === marks &&
+      cached.selected === this.#selected
+    ) {
+      return cached.links;
+    }
+    const links = drawnLinks(
+      scene.index,
+      scene.links,
+      this.#arrows,
+      marks?.flags ?? null,
+      this.#selected,
+    );
+    this.#drawn = { mode: this.#arrows, marks, selected: this.#selected, links };
+    return links;
+  }
+
+  /** The reader chose an arrow mode: from the menu, or with the key A. */
+  #setArrowsByReader(mode: ArrowMode): void {
+    if (mode === this.#arrows) return;
+    this.#filterByReader({ ...this.getFilters(), arrows: mode });
+    this.#mirror.announce(`${ARROW_MODE_LABELS[mode]}.`);
+  }
+
+  /**
+   * The reader pressed a process (see `ProcessBarHost.choose`). Tags in focus that are not
+   * processes (owners, technologies) stay in focus; a tag above a process, which would
+   * cover all processes below it, is dropped when one process is chosen alone.
+   */
+  #chooseProcess(tag: string, adding: boolean): void {
+    const scene = this.#scene;
+    if (!scene) return;
+    const processTags = scene.processes.map((process) => process.tag);
+    const isProcess = (chosen: string) => processTags.includes(chosen);
+    const coversProcess = (chosen: string) =>
+      processTags.some((process) => isChosen(process, new Set([chosen])));
+    const chosen = [...this.#tags].filter(isProcess);
+    let next: string[];
+    let others: string[];
+    if (adding) {
+      next = chosen.includes(tag) ? chosen.filter((t) => t !== tag) : [...chosen, tag];
+      others = [...this.#tags].filter((t) => !isProcess(t));
+    } else {
+      next = chosen.length === 1 && chosen[0] === tag ? [] : [tag];
+      others = [...this.#tags].filter((t) => !isProcess(t) && !coversProcess(t));
+    }
+    this.#filterByReader({ ...this.getFilters(), tags: [...others, ...next] });
+    const process = scene.processes.find((p) => p.tag === tag);
+    if (process) {
+      const state = next.includes(tag) ? "chosen" : "no longer chosen";
+      this.#mirror.announce(`Process ${process.label} ${state}.`);
+    }
+  }
+
+  /**
+   * Chooses the process before (`direction` -1) or after (1) the one in focus, alone: the
+   * keys [ and ]. With none in focus, ] takes the first and [ the last.
+   */
+  #stepProcess(direction: 1 | -1): void {
+    const processes = this.#scene?.processes ?? [];
+    if (processes.length === 0) return;
+    const current = processes.findIndex((process) => this.#tags.has(process.tag));
+    const next =
+      current < 0
+        ? direction > 0
+          ? 0
+          : processes.length - 1
+        : (current + direction + processes.length) % processes.length;
+    this.#chooseProcess(processes[next]!.tag, false);
+  }
+
   /** A filter change made by the reader: apply it and tell the page. */
-  #filterByReader(filters: MapFilters): void {
+  #filterByReader(filters: FilterChange): void {
     if (this.#perspective !== null) {
       this.#markPerspective(null);
       this.#emit<PerspectiveEventDetail>("perspective-change", { perspective: null });
@@ -2131,6 +2311,7 @@ export class PplotMapElement extends BaseElement {
       hiddenKinds: hiddenKindsOf(perspective, scene.links.kindNames),
       tags: perspective.tags,
       conditions: perspective.conditions,
+      arrows: perspective.arrows ?? scene.arrows,
     });
     if (perspective.sequence) this.#renderSequence();
     else this.hideSequence();
@@ -2688,6 +2869,10 @@ export class PplotMapElement extends BaseElement {
     } else if (action.kind === "sequence") {
       if (this.sequenceOpen) this.#closeSequenceByReader();
       else if (this.#renderSequence()) this.#viewChangedByReader();
+    } else if (action.kind === "arrows") {
+      if (scene.links.count > 0) this.#setArrowsByReader(nextArrowMode(this.#arrows));
+    } else if (action.kind === "process") {
+      this.#stepProcess(action.direction);
     } else {
       this.#toggleHelp();
     }
@@ -3117,6 +3302,8 @@ export class PplotMapElement extends BaseElement {
     this.#tags = new Set();
     this.#conditions = new Set();
     this.#tagMarks = null;
+    this.#arrows = "all";
+    this.#drawn = null;
     this.hideSequence();
     this.#sequenceDepth = null;
     this.#perspective = null;
@@ -3182,14 +3369,11 @@ export class PplotMapElement extends BaseElement {
     // Arrows are grouped first, because the focus highlight on the cards depends on them.
     const scene = this.#scene;
     scene.placements.begin(this.#camera, this.#viewport, this.#config.detail);
-    groupLinks(
-      scene.index,
-      scene.links,
-      scene.placements,
-      scene.groups,
-      this.#hiddenKindFlags,
-      this.#tagMarks?.links,
-    );
+    groupLinks(scene.index, scene.links, scene.placements, scene.groups, {
+      hiddenKinds: this.#hiddenKindFlags,
+      drawn: this.#drawnLinks(scene),
+      marks: this.#tagMarks?.links,
+    });
     // The focus is, in this order: the hovered node, the selected arrow, the selected node.
     const focus = this.#hovered ?? (this.#selectedLink ? null : this.#selected);
     const pair = this.#selectedLink;

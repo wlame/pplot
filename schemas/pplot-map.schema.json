@@ -16,6 +16,11 @@
       "type": "string",
       "description": "The title of the map."
     },
+    "arrows": {
+      "type": "string",
+      "enum": ["all", "processes", "none"],
+      "description": "Which arrows the map starts with: all (the default), processes (only those of the chosen scenarios) or none. The reader can change it."
+    },
     "nodes": {
       "type": "array",
       "items": {
@@ -856,6 +861,11 @@
         "sequence": {
           "type": "boolean",
           "description": "True to open the scenario as a sequence."
+        },
+        "arrows": {
+          "type": "string",
+          "enum": ["all", "processes", "none"],
+          "description": "Which arrows to draw: all, processes (only those of the scenarios in focus) or none."
         },
         "hiddenKinds": {
           "type": "array",
