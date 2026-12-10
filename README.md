@@ -261,8 +261,9 @@ Rules:
   value, shown as formatted JSON), `weight`, `tags`, `step` (the place of the link in the
   order of a scenario), `returns` (what comes back to the caller), `async` (the caller does
   not wait), `when` (the case in which the link happens: shown as `[case]` on the arrow, and
-  pickable in the map key), `event` and `action` (for state machines), `meta` (any other
-  data).
+  pickable in the map key), `event` and `action` (for state machines), `fromEnd` and `toEnd`
+  (short texts beside the ends of the arrow, such as `0..*` and `1` for a reference), `meta`
+  (any other data).
 - `linkKinds: { publishes: { line: dashed, head: open } }` gives the arrows of a link kind
   their own look: `line` solid, dashed or dotted, `head` filled, open or none. Without it, a
   single link with `async: true` is dashed with an open head.

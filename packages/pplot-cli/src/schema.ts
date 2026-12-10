@@ -198,6 +198,14 @@ const linkFields = {
     type: ["string", "number"],
     description: 'What a transition does, for example "reserve()". Shown after a "/".',
   },
+  fromEnd: {
+    type: ["string", "number"],
+    description: 'A short text at the start of the arrow, for example a cardinality: "0..*".',
+  },
+  toEnd: {
+    type: ["string", "number"],
+    description: 'A short text at the end of the arrow, for example a cardinality: "1".',
+  },
   meta: freeData("Free data, passed on untouched."),
 };
 

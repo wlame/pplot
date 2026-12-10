@@ -578,7 +578,7 @@ nodes:
     layout: { lanes: [In, Out], flow: forward }
     children: [{ id: a, lane: In }, { id: b, lane: Out }]
 links:
-  - { from: p/a, to: p/b, when: "total > 1000", event: 7, action: " save() " }
+  - { from: p/a, to: p/b, when: "total > 1000", event: 7, action: " save() ", fromEnd: "0..*", toEnd: 1 }
   - { from: p/a, to: p/b, when: [nope] }
 perspectives:
   - { id: large, when: ["total > 1000", 2] }
@@ -586,7 +586,13 @@ perspectives:
 `;
   const result = compileMap("root.yaml", memory({ "root.yaml": root }));
   const map = result.map!;
-  expect(map.links![0]).toMatchObject({ when: "total > 1000", event: "7", action: "save()" });
+  expect(map.links![0]).toMatchObject({
+    when: "total > 1000",
+    event: "7",
+    action: "save()",
+    fromEnd: "0..*",
+    toEnd: "1",
+  });
   expect(map.links![1]!.when).toBeUndefined();
   expect(map.nodes[0]!.layout).toEqual({ lanes: ["In", "Out"], flow: "forward" });
   expect(map.perspectives![0]!.conditions).toEqual(["total > 1000", "2"]);

@@ -1855,6 +1855,9 @@ export class PplotMapElement extends BaseElement {
       this.#add(panel, "h3", what || "link");
       if (link.protocol) this.#add(panel, "div", `Protocol: ${link.protocol}`, "kind");
       if (link.when) this.#add(panel, "div", `When: ${link.when}`, "kind");
+      if (link.fromEnd !== undefined || link.toEnd !== undefined) {
+        this.#add(panel, "div", `Ends: ${link.fromEnd ?? "–"} to ${link.toEnd ?? "–"}`, "kind");
+      }
       if (link.description) this.#add(panel, "p", link.description);
       if (link.async === true) this.#add(panel, "div", "The caller does not wait.", "kind");
       if (typeof link.returns === "string" && link.returns !== "") {

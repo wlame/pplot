@@ -316,6 +316,8 @@ links:
     returns: order id # what comes back to the caller; a return arrow in the sequence view
     async: true # the caller does not wait: a message to a queue or topic, an event
     when: total > 1000 # the case in which the link happens: shown as "[total > 1000]"
+    fromEnd: "0..*" # a short text beside the start of the arrow, such as a cardinality
+    toEnd: "1" # and beside its end
     meta: { anything: you need }
 ```
 

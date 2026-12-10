@@ -136,6 +136,12 @@ export interface MapLink {
   event?: string;
   /** What a transition does, for example "reserve()". Shown after a "/". */
   action?: string;
+  /**
+   * Short texts shown at the two ends of the arrow, for example the cardinality of a
+   * reference: `fromEnd: "0..*"`, `toEnd: "1"`.
+   */
+  fromEnd?: string;
+  toEnd?: string;
   meta?: Record<string, unknown>;
 }
 

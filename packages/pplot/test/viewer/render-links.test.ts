@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { DEFAULT_CONFIG } from "../../src/core/config";
 import { buildLinks, type FramePlacements, type LinkGroup } from "../../src/core/links";
 import { buildIndex } from "../../src/core/tree";
-import type { CompiledMap } from "../../src/core/types";
+import type { CompiledMap, MapLink } from "../../src/core/types";
 import { createRenderCaches } from "../../src/viewer/render";
 import { type ArrowShape, drawLinks, selfLoop } from "../../src/viewer/render-links";
 import { symbolBox } from "../../src/core/geometry";
@@ -25,6 +25,8 @@ function drawPairs(
     symbolShape?: (ix: number) => string | null;
     loops?: number[];
     linkStyles?: ReadonlyMap<string, LinkStyle>;
+    /** Fields given to every link of the pairs. */
+    fields?: Partial<MapLink>;
   } = {},
 ) {
   const loops = options.loops ?? [];
@@ -32,7 +34,12 @@ function drawPairs(
     version: 1,
     nodes: rects.map((_, i) => n(`n${i}`)),
     links: [
-      ...weights.map((weight, i) => ({ from: `n${2 * i}`, to: `n${2 * i + 1}`, weight })),
+      ...weights.map((weight, i) => ({
+        from: `n${2 * i}`,
+        to: `n${2 * i + 1}`,
+        weight,
+        ...options.fields,
+      })),
       ...loops.map((ix) => ({ from: `n${ix}`, to: `n${ix}` })),
     ],
   };
@@ -135,6 +142,24 @@ test("the style of a link kind gives the line and the head of its arrows", () =>
   const headless = draw({ head: "none" });
   expect(headless.filter((c) => c.op === "fill")).toHaveLength(0);
   expect(headless.filter((c) => c.op === "stroke")).toHaveLength(1);
+});
+
+test("the ends of a single link carry their labels, beside the line", () => {
+  const rects: Array<[number, number, number, number]> = [
+    [100, 250, 160, 100],
+    [500, 250, 160, 100],
+  ];
+  const { ctx } = drawPairs(rects, [1], { fields: { fromEnd: "0..*", toEnd: 1 as never } });
+  const texts = ctx.calls.filter((c) => c.op === "fillText");
+  const at = (text: string) => texts.find((c) => c.args[0] === text)!;
+  // "0..*" near the start (the right side of the first card), "1" near the end.
+  expect(at("0..*").args[1] as number).toBeGreaterThan(260);
+  expect(at("0..*").args[1] as number).toBeLessThan(300);
+  expect(at("1").args[1] as number).toBeLessThan(500);
+  expect(at("1").args[1] as number).toBeGreaterThan(460);
+  // Without the fields there is no such text.
+  const plain = drawPairs(rects, [1]).ctx.calls.filter((c) => c.op === "fillText");
+  expect(plain.some((c) => c.args[0] === "0..*")).toBe(false);
 });
 
 test("a link from a card to itself is a loop around its top-right corner", () => {

@@ -377,7 +377,7 @@ export function compileMap(
       if (typeof source[field] === "string") link[field] = source[field];
     }
     // The condition, the event and the action may be written as numbers ("when: 3").
-    for (const field of ["when", "event", "action"] as const) {
+    for (const field of ["when", "event", "action", "fromEnd", "toEnd"] as const) {
       const value = source[field];
       if (typeof value === "string" || typeof value === "number") {
         if (String(value).trim() !== "") link[field] = String(value).trim();

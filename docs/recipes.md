@@ -332,7 +332,9 @@ handles it, because the publish is marked `async`. The invoice is in a frame nam
 - **Fields:** the columns with their types. Mark keys in the type: `uuid PK`,
   `uuid FK orders`.
 - **Links:** `references` from the table with the foreign key to the table it points at.
-  `label` is the column. Columns are fields, not nodes, so a link ends at the table.
+  `label` is the column. Columns are fields, not nodes, so a link ends at the table. Write
+  the cardinality at the two ends: `fromEnd: "0..*"` (many rows refer), `toEnd: "1"` (to
+  one row); the arrow shows them beside its ends.
 - **Tags:** `domain/…`, `pii`, `retention/90d`.
 - **Layout:** the references make a flow from the tables that refer to the tables they
   refer to. A schema without references is a grid in the written order: write the main
@@ -373,8 +375,17 @@ links:
       to: shop-db/sales/customers,
       kind: references,
       label: customer_id,
+      fromEnd: "0..*",
+      toEnd: "1",
     }
-  - { from: shop-db/sales/order_lines, to: shop-db/sales/orders, kind: references, label: order_id }
+  - {
+      from: shop-db/sales/order_lines,
+      to: shop-db/sales/orders,
+      kind: references,
+      label: order_id,
+      fromEnd: "1..*",
+      toEnd: "1",
+    }
 ```
 
 ## 6. Network and deployment

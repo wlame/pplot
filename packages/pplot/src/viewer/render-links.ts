@@ -103,6 +103,9 @@ export function edgeLabelAt(labels: readonly EdgeLabel[], px: number, py: number
 /** Distance of edge labels from the border of the view, and their largest text width. */
 const EDGE_LABEL_INSET_PX = 16;
 const EDGE_LABEL_MAX_TEXT_PX = 150;
+/** Where the label at an arrow's end sits: this far along the line, and this far to its side. */
+const END_LABEL_ALONG_PX = 16;
+const END_LABEL_SIDE_PX = 9;
 /** Free space between an edge label and a control it is moved away from. */
 const EDGE_LABEL_CLEARANCE_PX = 4;
 
@@ -742,6 +745,64 @@ export function drawLinks(
     ctx.stroke();
     ctx.fillStyle = theme.textMuted;
     ctx.fillText(caption, mx, my, textWidth);
+  }
+
+  // Labels at the two ends of a single link, such as the cardinality of a reference
+  // ("0..*" at the table that refers, "1" at the table it refers to). Each label sits a
+  // little along its end's piece of the line and a little to its side, so that it covers
+  // neither the line nor the head. A merged arrow has none: its links may disagree.
+  for (const plan of planned) {
+    const { group, points, related } = plan;
+    if (group.count !== 1 || plan.loop) continue;
+    const link = frame.source[frame.links.original[group.firstLink]!];
+    if (!link || (link.fromEnd === undefined && link.toEnd === undefined)) continue;
+    const last = points.length - 2;
+    // Both labels lie on the same side of the line: `side` turns the end's backward
+    // direction around, so the side is that of the arrow's own direction.
+    const ends: Array<
+      [
+        text: unknown,
+        cut: boolean,
+        x: number,
+        y: number,
+        towardX: number,
+        towardY: number,
+        side: number,
+      ]
+    > = [
+      [link.fromEnd, plan.startCut, points[0]!, points[1]!, points[2]!, points[3]!, 1],
+      [
+        link.toEnd,
+        plan.endCut,
+        points[last]!,
+        points[last + 1]!,
+        points[last - 2]!,
+        points[last - 1]!,
+        -1,
+      ],
+    ];
+    ctx.globalAlpha = group.strength * (emphasis ? (related ? 1 : arrows.dimmedOpacity) : 1);
+    for (const [text, cut, x, y, towardX, towardY, side] of ends) {
+      if (cut || (typeof text !== "string" && typeof text !== "number")) continue;
+      const label = String(text);
+      if (label === "") continue;
+      const length = Math.hypot(towardX - x, towardY - y) || 1;
+      const ux = (towardX - x) / length;
+      const uy = (towardY - y) / length;
+      const along = Math.min(END_LABEL_ALONG_PX, length / 2);
+      const lx = x + ux * along - uy * END_LABEL_SIDE_PX * side;
+      const ly = y + uy * along + ux * END_LABEL_SIDE_PX * side;
+      const width = measure(label);
+      ctx.fillStyle = theme.background;
+      ctx.fillRect(
+        lx - width / 2 - 2,
+        ly - arrows.captionSize / 2 - 1,
+        width + 4,
+        arrows.captionSize + 2,
+      );
+      ctx.fillStyle = related ? theme.accent : theme.textMuted;
+      ctx.fillText(label, lx, ly);
+    }
   }
 
   // Labels for ends that are off screen: the name of the node, where the arrow leaves the
