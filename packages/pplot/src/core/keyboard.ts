@@ -27,6 +27,7 @@ export type HotkeyAction =
   | { kind: "into" }
   | { kind: "search" }
   | { kind: "map-key" }
+  | { kind: "outline" }
   | { kind: "perspectives" }
   /** Switch to the perspective at this place in the menu, counted from 1. */
   | { kind: "perspective"; number: number }
@@ -68,6 +69,7 @@ export const HOTKEYS: readonly HotkeyRule[] = [
   { keys: ["u", "Backspace"], action: { kind: "up" } },
   { keys: ["/"], action: { kind: "search" } },
   { keys: ["m"], action: { kind: "map-key" } },
+  { keys: ["o"], action: { kind: "outline" } },
   { keys: ["p"], action: { kind: "perspectives" } },
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(
     (number): HotkeyRule => ({ keys: [String(number)], action: { kind: "perspective", number } }),
@@ -88,6 +90,7 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: "Esc", does: "Clear the selection, or go up one level" },
   { keys: "/", does: "Search" },
   { keys: "M", does: "Open or close the map key" },
+  { keys: "O", does: "Open or close the outline of the whole map" },
   { keys: "P", does: "Go to the menu of perspectives" },
   { keys: "1 to 9", does: "Switch to that perspective" },
   { keys: "S", does: "Show the scenario as a sequence, or go back" },

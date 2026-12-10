@@ -806,6 +806,15 @@ children in the order of the map file, so write them in a meaningful order. Whil
 shows only a part of the map, a minimap at the bottom shows the whole map with a frame at
 the place of the view; a press or a drag on it moves the view there.
 
+**The outline** (the ▤ button, or `O`) shows the whole tree at once, as an indented list in
+place of the map key. A container's row folds and unfolds; every row says how many links come
+in and go out. The path to the place of the view is unfolded and in bold. Choosing a row
+flies the map there and selects the item; for the selected row, arcs in the margin join it
+to the rows it is linked with, with the number of links. A link into a folded container goes
+to that container's row. The filter field keeps only the items whose name contains the text,
+with the path to them. Write the children of a container in a meaningful order: the outline,
+like the map, keeps it.
+
 When an arrow leads to something off screen, a label at the edge of the view names its far
 end ("→ billing"); a click on the label flies there. With a focus, only the labels of the
 related arrows are shown; without one, only when there are few (`arrows.maxEdgeLabels`).
@@ -833,6 +842,7 @@ Keys work after a click on the map or after the Tab key. "?" shows the list on t
 | Esc              | Clear the selection, or go up one level                         |
 | `/`              | Search                                                          |
 | `M`              | Open or close the map key                                       |
+| `O`              | Open or close the outline of the whole map                      |
 | `P`              | Go to the menu of perspectives                                  |
 | `1` to `9`       | Switch to that perspective                                      |
 | `S`              | Show the scenario as a sequence, or go back                     |
@@ -869,6 +879,7 @@ readers need most in the first places.
 | `getViewState()`, `setViewState(v)` | The view as plain data: position, selection, filters, tags.      |
 | `getFilters()`, `setFilters(f)`     | `{ hiddenKinds: ["calls"], tags: ["scenario/checkout"] }`.       |
 | `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map. |
+| `showOutline()`, `hideOutline()`    | Opens or closes the outline; `outlineOpen` says which.           |
 | `exportSequence()`                  | The sequence of the scenario in focus as SVG text, or null.      |
 | `sequenceOpen`                      | True while the sequence is shown.                                |
 | `location`                          | The id of the item in the centre of the view, or null.           |
@@ -894,7 +905,7 @@ carries its data in `event.detail`:
 | `data-error`         | `{ problems }`: why the map cannot be shown, each with `code` and `message`. |
 
 The parts of the element can be styled from the page with `::part(...)`: `toolbar`,
-`search`, `perspectives`, `breadcrumbs`, `panel`, `legend`, `help`, `minimap`, `controls`,
+`search`, `perspectives`, `breadcrumbs`, `panel`, `legend`, `outline`, `help`, `minimap`, `controls`,
 `tooltip`, `sequence`, `status`.
 
 **Linking to a view.** The element never touches the page's address. A page keeps the view

@@ -78,6 +78,12 @@ complete map in the docs against the source schema.
   `sequenceCss`: the element fills them with its CSS variables, a file with the colours. `viewer/sequence-view.ts` draws them as SVG in an overlay
   (`part="sequence"`), not on the canvas: the picture scrolls, its text is real text, and
   its items take keyboard focus. All text goes in through `textContent`.
+- **The outline is a panel over the same data.** `core/outline.ts` gives the rows
+  (`outlineRows`: folds and a name filter), the links that cross each node's border
+  (`crossingCounts`, once per map) and the arcs of a row (`rowLinks`: each other end goes to
+  its nearest shown row, the stand-in rule of the map). `viewer/outline-view.ts` draws the
+  panel; the element keeps the folds, the filter and the focused row, follows the selection
+  and the location path, and shares the map key's grid area with it (one or the other).
 - **Arrow looks.** `core/link-kinds.ts` reads a map's `linkKinds` (line and head per link
   kind) and picks the look of an arrow (`linkStyleOf`): its kind's style, else the async
   look for a single message, else plain. The element keeps the styles in the scene and

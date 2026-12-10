@@ -510,6 +510,7 @@ test("the controls are shown only for a ready map and can be hidden", async () =
     "Go up one level",
     "Show the whole map",
     "Map key and filters",
+    "Outline of the whole map",
     "Keys",
   ]);
 });
@@ -2385,6 +2386,78 @@ test("colour variables set by the page are used for drawing", async () => {
   } finally {
     globalThis.getComputedStyle = realGetComputedStyle;
   }
+});
+
+const outlineOf = (el: PplotMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=outline]")!;
+const outlineRowsOf = (el: PplotMapElement) =>
+  [...outlineOf(el).querySelectorAll<HTMLElement>("li.row")].map(
+    (row) => row.querySelector(".text")!.textContent,
+  );
+
+test("the outline lists the tree, folds and unfolds, and takes the place of the map key", async () => {
+  const el = await ready();
+  expect(el.outlineOpen).toBe(false);
+  el.shadowRoot!.querySelector<HTMLButtonElement>(
+    'button[aria-label="Map key and filters"]',
+  )!.click();
+  el.showOutline();
+  expect(el.outlineOpen).toBe(true);
+  expect(el.shadowRoot!.querySelector<HTMLElement>("[part=legend]")!.hidden).toBe(true);
+  expect(outlineRowsOf(el)).toEqual(["a", "e"]);
+  // Unfolding "a" shows its children; the row says how many links it has.
+  const row = outlineOf(el).querySelector<HTMLElement>("li.row")!;
+  expect(row.getAttribute("aria-expanded")).toBe("false");
+  row.querySelector<HTMLButtonElement>("button.fold")!.click();
+  expect(outlineRowsOf(el)).toEqual(["a", "b", "c", "e"]);
+  expect(el.getViewState()!.outline).toBe(true);
+  // The filter shows the matches with the path to them.
+  const filter = outlineOf(el).querySelector<HTMLInputElement>("input")!;
+  filter.value = "d";
+  filter.dispatchEvent(new Event("input"));
+  expect(outlineRowsOf(el)).toEqual(["a", "b", "d"]);
+  // The key O and the close button close it.
+  outlineOf(el).querySelector<HTMLButtonElement>("button.close")!.click();
+  expect(el.outlineOpen).toBe(false);
+});
+
+test("choosing a row selects the item, and its links become arcs to the other rows", async () => {
+  const el = await ready(linkedMap());
+  el.showOutline();
+  const selections = listen("node-select");
+  const nameOf = (text: string) =>
+    [...outlineOf(el).querySelectorAll<HTMLButtonElement>("button.name")].find((button) =>
+      button.textContent!.endsWith(text),
+    )!;
+  nameOf("e").click();
+  expect(el.selected).toBe("e");
+  expect(selections.map((event) => event.detail.id)).toEqual(["e"]);
+  const arcs = [...outlineOf(el).querySelectorAll("svg.arcs path.arc")];
+  expect(arcs.length).toBeGreaterThan(0);
+  // The row of e is marked as the one whose links are drawn.
+  expect(outlineOf(el).querySelector("li.row.focus .text")!.textContent).toBe("e");
+  // Selecting on the map moves the outline's focus too.
+  el.select("a");
+  expect(outlineOf(el).querySelector("li.row.focus .text")!.textContent).toBe("a");
+});
+
+test("keys move between rows of the outline without moving the map", async () => {
+  const el = await ready();
+  el.showOutline();
+  const buttons = () => [...outlineOf(el).querySelectorAll<HTMLButtonElement>("button.name")];
+  buttons()[0]!.focus();
+  const key = (name: string) =>
+    el.shadowRoot!.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, composed: true }),
+    );
+  const before = el.getViewState();
+  key("ArrowRight"); // unfold "a"
+  expect(outlineRowsOf(el)).toEqual(["a", "b", "c", "e"]);
+  key("ArrowDown");
+  expect(el.shadowRoot!.activeElement!.textContent).toContain("b");
+  key("ArrowLeft"); // b has children folded: go to the parent row
+  expect(el.shadowRoot!.activeElement!.textContent).toContain("a");
+  expect(el.getViewState()).toEqual(before);
 });
 
 test("the controls share one layer: the toolbar holds search, perspectives and breadcrumbs", async () => {

@@ -33,6 +33,7 @@ import {
 import { hitTest, locationOf } from "../core/detail";
 import { clamp } from "../core/geometry";
 import { type MinimapNode, minimapNodes, moveToShow, pathTo, viewOnMap } from "../core/minimap";
+import { crossingCounts, outlineRows, rowLinks, withAncestors } from "../core/outline";
 import { easeInOut, type Flight, flightBetween } from "../core/flight";
 import {
   CURSOR_KEYS,
@@ -76,6 +77,7 @@ import type {
 import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
 import { CrumbMenu } from "./crumb-menu";
+import { OutlineView } from "./outline-view";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
 import { sequenceSvg } from "./sequence-export";
 import { buildSequenceView, describeSequence, SVG_NS, sequenceCss } from "./sequence-view";
@@ -146,6 +148,8 @@ export interface ViewState {
   conditions?: string[];
   /** True while the scenario in focus is shown as a sequence, not on the map. */
   sequence?: boolean;
+  /** True while the outline of the whole map is open. */
+  outline?: boolean;
   /** The id of the perspective that is in use, if one is. */
   perspective?: string;
 }
@@ -176,6 +180,8 @@ interface Scene {
   conditions: ConditionInfo[];
   /** The look of the arrows of link kinds that have a style. */
   linkStyles: Map<string, LinkStyle>;
+  /** For every node, the links that come into it and go out of it, for the outline. */
+  crossing: { incoming: Int32Array; outgoing: Int32Array };
   /** For each node drawn as a symbol (a pseudo-state), its shape; null for every other node. */
   symbolShapes: Array<string | null>;
   /** The perspectives of the map, in the order of the menu. */
@@ -186,6 +192,8 @@ interface Scene {
 
 /** The minimap shows nodes down to this depth: 0 is the top level. */
 const MINIMAP_DEPTH = 1;
+/** The outline shows at most this many rows; a larger tree asks for the filter. */
+const MAX_OUTLINE_ROWS = 2000;
 /** Size of the minimap in pixels. Its shape follows the shape of the whole map. */
 const MINIMAP_WIDTH_PX = 180;
 const MINIMAP_MAX_HEIGHT_PX = 140;
@@ -354,6 +362,54 @@ canvas.over-node { cursor: pointer; }
   border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface); box-shadow: var(--_shadow);
 }
 [part="legend"][hidden] { display: none; }
+[part="outline"] {
+  grid-area: legend; align-self: stretch; justify-self: start; inline-size: 340px; max-inline-size: 100%;
+  min-block-size: 0; display: flex; flex-direction: column; box-sizing: border-box;
+  font-size: var(--text-small); line-height: 1.4; color: var(--_text);
+  border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface); box-shadow: var(--_shadow);
+  pointer-events: auto;
+}
+[part="outline"][hidden] { display: none; }
+[part="outline"] .head {
+  display: flex; align-items: center; gap: var(--gap); padding: 8px 8px 6px 12px; border-block-end: 1px solid var(--_border);
+}
+[part="outline"] h3 {
+  margin: 0; font-size: var(--text-tiny); font-weight: 600; color: var(--_text-muted); letter-spacing: 0.04em; text-transform: uppercase;
+}
+[part="outline"] input {
+  flex: 1; min-inline-size: 0; font: inherit; color: inherit; padding: 3px 8px;
+  border: 1px solid var(--_border); border-radius: var(--radius-inner); background: var(--_surface);
+}
+[part="outline"] input:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
+[part="outline"] button.close {
+  all: unset; cursor: pointer; padding: 0 6px; font-size: var(--text-large); color: var(--_text-muted); border-radius: var(--radius-inner);
+}
+[part="outline"] button.close:hover { background: var(--_hover); color: var(--_text); }
+[part="outline"] button.close:focus-visible { outline: 2px solid var(--_focus); }
+[part="outline"] .body { position: relative; flex: 1; min-block-size: 0; overflow: auto; padding: 4px 44px 6px 4px; }
+[part="outline"] ul { margin: 0; padding: 0; list-style: none; }
+[part="outline"] li.row { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-inner); }
+[part="outline"] li.row:hover { background: var(--_hover); }
+[part="outline"] li.row.selected { background: var(--_accent-soft); }
+[part="outline"] li.row.here .text { font-weight: 600; }
+[part="outline"] button.fold {
+  all: unset; flex: none; inline-size: 1.3em; text-align: center; color: var(--_text-faint); cursor: pointer;
+}
+[part="outline"] button.fold:disabled { cursor: default; }
+[part="outline"] button.name {
+  all: unset; flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: 6px; padding: 2px 4px;
+  cursor: pointer; border-radius: var(--radius-inner);
+}
+[part="outline"] button.name:focus-visible { outline: 2px solid var(--_focus); outline-offset: -2px; }
+[part="outline"] .mark { font-size: 0.6em; }
+[part="outline"] .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[part="outline"] .counts { flex: none; color: var(--_text-faint); font-size: var(--text-tiny); padding-inline-end: 4px; }
+[part="outline"] svg.arcs { position: absolute; inset-block-start: 0; inset-inline-end: 0; pointer-events: none; overflow: visible; }
+[part="outline"] svg .arc { fill: none; stroke: var(--_accent); stroke-width: 1.5; }
+[part="outline"] svg .head { fill: var(--_accent); }
+[part="outline"] svg .count { font: var(--text-tiny) var(--_font); fill: var(--_text-muted); dominant-baseline: middle; }
+[part="outline"] .note { padding: 6px 12px; color: var(--_text-muted); }
+[part="outline"] .note[hidden] { display: none; }
 [part="breadcrumbs"] {
   position: relative; flex: 1 0 100%; min-inline-size: 0; font-size: var(--text-small); color: var(--_text-muted);
 }
@@ -571,6 +627,14 @@ export class PplotMapElement extends BaseElement {
   #search: HTMLElement;
   /** The list of keys. It opens with "?". */
   #help: HTMLElement;
+  /** The outline of the whole map. It opens with "O". */
+  #outline: OutlineView;
+  /** The unfolded rows of the outline, by node index. */
+  #outlineOpen = new Set<number>();
+  /** The text of the outline's filter. */
+  #outlineFilter = "";
+  /** The row of the outline whose links are drawn as arcs. */
+  #outlineFocus: number | null = null;
   /**
    * The column above the buttons that holds the list of keys and the minimap. While the
    * list is open the minimap is hidden: they share the place.
@@ -738,6 +802,19 @@ export class PplotMapElement extends BaseElement {
       onMinimap(event);
     });
     this.#minimapBox.addEventListener("pointermove", onMinimap);
+    this.#outline = new OutlineView({
+      toggle: (node) => {
+        if (this.#outlineOpen.has(node)) this.#outlineOpen.delete(node);
+        else this.#outlineOpen.add(node);
+        this.#renderOutline();
+      },
+      choose: (node) => this.#chooseFromOutline(node),
+      filter: (text) => {
+        this.#outlineFilter = text;
+        this.#renderOutline();
+      },
+      close: () => this.hideOutline(),
+    });
     this.#help = document.createElement("div");
     this.#help.setAttribute("part", "help");
     this.#help.setAttribute("role", "group");
@@ -985,6 +1062,31 @@ export class PplotMapElement extends BaseElement {
     return true;
   }
 
+  /** True while the outline of the whole map is open. */
+  get outlineOpen(): boolean {
+    return !this.#outline.element.hidden;
+  }
+
+  /**
+   * Opens the outline: the whole tree as a list that folds and unfolds, with the links of
+   * the chosen row as arcs. The path to the place of the view and to the selection is
+   * unfolded. It takes the place of the map key. Fires no event.
+   */
+  showOutline(): void {
+    if (!this.#scene) return;
+    this.#legend.hidden = true;
+    this.#outline.element.hidden = false;
+    this.#unfoldTo(this.#centreNode);
+    this.#unfoldTo(this.#selected);
+    if (this.#outlineFocus === null) this.#outlineFocus = this.#selected;
+    this.#renderOutline();
+  }
+
+  /** Closes the outline. */
+  hideOutline(): void {
+    this.#outline.element.hidden = true;
+  }
+
   /** True while the scenario in focus is shown as a sequence. */
   get sequenceOpen(): boolean {
     return !this.#sequenceBox.hidden;
@@ -1061,6 +1163,7 @@ export class PplotMapElement extends BaseElement {
       ...(this.#tags.size > 0 ? { tags: [...this.#tags].sort() } : {}),
       ...(this.#conditions.size > 0 ? { conditions: [...this.#conditions].sort() } : {}),
       ...(this.sequenceOpen ? { sequence: true } : {}),
+      ...(this.outlineOpen ? { outline: true } : {}),
       ...(this.#perspective !== null ? { perspective: this.#perspective } : {}),
     };
   }
@@ -1205,6 +1308,7 @@ export class PplotMapElement extends BaseElement {
       tagTree: buildTagTree(result.map),
       conditions: conditionsOf(result.map.links ?? []),
       linkStyles: readLinkKinds(result.map.linkKinds).styles,
+      crossing: crossingCounts(index, links),
       symbolShapes: index.nodes.map((node, ix) => {
         const isContainer = index.children[ix]!.length > 0;
         const shape = kindOf(kinds, node, isContainer).shape;
@@ -1337,7 +1441,10 @@ export class PplotMapElement extends BaseElement {
     toolbar.setAttribute("part", "toolbar");
     this.#stack = box("stack", this.#help, this.#minimapBox);
     const corner = box("corner", this.#stack, this.#controls);
-    return box("chrome", box("frame", toolbar, this.#panel, this.#legend, corner));
+    return box(
+      "chrome",
+      box("frame", toolbar, this.#panel, this.#legend, this.#outline.element, corner),
+    );
   }
 
   #buildControls(): HTMLElement {
@@ -1352,6 +1459,7 @@ export class PplotMapElement extends BaseElement {
       ["↑", "Go up one level", () => void this.#up(true)],
       ["⤢", "Show the whole map", () => void this.#flyToNode(ROOT, true)],
       ["☰", "Map key and filters", () => this.#toggleLegend()],
+      ["▤", "Outline of the whole map", () => this.#toggleOutline()],
       ["?", "Keys", () => this.#toggleHelp()],
     ];
     for (const [symbol, name, action] of buttons) {
@@ -1459,6 +1567,8 @@ export class PplotMapElement extends BaseElement {
     }
     if (state.sequence === true) this.#renderSequence();
     else if (state.sequence === false) this.hideSequence();
+    if (state.outline === true) this.showOutline();
+    else if (state.outline === false) this.hideOutline();
     if (state.selected !== undefined) {
       this.#setSelected(
         state.selected === null ? null : (index.ixById.get(state.selected) ?? null),
@@ -1608,6 +1718,12 @@ export class PplotMapElement extends BaseElement {
     this.#selectedLink = null;
     this.#mirror.setSelected(ix);
     this.#renderPanel();
+    if (this.outlineOpen && ix !== null) {
+      // The outline follows the selection: its row is shown and its links are drawn.
+      this.#outlineFocus = ix;
+      this.#unfoldTo(ix);
+    }
+    this.#renderOutline();
     this.#schedule();
   }
 
@@ -2024,7 +2140,67 @@ export class PplotMapElement extends BaseElement {
 
   #toggleLegend(): void {
     this.#legend.hidden = !this.#legend.hidden;
-    if (!this.#legend.hidden) this.#renderLegend();
+    if (!this.#legend.hidden) {
+      // The map key and the outline share one place.
+      this.hideOutline();
+      this.#renderLegend();
+    }
+  }
+
+  // ---- Outline ----------------------------------------------------------------
+
+  #toggleOutline(): void {
+    if (this.outlineOpen) this.hideOutline();
+    else this.showOutline();
+  }
+
+  /** Draws the outline from the current map, folds, filter, selection and place of the view. */
+  #renderOutline(): void {
+    const scene = this.#scene;
+    if (!scene || !this.outlineOpen) return;
+    const { index } = scene;
+    const filter = this.#outlineFilter.trim();
+    const keep =
+      filter === "" ? null : withAncestors(index, findNodes(index, filter, index.nodes.length));
+    const { rows, truncated } = outlineRows(index, this.#outlineOpen, keep, MAX_OUTLINE_ROWS);
+    const nodes = rows.map((row) => row.node);
+    const focus =
+      this.#outlineFocus !== null && nodes.includes(this.#outlineFocus) ? this.#outlineFocus : null;
+    this.#outline.render({
+      rows,
+      truncated,
+      labelOf: (node) => labelOf(index.nodes[node]!),
+      colorOf: (node) =>
+        this.#theme.tones[
+          kindOf(scene.kinds, index.nodes[node]!, index.children[node]!.length > 0).tone
+        ],
+      incoming: scene.crossing.incoming,
+      outgoing: scene.crossing.outgoing,
+      selected: this.#selected,
+      here: new Set(this.#crumbPath),
+      focus,
+      arcs: focus === null ? [] : rowLinks(index, scene.links, focus, nodes),
+      filter: this.#outlineFilter,
+    });
+  }
+
+  /** Unfolds the containers around a node, so that its row is shown. */
+  #unfoldTo(node: number | null): void {
+    const scene = this.#scene;
+    if (!scene || node === null) return;
+    for (let at = scene.index.parent[node]!; at !== ROOT; at = scene.index.parent[at]!) {
+      this.#outlineOpen.add(at);
+    }
+  }
+
+  /** The reader chose a row: select the item and fly there, as a search result does. */
+  #chooseFromOutline(node: number): void {
+    const hadLink = this.#selectedLink !== null;
+    this.#outlineFocus = node;
+    this.#setSelected(node);
+    if (hadLink) this.#emit("link-select", this.#linkDetail(null));
+    this.#emit("node-select", this.#nodeDetail(node));
+    void this.#flyToNode(node, true);
   }
 
   /** Adds one chip (a small toggle button with a count) to a parent. */
@@ -2468,6 +2644,8 @@ export class PplotMapElement extends BaseElement {
       if (!this.#search.hidden && this.getAttribute("search") !== "none") this.#searchInput.focus();
     } else if (action.kind === "map-key") {
       this.#toggleLegend();
+    } else if (action.kind === "outline") {
+      this.#toggleOutline();
     } else if (action.kind === "perspectives") {
       if (!this.#perspectiveBox.hidden) this.#perspectiveMenu.focus();
     } else if (action.kind === "perspective") {
@@ -2512,6 +2690,8 @@ export class PplotMapElement extends BaseElement {
     if (same && this.#crumbs.hidden === (path.length === 0)) return;
     this.#crumbPath = path;
     this.#renderCrumbs();
+    // The outline marks the path to the place of the view.
+    this.#renderOutline();
   }
 
   /** Builds the breadcrumb line: the whole map first, then every container down to the item. */
@@ -2915,6 +3095,10 @@ export class PplotMapElement extends BaseElement {
     this.#crumbs.hidden = true;
     this.#minimapBox.hidden = true;
     this.#legend.hidden = true;
+    this.hideOutline();
+    this.#outlineOpen = new Set();
+    this.#outlineFilter = "";
+    this.#outlineFocus = null;
     this.#help.hidden = true;
     this.#stack.classList.remove("help-open");
     this.#searchInput.value = "";

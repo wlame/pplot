@@ -45,6 +45,9 @@ FTGO example application (294 items, 189 links) in `samples/ftgo/`.
   everything without those tags. A tag that describes a scenario highlights its calls,
   numbers them on the arrows, and lists them in order. The key shows which mark stands for
   which kind. Filters are kept in the URL.
+- The ▤ button (or `O`) opens the outline: the whole tree as a list that folds and unfolds,
+  with the number of links in and out on every row. Choosing a row flies there; the
+  selected row's links are drawn as arcs to the rows they lead to.
 - Hover an arrow to see its label. Click an arrow to see every link behind it, with its
   protocol, comments and example payload (try the arrows of the online shop map).
 - Arrows run in horizontal and vertical pieces with rounded corners. Every arrow has its own
@@ -70,7 +73,7 @@ is the id of the item in the centre.
 Keyboard: click on the map, or press Tab until the map has the focus (a dashed ring marks
 the current item). Press "?" on the map for the list of keys. Besides the keys for items
 in the table below, there are hotkeys: Shift with an arrow key moves the view, `F` flies
-into the item, `U` or Backspace goes up, `M` opens the map key, `P` goes to the menu of
+into the item, `U` or Backspace goes up, `M` opens the map key, `O` the outline, `P` goes to the menu of
 perspectives, `1` to `9` switch to a perspective, `S` shows the scenario as a sequence.
 
 | Key          | Action                                                      |
@@ -437,7 +440,7 @@ full width, and the map key moves above the buttons. A label that names an off-s
 of an arrow slides along the edge of the view until no control covers it.
 
 The panels can also be styled as parts: `pplot-map::part(toolbar)`, `::part(panel)`,
-`::part(legend)`, `::part(search)`, `::part(perspectives)`, `::part(breadcrumbs)`,
+`::part(legend)`, `::part(outline)`, `::part(search)`, `::part(perspectives)`, `::part(breadcrumbs)`,
 `::part(minimap)`, `::part(help)`, `::part(controls)`, `::part(tooltip)`,
 `::part(sequence)`.
 
