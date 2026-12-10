@@ -78,6 +78,10 @@ complete map in the docs against the source schema.
   `sequenceCss`: the element fills them with its CSS variables, a file with the colours. `viewer/sequence-view.ts` draws them as SVG in an overlay
   (`part="sequence"`), not on the canvas: the picture scrolls, its text is real text, and
   its items take keyboard focus. All text goes in through `textContent`.
+- **Arrow looks.** `core/link-kinds.ts` reads a map's `linkKinds` (line and head per link
+  kind) and picks the look of an arrow (`linkStyleOf`): its kind's style, else the async
+  look for a single message, else plain. The element keeps the styles in the scene and
+  `drawLinks` applies them (dash pattern, open or no head).
 - **Symbols and loops.** Kinds with a shape in `SYMBOL_SHAPES` (`dot`, `ring`, `diamond`:
   the pseudo-states `initial`, `final`, `choice`) are drawn as a symbol in place of a card
   (`drawSymbol` in `render.ts`). `symbolBox` (`core/geometry.ts`) is the one box of the

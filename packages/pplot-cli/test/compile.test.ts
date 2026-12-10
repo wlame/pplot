@@ -596,6 +596,30 @@ perspectives:
   expect(messages.some((m) => m.includes('Field "when" of the perspective "broken"'))).toBe(true);
 });
 
+test("the styles of link kinds are collected from every file; the first one is used", () => {
+  const root = `
+pplot: 1
+include: [part.yaml]
+linkKinds: { publishes: { line: dashed, head: open } }
+nodes: [{ id: a }]
+`;
+  const part = `
+pplot: 1
+linkKinds: { publishes: { line: dotted }, reads: { head: none } }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root, "part.yaml": part }));
+  expect(result.map!.linkKinds).toEqual({
+    publishes: { line: "dashed", head: "open" },
+    reads: { head: "none" },
+  });
+  expect(result.problems.map((p) => p.code)).toEqual(["duplicate-kind"]);
+  const bad = compileMap(
+    "root.yaml",
+    memory({ "root.yaml": "pplot: 1\nnodes: [{ id: a }]\nlinkKinds: 5\n" }),
+  );
+  expect(bad.map).toBeNull();
+});
+
 test("tags that cannot be read are errors", () => {
   const compile = (tags: string) =>
     compileMap(

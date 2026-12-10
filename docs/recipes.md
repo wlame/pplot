@@ -489,6 +489,8 @@ something fails.
   compensation is an `alternative` block: one branch for success, one for failure.
 - **Views:** "Messaging" with `only: [publishes, consumes]` and `focus` on the broker; one
   perspective per flow with `sequence: true`.
+- **Look:** `linkKinds: { publishes: { line: dashed, head: open }, consumes: { line: dashed,
+  head: open } }`, so that messages look different from calls at a glance.
 - **Evidence:** producer calls (`send`, `publish`), listener annotations and subscriptions,
   the broker's topic configuration, AsyncAPI documents, traces that cross the broker.
 - **Mistakes to avoid:** a link from producer to consumer; a message step without `async`

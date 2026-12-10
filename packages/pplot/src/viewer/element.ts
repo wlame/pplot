@@ -42,6 +42,7 @@ import {
   keyAction,
 } from "../core/keyboard";
 import { kindOf, resolveKinds, SYMBOL_SHAPES } from "../core/kinds";
+import { type LinkStyle, readLinkKinds } from "../core/link-kinds";
 import { findNodes } from "../core/search";
 import { type LayoutTable, resolveLayout } from "../core/layout/compute";
 import {
@@ -173,6 +174,8 @@ interface Scene {
   tagTree: TagTree;
   /** The conditions of the map's links, in the order of first use. */
   conditions: ConditionInfo[];
+  /** The look of the arrows of link kinds that have a style. */
+  linkStyles: Map<string, LinkStyle>;
   /** For each node drawn as a symbol (a pseudo-state), its shape; null for every other node. */
   symbolShapes: Array<string | null>;
   /** The perspectives of the map, in the order of the menu. */
@@ -1200,6 +1203,7 @@ export class PplotMapElement extends BaseElement {
       groups: new Map(),
       tagTree: buildTagTree(result.map),
       conditions: conditionsOf(result.map.links ?? []),
+      linkStyles: readLinkKinds(result.map.linkKinds).styles,
       symbolShapes: index.nodes.map((node, ix) => {
         const isContainer = index.children[ix]!.length > 0;
         const shape = kindOf(kinds, node, isContainer).shape;
@@ -3022,6 +3026,7 @@ export class PplotMapElement extends BaseElement {
         centreInset: this.#config.view.centreInset,
         covered: this.#coveredBoxes(),
         symbolShape: (ix) => scene.symbolShapes[ix] ?? null,
+        linkStyles: scene.linkStyles,
       },
       this.#caches,
     );

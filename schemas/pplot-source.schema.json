@@ -19,6 +19,13 @@
       },
       "description": "Kinds of nodes of this map, by name."
     },
+    "linkKinds": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/linkKind"
+      },
+      "description": "The look of the arrows of link kinds, by kind: { publishes: { line: dashed, head: open } }."
+    },
     "nodes": {
       "type": "array",
       "items": {
@@ -961,6 +968,23 @@
             "diamond"
           ],
           "description": "The shape that makes the kind recognisable."
+        }
+      },
+      "additionalProperties": false
+    },
+    "linkKind": {
+      "type": "object",
+      "description": "The look of the arrows of one link kind.",
+      "properties": {
+        "line": {
+          "type": "string",
+          "enum": ["solid", "dashed", "dotted"],
+          "description": "The line: \"solid\" (the default), \"dashed\" or \"dotted\"."
+        },
+        "head": {
+          "type": "string",
+          "enum": ["filled", "open", "none"],
+          "description": "The head: \"filled\" (the default), \"open\", or \"none\"."
         }
       },
       "additionalProperties": false

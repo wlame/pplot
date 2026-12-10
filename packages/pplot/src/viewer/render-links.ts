@@ -7,6 +7,7 @@ import { type ScreenBox, moveClear } from "../core/clearance";
 import { type ArrowConfig, DEFAULT_CONFIG } from "../core/config";
 import { conditionOf, linkCaption } from "../core/conditions";
 import { clamp, symbolBox } from "../core/geometry";
+import { type LinkStyle, linkStyleOf } from "../core/link-kinds";
 import {
   exitPoint,
   pointAlong,
@@ -62,7 +63,17 @@ export interface LinkFrame {
    * instead of the empty place around it. Null or absent for every other node.
    */
   symbolShape?: (ix: number) => string | null;
+  /** The look of the arrows of link kinds that have a style (`readLinkKinds`). */
+  linkStyles?: ReadonlyMap<string, LinkStyle>;
 }
+
+/** Dash patterns of the lines, in pixels: drawn, then left out. */
+const LINE_DASHES: Readonly<Record<LinkStyle["line"], number[]>> = {
+  solid: [],
+  dashed: [6, 4],
+  dotted: [1.5, 3.5],
+};
+const NO_STYLES: ReadonlyMap<string, LinkStyle> = new Map();
 
 /** A label at the edge of the view that names an arrow end which is off screen. */
 export interface EdgeLabel {
@@ -544,10 +555,20 @@ export function drawLinks(
     const lineWidth = Math.min(4, 1 + Math.log2(group.count) * 0.6) + (hovered ? 1 : 0);
     const last = points.length - 2;
 
+    // The look of its kind; a merged arrow of mixed kinds has the plain look.
+    const kindName =
+      group.kind >= 0 ? frame.links.kindNames[group.kind]! : group.kind === -1 ? "" : null;
+    const only =
+      group.count === 1 ? frame.source[frame.links.original[group.firstLink]!] : undefined;
+    const style = linkStyleOf(frame.linkStyles ?? NO_STYLES, kindName, only);
+
     ctx.globalAlpha = group.strength * base;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = lineWidth;
+    ctx.setLineDash(
+      LINE_DASHES[style.line].map((length) => length * Math.max(1, lineWidth * 0.75)),
+    );
     ctx.beginPath();
     ctx.moveTo(points[0]!, points[1]!);
     if (plan.rightAngled) {
@@ -560,6 +581,7 @@ export function drawLinks(
       ctx.bezierCurveTo(plan.cx, plan.cy, plan.cx, plan.cy, points[last]!, points[last + 1]!);
     }
     ctx.stroke();
+    ctx.setLineDash([]);
     frame.shapes?.push({ key, points });
     // An end that is off screen gets a label. For a right-angle route the label goes where
     // the line leaves the view; for a curve, where the straight way to the card leaves it.
@@ -587,7 +609,7 @@ export function drawLinks(
       }
     }
 
-    if (!plan.endCut) {
+    if (!plan.endCut && style.head !== "none") {
       // The head points along the last piece of the line.
       const tipX = points[last]!;
       const tipY = points[last + 1]!;
@@ -598,11 +620,19 @@ export function drawLinks(
       const uy = hy / hl;
       const size = 6 + lineWidth * 1.5;
       ctx.beginPath();
-      ctx.moveTo(tipX, tipY);
-      ctx.lineTo(tipX - ux * size - uy * size * 0.45, tipY - uy * size + ux * size * 0.45);
-      ctx.lineTo(tipX - ux * size + uy * size * 0.45, tipY - uy * size - ux * size * 0.45);
-      ctx.closePath();
-      ctx.fill();
+      if (style.head === "open") {
+        // Two strokes that meet at the tip.
+        ctx.moveTo(tipX - ux * size - uy * size * 0.45, tipY - uy * size + ux * size * 0.45);
+        ctx.lineTo(tipX, tipY);
+        ctx.lineTo(tipX - ux * size + uy * size * 0.45, tipY - uy * size - ux * size * 0.45);
+        ctx.stroke();
+      } else {
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX - ux * size - uy * size * 0.45, tipY - uy * size + ux * size * 0.45);
+        ctx.lineTo(tipX - ux * size + uy * size * 0.45, tipY - uy * size - ux * size * 0.45);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     drawn++;
   }

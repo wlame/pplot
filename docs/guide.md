@@ -110,6 +110,8 @@ include: # other files, paths relative to this file
     under: shop # the nodes of that file become children of this node
 kinds: # your own kinds (section 5)
   saga: { extends: class, mark: triangle, tone: purple }
+linkKinds: # the look of arrows of a link kind (section 6)
+  publishes: { line: dashed, head: open }
 tags: [] # declared tags and scenarios (section 7)
 perspectives: [] # prepared ways to look at the map (section 7)
 config: {} # viewer settings (section 9), root file only
@@ -350,6 +352,27 @@ Rules:
   container whose children are linked this way, the children are placed as a flow that
   follows the arrows (section 8). So links between classes also arrange their services.
   `weight` makes a link count more, both for the layout and for the merged arrow.
+
+### The look of arrows
+
+Every arrow is a solid line with a filled head, except a single link with `async: true`,
+which is dashed with an open head. The `linkKinds` table of a map gives a link kind its own
+look, for every arrow of that kind:
+
+```yaml
+linkKinds:
+  publishes: { line: dashed, head: open } # messages: the sender does not wait
+  consumes: { line: dashed, head: open }
+  reads: { line: dotted } # data that is only read
+  implements: { head: none }
+```
+
+- `line` is `solid`, `dashed` or `dotted`; `head` is `filled`, `open` or `none`.
+- A merged arrow takes the look of its kind when all its links have that kind; an arrow
+  that merges different kinds is plain.
+- Give a look to the kinds whose difference matters to the reader (calls against
+  messages, writes against reads). A map where every kind has its own look is noise.
+- `linkKinds` may stand in any file of the map; a kind has one look.
 
 ### State machines
 
@@ -926,6 +949,7 @@ kinds of systems, how to keep a map current, and instructions to give an agent),
 | `unknown-layout`, `bad-layout`                             | `layout.strategy` names a strategy that does not exist, or a strategy failed.                                                          |
 | `bad-include`, `too-many-files`                            | An include entry has no `file`, or more than 2000 files are included.                                                                  |
 | `bad-perspective`, `duplicate-perspective`                 | A perspective has no valid `id`, a wrong field or a missing `focus`, or is doubled.                                                    |
+| `bad-link-kind`                                            | A style in `linkKinds` has an unknown `line` or `head`. The default is used.                                                           |
 | `flow-backward`                                            | A link goes back, or stays within one stage, in a container with `flow: forward`.                                                      |
 | `bad-status`                                               | `status` is not `ok`, `warn`, `error` or `off`. No dot is drawn.                                                                       |
 | `bad-data`                                                 | A recursive YAML alias: the data refers to itself and cannot become JSON.                                                              |

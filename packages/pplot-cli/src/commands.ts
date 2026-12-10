@@ -451,6 +451,7 @@ const FORMAT_PARTS: ReadonlyArray<readonly [title: string, def: string | null]> 
   ["A tag declaration (`tags`)", "tag"],
   ["A perspective (`perspectives`)", "perspective"],
   ["A kind (`kinds`)", "kind"],
+  ["The look of a link kind (`linkKinds`)", "linkKind"],
 ];
 
 /** Rules that are easy to get wrong. */

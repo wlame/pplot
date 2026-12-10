@@ -6,6 +6,7 @@ import type { CompiledMap } from "../../src/core/types";
 import { createRenderCaches } from "../../src/viewer/render";
 import { type ArrowShape, drawLinks, selfLoop } from "../../src/viewer/render-links";
 import { symbolBox } from "../../src/core/geometry";
+import { type LinkStyle, readLinkKinds } from "../../src/core/link-kinds";
 import { LIGHT_THEME } from "../../src/viewer/theme";
 import { n } from "../fixtures";
 import { fakeContext } from "./fake-context";
@@ -20,7 +21,11 @@ const VP = { width: 1000, height: 600 };
 function drawPairs(
   rects: Array<[number, number, number, number]>,
   weights: number[],
-  options: { symbolShape?: (ix: number) => string | null; loops?: number[] } = {},
+  options: {
+    symbolShape?: (ix: number) => string | null;
+    loops?: number[];
+    linkStyles?: ReadonlyMap<string, LinkStyle>;
+  } = {},
 ) {
   const loops = options.loops ?? [];
   const map: CompiledMap = {
@@ -88,6 +93,7 @@ function drawPairs(
       emphasis: null,
       shapes,
       symbolShape: options.symbolShape,
+      linkStyles: options.linkStyles,
     },
     createRenderCaches(),
   );
@@ -107,6 +113,28 @@ test("an arrow to a pseudo-state ends at its symbol, not at the empty place arou
   const [dotLeft] = symbolBox("dot", ...rects[1]!);
   expect(toDot[toDot.length - 2]).toBeCloseTo(dotLeft, 6);
   expect(dotLeft).toBeGreaterThan(500);
+});
+
+test("the style of a link kind gives the line and the head of its arrows", () => {
+  const rects: Array<[number, number, number, number]> = [
+    [100, 250, 160, 100],
+    [500, 250, 160, 100],
+  ];
+  // The test's links have no kind; a style for "" applies to them.
+  const draw = (style: object) =>
+    drawPairs(rects, [1], { linkStyles: readLinkKinds({ "": style }).styles }).ctx.calls;
+  const dashes = (calls: ReturnType<typeof draw>) =>
+    calls.filter((c) => c.op === "setLineDash").map((c) => (c.args[0] as number[]).length);
+  const plain = draw({});
+  expect(dashes(plain).every((length) => length === 0)).toBe(true);
+  expect(plain.filter((c) => c.op === "fill")).toHaveLength(1); // a filled head
+  const dashed = draw({ line: "dashed", head: "open" });
+  expect(dashes(dashed).some((length) => length === 2)).toBe(true);
+  expect(dashed.filter((c) => c.op === "fill")).toHaveLength(0); // the open head is stroked
+  expect(dashed.filter((c) => c.op === "stroke")).toHaveLength(2);
+  const headless = draw({ head: "none" });
+  expect(headless.filter((c) => c.op === "fill")).toHaveLength(0);
+  expect(headless.filter((c) => c.op === "stroke")).toHaveLength(1);
 });
 
 test("a link from a card to itself is a loop around its top-right corner", () => {

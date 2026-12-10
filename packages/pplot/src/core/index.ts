@@ -11,6 +11,7 @@ export * from "./geometry";
 export * from "./ground";
 export * from "./keyboard";
 export * from "./kinds";
+export * from "./link-kinds";
 export * from "./links";
 export * from "./minimap";
 export * from "./layout/compute";

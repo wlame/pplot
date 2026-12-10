@@ -6,6 +6,12 @@
 # (Copyright Eventuate, Inc., Apache License 2.0).
 pplot: 1
 title: FTGO application
+# Messages through Kafka are dashed with an open head: the sender does not wait.
+linkKinds:
+  sends: { line: dashed, head: open }
+  delivers: { line: dashed, head: open }
+  publishes: { line: dashed, head: open }
+  consumes: { line: dashed, head: open }
 include:
   - file: services/order-service.yaml
     under: ftgo

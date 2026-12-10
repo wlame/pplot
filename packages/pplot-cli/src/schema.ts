@@ -17,6 +17,8 @@
 import {
   BLOCK_KINDS,
   CONFIG_RULES,
+  HEAD_STYLES,
+  LINE_STYLES,
   type ConfigRule,
   MARKS,
   SHAPES,
@@ -115,6 +117,11 @@ const kind = record("A kind of node: how its cards look. Every field is optional
   tone: { ...tone, description: "The colour of the mark." },
   surface: choice(SURFACES, '"card": a white card; "tint": a pale coloured area.'),
   shape: choice(SHAPES, "The shape that makes the kind recognisable."),
+});
+
+const linkKind = record("The look of the arrows of one link kind.", {
+  line: choice(LINE_STYLES, 'The line: "solid" (the default), "dashed" or "dotted".'),
+  head: choice(HEAD_STYLES, 'The head: "filled" (the default), "open", or "none".'),
 });
 
 const layoutHints = record("Hints for the layout of the children of this container.", {
@@ -405,6 +412,12 @@ export function sourceSchema(): Schema {
           additionalProperties: ref("kind"),
           description: "Kinds of nodes of this map, by name.",
         },
+        linkKinds: {
+          type: "object",
+          additionalProperties: ref("linkKind"),
+          description:
+            "The look of the arrows of link kinds, by kind: { publishes: { line: dashed, head: open } }.",
+        },
         nodes: listOf(ref("node"), "The top-level nodes of this file (below its mount point)."),
         links: listOf(ref("link"), "Links between nodes."),
         include: listOf(include, "Other files of the map."),
@@ -422,6 +435,7 @@ export function sourceSchema(): Schema {
       tag,
       perspective,
       kind,
+      linkKind,
     },
   };
 }
@@ -560,6 +574,12 @@ export function mapSchema(): Schema {
           additionalProperties: ref("kind"),
           description: "Kinds of nodes of this map, by name.",
         },
+        linkKinds: {
+          type: "object",
+          additionalProperties: ref("linkKind"),
+          description:
+            "The look of the arrows of link kinds, by kind: { publishes: { line: dashed, head: open } }.",
+        },
         layout: record(
           "A stored layout. The viewer computes one when it is absent.",
           {
@@ -588,7 +608,7 @@ export function mapSchema(): Schema {
       },
       ["version", "nodes"],
     ),
-    $defs: { node, link, tag, perspective, kind },
+    $defs: { node, link, tag, perspective, kind, linkKind },
   };
 }
 

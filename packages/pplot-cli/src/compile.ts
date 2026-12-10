@@ -14,6 +14,7 @@ import {
   type Field,
   computeLayout,
   type KindDef,
+  type LinkKindDef,
   type LayoutHints,
   layoutToJson,
   type MapLink,
@@ -169,6 +170,8 @@ export function compileMap(
   const nodes: MapNode[] = [];
   const links: MapLink[] = [];
   const kinds: Record<string, KindDef> = {};
+  /** The styles of link kinds, from every file. They are checked when the map is validated. */
+  const linkKinds: Record<string, LinkKindDef> = {};
   /** For each node id and kind name, the file that declared it, to report duplicates well. */
   const nodeFile = new Map<string, string>();
   const kindFile = new Map<string, string>();
@@ -690,6 +693,28 @@ export function compileMap(
       }
     }
 
+    if (isObject(document.linkKinds)) {
+      for (const [name, def] of Object.entries(document.linkKinds)) {
+        if (Object.hasOwn(linkKinds, name)) {
+          warning(
+            path,
+            "duplicate-kind",
+            `The link kind "${name}" has a style twice. The first is used.`,
+          );
+          continue;
+        }
+        // As for kinds: defineProperty stores any name, "__proto__" included.
+        Object.defineProperty(linkKinds, name, {
+          value: def,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+    } else if (document.linkKinds !== undefined && document.linkKinds !== null) {
+      error(path, "bad-file", `"linkKinds" in ${path} must be a mapping.`);
+    }
+
     if (Array.isArray(document.nodes)) {
       for (const node of document.nodes) addNode(node, mount, path);
     } else if (document.nodes !== undefined && document.nodes !== null) {
@@ -768,6 +793,7 @@ export function compileMap(
   if (title !== undefined) draft.title = title;
   if (links.length > 0) draft.links = links;
   if (Object.keys(kinds).length > 0) draft.kinds = kinds;
+  if (Object.keys(linkKinds).length > 0) draft.linkKinds = linkKinds;
   if (declaredTags.size > 0) draft.tags = [...declaredTags.values()];
   if (perspectives.length > 0) draft.perspectives = perspectives;
   // Settings: the root file's, then those given from outside. Unusable values are reported

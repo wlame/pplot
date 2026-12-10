@@ -233,6 +233,12 @@ export interface KindDef {
   shape?: CardShape;
 }
 
+/** The look of the arrows of one link kind, as an author writes it. See `core/link-kinds.ts`. */
+export interface LinkKindDef {
+  line?: "solid" | "dashed" | "dotted";
+  head?: "filled" | "open" | "none";
+}
+
 /** A kind with every field filled in. */
 export interface ResolvedKind {
   name: string;
@@ -262,6 +268,8 @@ export interface CompiledMap {
   nodes: MapNode[];
   links?: MapLink[];
   kinds?: Record<string, KindDef>;
+  /** The look of the arrows of each link kind that has a style. */
+  linkKinds?: Record<string, LinkKindDef>;
   layout?: LayoutJson;
   /** Declared tags, in display order. Tags that are only used need no declaration. */
   tags?: TagDef[];
@@ -288,6 +296,7 @@ export type ProblemCode =
   | "bad-weight"
   | "bad-status"
   | "flow-backward"
+  | "bad-link-kind"
   | "bad-layout"
   | "unknown-layout"
   | "bad-config"
