@@ -872,7 +872,7 @@
         },
         "mark": {
           "type": "string",
-          "enum": ["square", "circle", "diamond", "triangle", "bar"],
+          "enum": ["square", "circle", "diamond", "triangle", "bar", "ring"],
           "description": "The small mark before the title."
         },
         "tone": {
@@ -887,7 +887,17 @@
         },
         "shape": {
           "type": "string",
-          "enum": ["card", "cylinder", "table", "document", "pill", "dashed"],
+          "enum": [
+            "card",
+            "cylinder",
+            "table",
+            "document",
+            "pill",
+            "dashed",
+            "dot",
+            "ring",
+            "diamond"
+          ],
           "description": "The shape that makes the kind recognisable."
         }
       },

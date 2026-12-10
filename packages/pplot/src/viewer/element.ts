@@ -41,7 +41,7 @@ import {
   KEY_HELP,
   keyAction,
 } from "../core/keyboard";
-import { kindOf, resolveKinds } from "../core/kinds";
+import { kindOf, resolveKinds, SYMBOL_SHAPES } from "../core/kinds";
 import { findNodes } from "../core/search";
 import { type LayoutTable, resolveLayout } from "../core/layout/compute";
 import {
@@ -173,6 +173,8 @@ interface Scene {
   tagTree: TagTree;
   /** The conditions of the map's links, in the order of first use. */
   conditions: ConditionInfo[];
+  /** For each node drawn as a symbol (a pseudo-state), its shape; null for every other node. */
+  symbolShapes: Array<string | null>;
   /** The perspectives of the map, in the order of the menu. */
   perspectives: Perspective[];
   /** The nodes that the minimap shows, with their places on the whole map. */
@@ -240,6 +242,7 @@ const MARK_SYMBOLS: Readonly<Record<MarkShape, string>> = {
   diamond: "◆",
   triangle: "▲",
   bar: "▬",
+  ring: "◎",
 };
 
 /**
@@ -1197,6 +1200,11 @@ export class PplotMapElement extends BaseElement {
       groups: new Map(),
       tagTree: buildTagTree(result.map),
       conditions: conditionsOf(result.map.links ?? []),
+      symbolShapes: index.nodes.map((node, ix) => {
+        const isContainer = index.children[ix]!.length > 0;
+        const shape = kindOf(kinds, node, isContainer).shape;
+        return !isContainer && SYMBOL_SHAPES.has(shape) ? shape : null;
+      }),
       perspectives: readPerspectives(result.map.perspectives, (id) => index.ixById.has(id))
         .perspectives,
       minimap: minimapNodes(index, layout, MINIMAP_DEPTH),
@@ -3013,6 +3021,7 @@ export class PplotMapElement extends BaseElement {
         settings: this.#config.arrows,
         centreInset: this.#config.view.centreInset,
         covered: this.#coveredBoxes(),
+        symbolShape: (ix) => scene.symbolShapes[ix] ?? null,
       },
       this.#caches,
     );

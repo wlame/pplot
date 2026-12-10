@@ -190,7 +190,7 @@ export interface PerspectiveDef {
 }
 
 /** Shape of the small mark drawn next to a card's label. */
-export type MarkShape = "square" | "circle" | "diamond" | "triangle" | "bar";
+export type MarkShape = "square" | "circle" | "diamond" | "triangle" | "bar" | "ring";
 
 /** Named colour of a mark. The theme maps a tone to a real colour. */
 export type Tone = "teal" | "amber" | "purple" | "blue" | "coral" | "gray";
@@ -205,7 +205,16 @@ export type Surface = "card" | "tint";
  * "document": a folded corner and a file-type chip. "pill": strongly rounded corners, for
  * channels. "dashed": a dashed border, for things outside the system.
  */
-export type CardShape = "card" | "cylinder" | "table" | "document" | "pill" | "dashed";
+export type CardShape =
+  | "card"
+  | "cylinder"
+  | "table"
+  | "document"
+  | "pill"
+  | "dashed"
+  | "dot"
+  | "ring"
+  | "diamond";
 
 /** One line of a node's field list: a column of a table, a member of a class. */
 export interface Field {

@@ -78,6 +78,13 @@ complete map in the docs against the source schema.
   `sequenceCss`: the element fills them with its CSS variables, a file with the colours. `viewer/sequence-view.ts` draws them as SVG in an overlay
   (`part="sequence"`), not on the canvas: the picture scrolls, its text is real text, and
   its items take keyboard focus. All text goes in through `textContent`.
+- **Symbols and loops.** Kinds with a shape in `SYMBOL_SHAPES` (`dot`, `ring`, `diamond`:
+  the pseudo-states `initial`, `final`, `choice`) are drawn as a symbol in place of a card
+  (`drawSymbol` in `render.ts`). `symbolBox` (`core/geometry.ts`) is the one box of the
+  symbol: the drawing and the arrow ends (`LinkFrame.symbolShape`, `rectOf` in
+  `render-links.ts`) both use it. A link from a node to itself is kept by `buildLinks` and
+  grouped only while the node itself is present; `selfLoop` gives its corner points, and
+  `separateLanes` leaves loops alone. The layout ignores loops (`siblingLinks`).
 - **Conditions are a third filter.** A link's `when` (`core/conditions.ts`) is listed in the
   map key; chosen conditions mark their links like scenario tags do, and the element joins
   both marks (`#applyFilters`). `MapFilters`, the saved view and perspectives carry

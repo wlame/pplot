@@ -13,9 +13,9 @@ import {
   walkDetail,
 } from "../core/detail";
 import { fileTypeOf } from "../core/filetypes";
-import { clamp, HEADER_FRACTION } from "../core/geometry";
+import { clamp, HEADER_FRACTION, symbolBox } from "../core/geometry";
 import { groundLevels } from "../core/ground";
-import { kindOf } from "../core/kinds";
+import { kindOf, SYMBOL_SHAPES } from "../core/kinds";
 import type { LayoutTable } from "../core/layout/compute";
 import { laneBands, lanesOf } from "../core/layout/lanes";
 import type { Emphasis } from "../core/links";
@@ -205,11 +205,83 @@ function drawMark(ctx: Ctx2D, shape: MarkShape, x: number, y: number, size: numb
     ctx.lineTo(x + size, y + size);
     ctx.lineTo(x, y + size);
     ctx.closePath();
+  } else if (shape === "ring") {
+    // A dot inside a circle. The space between them stays empty ("evenodd").
+    ctx.arc(x + half, y + half, half, 0, Math.PI * 2);
+    ctx.moveTo(x + half + half * 0.72, y + half);
+    ctx.arc(x + half, y + half, half * 0.72, 0, Math.PI * 2, true);
+    ctx.moveTo(x + half + half * 0.42, y + half);
+    ctx.arc(x + half, y + half, half * 0.42, 0, Math.PI * 2);
   } else {
     // "bar": a flat rounded rectangle.
     ctx.roundRect(x, y + size * 0.28, size, size * 0.44, size * 0.2);
   }
   ctx.fill();
+}
+
+/** Below this size on screen, a symbol's label is left out: it would not be readable. */
+const MIN_SYMBOL_LABEL_PX = 40;
+
+/**
+ * Draws a pseudo-state of a state machine as its symbol, in the middle of the node's place:
+ * a filled dot (start), a ring with a dot (end), or a diamond (choice) with its label inside.
+ * The symbol takes the colour of text, as in the usual notation; a selected one takes the
+ * accent, a hovered one the border of a hovered card.
+ */
+function drawSymbol(
+  ctx: Ctx2D,
+  shape: string,
+  label: string,
+  box: [number, number, number, number],
+  state: { selected: boolean; hovered: boolean; theme: Theme; font: (size: number) => void },
+): void {
+  const [x, y, side] = box;
+  const { theme } = state;
+  const ink = state.selected ? theme.accent : state.hovered ? theme.cardBorderHover : theme.text;
+  const half = side / 2;
+  const cx = x + half;
+  const cy = y + half;
+  ctx.beginPath();
+  if (shape === "dot") {
+    ctx.arc(cx, cy, half, 0, Math.PI * 2);
+    ctx.fillStyle = ink;
+    ctx.fill();
+    return;
+  }
+  if (shape === "ring") {
+    ctx.arc(cx, cy, half, 0, Math.PI * 2);
+    ctx.fillStyle = theme.cardFill;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, side * 0.08);
+    ctx.strokeStyle = ink;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, half * 0.55, 0, Math.PI * 2);
+    ctx.fillStyle = ink;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    return;
+  }
+  // A diamond: a choice, with its question inside when there is room.
+  ctx.moveTo(cx, y);
+  ctx.lineTo(x + side, cy);
+  ctx.lineTo(cx, y + side);
+  ctx.lineTo(x, cy);
+  ctx.closePath();
+  ctx.fillStyle = theme.cardFill;
+  ctx.fill();
+  ctx.lineWidth = state.selected ? 2 : 1;
+  ctx.strokeStyle = state.selected ? theme.accent : ink;
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  if (side < MIN_SYMBOL_LABEL_PX || label === "") return;
+  const size = clamp(side * 0.14, 9, 16);
+  state.font(size);
+  const text = truncateToWidth(label, side * 0.62, (part) => ctx.measureText(part).width);
+  if (text === "") return;
+  ctx.textAlign = "center";
+  ctx.fillStyle = theme.text;
+  ctx.fillText(text, cx, cy);
 }
 
 /** Half the size of a dot, the arm of a cross and the width of a grid line, in pixels. */
@@ -761,6 +833,24 @@ export function drawFrame(ctx: Ctx2D, frame: Frame, caches: RenderCaches): { dra
       const node = index.nodes[ix]!;
       const isContainer = index.children[ix]!.length > 0;
       const kind = kindOf(kinds, node, isContainer);
+
+      // A pseudo-state of a state machine is a symbol, not a card.
+      if (!isContainer && SYMBOL_SHAPES.has(kind.shape)) {
+        ctx.globalAlpha = shown;
+        drawSymbol(
+          ctx,
+          kind.shape,
+          labelOf(node),
+          symbolBox(kind.shape, left, top, width, height),
+          {
+            selected: ix === selected,
+            hovered: ix === hovered,
+            theme,
+            font: (size) => setFont(size, 500),
+          },
+        );
+        return;
+      }
 
       // The card itself.
       ctx.globalAlpha = shown;

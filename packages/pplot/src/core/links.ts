@@ -40,8 +40,10 @@ export function isAncestorOrSelf(index: MapIndex, ancestor: number, node: number
 }
 
 /**
- * Collects the links that can be drawn. A link from a node to itself, to its ancestor or to
- * its descendant has no sensible arrow and is left out (validation reports it as a warning).
+ * Collects the links that can be drawn. A link from a node to its ancestor or to its
+ * descendant has no sensible arrow and is left out (validation reports it as a warning). A
+ * link from a node to itself is kept: it is drawn as a loop (a transition of a state
+ * machine that stays in its state).
  */
 export function buildLinks(index: MapIndex, map: CompiledMap): LinkTable {
   const links = map.links ?? [];
@@ -56,7 +58,7 @@ export function buildLinks(index: MapIndex, map: CompiledMap): LinkTable {
     const a = index.ixById.get(link.from);
     const b = index.ixById.get(link.to);
     if (a === undefined || b === undefined) return;
-    if (isAncestorOrSelf(index, a, b) || isAncestorOrSelf(index, b, a)) return;
+    if (a !== b && (isAncestorOrSelf(index, a, b) || isAncestorOrSelf(index, b, a))) return;
     from.push(a);
     to.push(b);
     weight.push(typeof link.weight === "number" && link.weight > 0 ? link.weight : 1);
@@ -331,10 +333,14 @@ export function groupLinks(
     candidates(links.from[i]!, sideA);
     if (sideA.length === 0) continue;
     candidates(links.to[i]!, sideB);
-    for (const a of sideA) {
-      for (const b of sideB) {
+    // A link from a node to itself is a loop on that node: drawn only while the node itself
+    // is what the reader sees, never on a container around it.
+    const isLoop = links.from[i] === links.to[i];
+    if (isLoop && sideA[0] !== links.from[i]) continue;
+    for (const a of isLoop ? sideA.slice(0, 1) : sideA) {
+      for (const b of isLoop ? [a] : sideB) {
         // Both ends inside the same closed container: there is nothing to draw between them.
-        if (isAncestorOrSelf(index, a, b) || isAncestorOrSelf(index, b, a)) continue;
+        if (!isLoop && (isAncestorOrSelf(index, a, b) || isAncestorOrSelf(index, b, a))) continue;
         // Keep the arrow while either end is near the view or its line passes through it.
         // Dropping it the moment both ends leave would make arrows vanish while zooming in.
         if (

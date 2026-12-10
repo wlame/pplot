@@ -2,23 +2,27 @@ import { expect, test } from "bun:test";
 import { BUILT_IN_KINDS, kindOf, resolveKinds } from "../../src/core/kinds";
 import { n } from "../fixtures";
 
-test("built-in table has the seventeen kinds", () => {
+test("built-in table has the twenty-one kinds", () => {
   expect(Object.keys(BUILT_IN_KINDS).sort()).toEqual([
     "area",
+    "choice",
     "class",
     "database",
     "external",
     "file",
+    "final",
     "folder",
     "function",
     "group",
     "host",
+    "initial",
     "module",
     "network",
     "note",
     "port",
     "queue",
     "service",
+    "state",
     "table",
     "topic",
   ]);

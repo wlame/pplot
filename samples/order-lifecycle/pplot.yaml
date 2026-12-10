@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../../schemas/pplot-source.schema.json
+pplot: 1
+title: Order lifecycle
+perspectives:
+  - { id: overview, label: All states, description: Every state of an order and what moves it on. }
+  - id: declined
+    label: Payment declined
+    description: What happens when the payment is not authorized.
+    when: [declined]
+nodes:
+  - id: Order
+    kind: class
+    summary: An order from its creation to delivery, rejection or cancellation.
+    children:
+      - { id: start, kind: initial }
+      - { id: APPROVAL_PENDING, kind: state, summary: Waits for the payment check. }
+      - { id: checked, kind: choice, label: paid? }
+      - { id: APPROVED, kind: state, summary: Paid; the kitchen prepares it. }
+      - { id: DELIVERED, kind: state, summary: The customer has the order. }
+      - { id: REJECTED, kind: state, summary: The payment was declined. }
+      - { id: CANCELLED, kind: state, summary: Cancelled by the customer. }
+      - { id: end, kind: final }
+links:
+  - { from: Order/start, to: Order/APPROVAL_PENDING, kind: transition, event: create }
+  - { from: Order/APPROVAL_PENDING, to: Order/checked, kind: transition, event: authorize }
+  - {
+      from: Order/checked,
+      to: Order/APPROVED,
+      kind: transition,
+      when: authorized,
+      action: notify(),
+    }
+  - { from: Order/checked, to: Order/REJECTED, kind: transition, when: declined, action: refund() }
+  - {
+      from: Order/APPROVED,
+      to: Order/APPROVED,
+      kind: transition,
+      event: revise,
+      action: recalculate(),
+    }
+  - { from: Order/APPROVED, to: Order/DELIVERED, kind: transition, event: deliver }
+  - {
+      from: Order/APPROVED,
+      to: Order/CANCELLED,
+      kind: transition,
+      event: cancel,
+      when: ticket not accepted,
+    }
+  - { from: Order/DELIVERED, to: Order/end, kind: transition }
+  - { from: Order/REJECTED, to: Order/end, kind: transition }
+  - { from: Order/CANCELLED, to: Order/end, kind: transition }

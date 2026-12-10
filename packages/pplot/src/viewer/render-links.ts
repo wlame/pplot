@@ -5,8 +5,8 @@ import type { Viewport } from "../core/camera";
 import { inCentre, touchesCentre } from "../core/centre";
 import { type ScreenBox, moveClear } from "../core/clearance";
 import { type ArrowConfig, DEFAULT_CONFIG } from "../core/config";
-import { linkCaption } from "../core/conditions";
-import { clamp } from "../core/geometry";
+import { conditionOf, linkCaption } from "../core/conditions";
+import { clamp, symbolBox } from "../core/geometry";
 import {
   exitPoint,
   pointAlong,
@@ -57,6 +57,11 @@ export interface LinkFrame {
    * for an off-screen end slides along its edge until it is clear of them.
    */
   covered?: readonly ScreenBox[];
+  /**
+   * For a node drawn as a symbol (a pseudo-state), its shape: arrows then end at the symbol
+   * instead of the empty place around it. Null or absent for every other node.
+   */
+  symbolShape?: (ix: number) => string | null;
 }
 
 /** A label at the edge of the view that names an arrow end which is off screen. */
@@ -211,6 +216,35 @@ interface PlannedArrow {
   obstacles: Float64Array;
   related: boolean;
   hovered: boolean;
+  /** True for a loop from a card to itself. */
+  loop?: boolean;
+}
+
+/**
+ * The line of a loop from a card to itself: out of the top border near the right corner,
+ * around that corner, and back into the right border, where the head points in. It has
+ * right angles with rounded corners, like the other arrows; its size follows the card,
+ * within limits, so it stays small next to a large card.
+ *
+ * @returns The corner points, x and y in turn.
+ */
+export function selfLoop(left: number, top: number, width: number, height: number): number[] {
+  const size = clamp(Math.min(width, height) * 0.45, 14, 48);
+  const right = left + width;
+  const startX = Math.max(left + width / 2, right - size);
+  const endY = Math.min(top + height / 2, top + size);
+  return [
+    startX,
+    top,
+    startX,
+    top - size,
+    right + size,
+    top - size,
+    right + size,
+    endY,
+    right,
+    endY,
+  ];
 }
 
 const SIDE_NUMBER: Readonly<Record<Side, number>> = { right: 0, left: 1, bottom: 2, top: 3 };
@@ -292,12 +326,15 @@ export function drawLinks(
     entries.sort((a, b) => Number(emphasis.groups.has(a[0])) - Number(emphasis.groups.has(b[0])));
   }
 
-  const rectOf = (ix: number): [number, number, number, number] => [
-    placements.left[ix]!,
-    placements.top[ix]!,
-    placements.width[ix]!,
-    placements.height[ix]!,
-  ];
+  /** The box an arrow ends at: the card, or the symbol of a pseudo-state. */
+  const rectOf = (ix: number): [number, number, number, number] => {
+    const left = placements.left[ix]!;
+    const top = placements.top[ix]!;
+    const width = placements.width[ix]!;
+    const height = placements.height[ix]!;
+    const shape = frame.symbolShape?.(ix) ?? null;
+    return shape ? symbolBox(shape, left, top, width, height) : [left, top, width, height];
+  };
   const centreX = (ix: number) => placements.left[ix]! + placements.width[ix]! / 2;
   const centreY = (ix: number) => placements.top[ix]! + placements.height[ix]! / 2;
   const useRightAngles = frame.style !== "curved";
@@ -311,6 +348,8 @@ export function drawLinks(
   if (useRightAngles) {
     for (const [key, group] of entries) {
       const { from: a, to: b } = group;
+      // A loop from a card to itself has a fixed shape (see `selfLoop`).
+      if (a === b) continue;
       const sides = routeSides(rectOf(a), rectOf(b));
       if (!sides) continue;
       sidesOf.set(key, sides);
@@ -338,9 +377,10 @@ export function drawLinks(
     const side = sideKey % 4;
     const horizontalSide = side < 2;
     users.sort((u, v) => u.order - v.order || u.key - v.key || Number(u.isFrom) - Number(v.isFrom));
+    const [boxLeft, boxTop, boxWidth, boxHeight] = rectOf(node);
     const positions = spreadPorts(
-      horizontalSide ? placements.top[node]! : placements.left[node]!,
-      horizontalSide ? placements.height[node]! : placements.width[node]!,
+      horizontalSide ? boxTop : boxLeft,
+      horizontalSide ? boxHeight : boxWidth,
       users.length,
       arrows.portSpacing,
     );
@@ -391,6 +431,13 @@ export function drawLinks(
       hovered,
     };
 
+    if (a === b) {
+      plan.points = selfLoop(...rectOf(a));
+      plan.rightAngled = true;
+      plan.loop = true;
+      planned.push(plan);
+      continue;
+    }
     const sides = sidesOf.get(key);
     const route = sides
       ? routeOrthogonal(rectOf(a), rectOf(b), scratch, obstacleCount, 0, {
@@ -430,7 +477,7 @@ export function drawLinks(
   }
   // Middle pieces that would lie on each other move into lanes side by side.
   separateLanes(
-    planned.map((plan) => (plan.rightAngled ? plan.points : null)),
+    planned.map((plan) => (plan.rightAngled && !plan.loop ? plan.points : null)),
     arrows.laneSpacing,
   );
 
@@ -517,7 +564,9 @@ export function drawLinks(
     // An end that is off screen gets a label. For a right-angle route the label goes where
     // the line leaves the view; for a curve, where the straight way to the card leaves it.
     const visibleEnd = plan.visible.length - 2;
-    if (!placements.onScreen(b)) {
+    if (plan.loop) {
+      // A loop starts and ends at one card: there is no far end to label.
+    } else if (!placements.onScreen(b)) {
       if (plan.rightAngled) {
         offScreen.push([
           b,
@@ -569,7 +618,8 @@ export function drawLinks(
     const a = group.from;
     const b = group.to;
     // The caption. Without a focus only merge counts are shown, to keep the overview calm.
-    // The text label of a single link appears when the link belongs to the focus.
+    // The text label of a single link appears when the link belongs to the focus, or always
+    // when it has an event, a condition or an action.
     // The pill is placed on the part of the arrow that is on screen, so it stays readable
     // while the arrow's cards are outside the view.
     const visible = plan.visible;
@@ -591,7 +641,12 @@ export function drawLinks(
           ? `${kindName} ${group.count}`
           : `${group.count} links`
         : kindName;
-    const plain = group.count === 1 && related && own !== "" ? own : summary;
+    // A link with an event, a condition or an action says what makes it happen: that is
+    // the point of a state machine or a branching flow, so its caption is always shown.
+    const telling =
+      single !== undefined &&
+      (Boolean(single.event) || Boolean(single.action) || conditionOf(single) !== "");
+    const plain = group.count === 1 && own !== "" && (related || telling) ? own : summary;
     // An arrow that is a numbered step of the scenario in focus shows its number first.
     const numbered = related && group.marked && group.step > 0;
     const caption = numbered ? (plain === "" ? `${group.step}` : `${group.step}. ${plain}`) : plain;

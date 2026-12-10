@@ -41,3 +41,22 @@ export const CONTENT_RATIO = (CARD_RATIO * CONTENT_BOX.w) / CONTENT_BOX.h;
 export function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
+
+/** The size of a symbol (see `SYMBOL_SHAPES`), as a share of the smaller side of its place. */
+const SYMBOL_SHARE: Readonly<Record<string, number>> = { dot: 0.42, ring: 0.5, diamond: 0.86 };
+
+/**
+ * Where a symbol is drawn inside the place of its node: a square in the middle. The drawing
+ * and the arrows use the same box, so that arrows end at the symbol, not at the empty
+ * place around it.
+ */
+export function symbolBox(
+  shape: string,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): [x: number, y: number, w: number, h: number] {
+  const side = Math.min(width, height) * (SYMBOL_SHARE[shape] ?? 1);
+  return [left + (width - side) / 2, top + (height - side) / 2, side, side];
+}

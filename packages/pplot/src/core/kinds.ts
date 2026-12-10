@@ -43,6 +43,11 @@ export const BUILT_IN_KINDS: Readonly<Record<string, ResolvedKind>> = Object.fre
   network: kind("network", "circle", "gray", "tint"),
   host: kind("host", "diamond", "coral"),
   port: kind("port", "circle", "coral"),
+  // State machines: states, and the pseudo-states where a machine starts, ends or chooses.
+  state: kind("state", "circle", "blue", "card", "pill"),
+  initial: kind("initial", "circle", "gray", "card", "dot"),
+  final: kind("final", "ring", "gray", "card", "ring"),
+  choice: kind("choice", "diamond", "amber", "card", "diamond"),
 });
 
 /** The kind used for a container with a missing or unknown kind. */
@@ -57,6 +62,7 @@ export const MARKS: ReadonlySet<string> = new Set([
   "diamond",
   "triangle",
   "bar",
+  "ring",
 ]);
 export const TONES: ReadonlySet<string> = new Set([
   "teal",
@@ -74,7 +80,18 @@ export const SHAPES: ReadonlySet<string> = new Set([
   "document",
   "pill",
   "dashed",
+  "dot",
+  "ring",
+  "diamond",
 ]);
+
+/**
+ * Shapes that are drawn as a symbol in place of a card: the pseudo-states of a state
+ * machine. "dot" is a filled circle (where the machine starts), "ring" a circle with a dot
+ * (where it ends), "diamond" a choice. A symbol has no card around it, so arrows end at the
+ * symbol (`symbolBox`). It applies to leaves; a container keeps its card.
+ */
+export const SYMBOL_SHAPES: ReadonlySet<string> = new Set(["dot", "ring", "diamond"]);
 
 /**
  * Combines the built-in kinds with the kinds declared in a map.

@@ -147,11 +147,12 @@ export function validateMap(input: unknown): ValidationResult {
         return;
       }
     }
-    if (link.from === link.to || contains(link.from, link.to) || contains(link.to, link.from)) {
+    // A link from a node to itself is a loop; one to a node inside it has no sensible arrow.
+    if (link.from !== link.to && (contains(link.from, link.to) || contains(link.to, link.from))) {
       problems.push({
         severity: "warning",
         code: "link-not-drawable",
-        message: `Link ${linkIndex} from "${link.from}" to "${link.to}" joins a node with itself or with a node inside it. It is not drawn.`,
+        message: `Link ${linkIndex} from "${link.from}" to "${link.to}" joins a node with a node inside it. It is not drawn.`,
         linkIndex,
       });
     }

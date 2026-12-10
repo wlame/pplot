@@ -191,6 +191,21 @@ function drawCards(nodes: CompiledMap["nodes"]): FakeContext {
   return ctx;
 }
 
+test("pseudo-states are symbols: a dot, a ring, a diamond with its label, and no card", () => {
+  const ctx = drawCards([
+    n("start", { kind: "initial" }),
+    n("end", { kind: "final" }),
+    n("check", { kind: "choice", label: "paid?" }),
+  ]);
+  // No rounded card body: the background, the ground and the symbols only.
+  expect(ctx.calls.filter((c) => c.op === "roundRect")).toHaveLength(0);
+  // The dot is one circle; the ring is a circle and a dot; the diamond is a path of lines.
+  expect(ctx.calls.filter((c) => c.op === "arc").length).toBe(3);
+  expect(ctx.calls.some((c) => c.op === "fillText" && c.args[0] === "paid?")).toBe(true);
+  // Their ids are not written beside them.
+  expect(ctx.calls.some((c) => c.op === "fillText" && c.args[0] === "start")).toBe(false);
+});
+
 test("a database card has a lid, and a file card a folded corner and a type chip", () => {
   const database = drawCards([n("db", { kind: "database" }), n("plain")]);
   expect(database.calls.filter((c) => c.op === "ellipse")).toHaveLength(1);

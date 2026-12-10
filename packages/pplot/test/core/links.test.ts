@@ -64,7 +64,7 @@ function setup(map: CompiledMap, zoomInto?: string, factor = 1) {
   return { index, links, layout, camera, placements, groups, named };
 }
 
-test("links to itself, to an ancestor or to a descendant are not drawable", () => {
+test("links to an ancestor or a descendant are not drawable; a link to itself is a loop", () => {
   const map = shopMap();
   map.links = [
     { from: "a/b/d", to: "a/c" },
@@ -74,8 +74,8 @@ test("links to itself, to an ancestor or to a descendant are not drawable", () =
   ];
   const index = buildIndex(map);
   const table = buildLinks(index, map);
-  expect(table.count).toBe(1);
-  expect(Array.from(table.original)).toEqual([0]);
+  expect(table.count).toBe(2);
+  expect(Array.from(table.original)).toEqual([0, 2]);
   expect(isAncestorOrSelf(index, index.ixById.get("a")!, index.ixById.get("a/b/d")!)).toBe(true);
   expect(isAncestorOrSelf(index, index.ixById.get("a/c")!, index.ixById.get("a/b/d")!)).toBe(false);
   expect(isAncestorOrSelf(index, ROOT, 0)).toBe(true);
@@ -225,6 +225,32 @@ test("sibling links are merged per pair of children of the common container", ()
   expect(siblings.has(s2)).toBe(false);
 });
 
+test("a loop is grouped only while its node is what the reader sees", () => {
+  const map = twoServices();
+  map.links = [{ from: "s1/a", to: "s1/a" }];
+  const { index, links, layout } = setup(map);
+  const a = index.ixById.get("s1/a")!;
+  // Both services open: the loop is an arrow from s1/a to itself.
+  const open = new FramePlacements(index, layout);
+  open.begin(fitNode(index, layout, ROOT, VP), VP, {
+    openStart: 0.1,
+    openEnd: 0.2,
+    minOpenPx: 50,
+    maxOpenPx: 640,
+  });
+  expect([...groupLinks(index, links, open).values()].map((g) => [g.from, g.to])).toEqual([[a, a]]);
+  // Closed services: the loop is inside s1 and is not drawn, not even on s1. These
+  // settings open a container only when it is far larger than the view.
+  const closed = new FramePlacements(index, layout);
+  closed.begin(fitNode(index, layout, ROOT, VP), VP, {
+    openStart: 0.95,
+    openEnd: 0.99,
+    minOpenPx: 5000,
+    maxOpenPx: 6000,
+  });
+  expect(groupLinks(index, links, closed).size).toBe(0);
+});
+
 test("merged weights equal the sum of the links that are drawn", () => {
   fc.assert(
     fc.property(
@@ -243,8 +269,11 @@ test("merged weights equal the sum of the links that are drawn", () => {
         let merged = 0;
         for (const list of siblings.values()) for (const [, , weight] of list) merged += weight;
         let drawable = 0;
-        for (let i = 0; i < table.count; i++) drawable += table.weight[i]!;
-        // Every drawable link belongs to exactly one pair of siblings somewhere in the tree.
+        for (let i = 0; i < table.count; i++) {
+          // A loop joins a node with itself: it belongs to no pair of siblings.
+          if (table.from[i] !== table.to[i]) drawable += table.weight[i]!;
+        }
+        // Every other drawable link belongs to exactly one pair of siblings somewhere in the tree.
         expect(merged).toBe(drawable);
       },
     ),

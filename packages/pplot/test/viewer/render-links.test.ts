@@ -4,7 +4,8 @@ import { buildLinks, type FramePlacements, type LinkGroup } from "../../src/core
 import { buildIndex } from "../../src/core/tree";
 import type { CompiledMap } from "../../src/core/types";
 import { createRenderCaches } from "../../src/viewer/render";
-import { type ArrowShape, drawLinks } from "../../src/viewer/render-links";
+import { type ArrowShape, drawLinks, selfLoop } from "../../src/viewer/render-links";
+import { symbolBox } from "../../src/core/geometry";
 import { LIGHT_THEME } from "../../src/viewer/theme";
 import { n } from "../fixtures";
 import { fakeContext } from "./fake-context";
@@ -16,11 +17,19 @@ const VP = { width: 1000, height: 600 };
  * `2i + 1`; its weight is `weights[i]`. The placements are written by hand, so the test
  * controls exactly where every card is.
  */
-function drawPairs(rects: Array<[number, number, number, number]>, weights: number[]) {
+function drawPairs(
+  rects: Array<[number, number, number, number]>,
+  weights: number[],
+  options: { symbolShape?: (ix: number) => string | null; loops?: number[] } = {},
+) {
+  const loops = options.loops ?? [];
   const map: CompiledMap = {
     version: 1,
     nodes: rects.map((_, i) => n(`n${i}`)),
-    links: weights.map((weight, i) => ({ from: `n${2 * i}`, to: `n${2 * i + 1}`, weight })),
+    links: [
+      ...weights.map((weight, i) => ({ from: `n${2 * i}`, to: `n${2 * i + 1}`, weight })),
+      ...loops.map((ix) => ({ from: `n${ix}`, to: `n${ix}` })),
+    ],
   };
   const index = buildIndex(map);
   const links = buildLinks(index, map);
@@ -50,6 +59,20 @@ function drawPairs(rects: Array<[number, number, number, number]>, weights: numb
       },
     ]),
   );
+  loops.forEach((ix, i) => {
+    const key = weights.length + i;
+    groups.set(key, {
+      from: ix,
+      to: ix,
+      strength: 1,
+      weight: 1,
+      count: 1,
+      firstLink: key,
+      kind: -1,
+      marked: false,
+      step: 0,
+    });
+  });
   const shapes: ArrowShape[] = [];
   const ctx = fakeContext();
   drawLinks(
@@ -64,11 +87,39 @@ function drawPairs(rects: Array<[number, number, number, number]>, weights: numb
       theme: LIGHT_THEME,
       emphasis: null,
       shapes,
+      symbolShape: options.symbolShape,
     },
     createRenderCaches(),
   );
   return { shapes, ctx };
 }
+
+test("an arrow to a pseudo-state ends at its symbol, not at the empty place around it", () => {
+  const rects: Array<[number, number, number, number]> = [
+    [100, 250, 160, 100],
+    [500, 250, 160, 100],
+  ];
+  const plain = drawPairs(rects, [1]).shapes[0]!.points;
+  const toDot = drawPairs(rects, [1], { symbolShape: (ix) => (ix === 1 ? "dot" : null) }).shapes[0]!
+    .points;
+  // To a card, the arrow ends at the card's left border; to a dot, at the dot's left side.
+  expect(plain[plain.length - 2]).toBe(500);
+  const [dotLeft] = symbolBox("dot", ...rects[1]!);
+  expect(toDot[toDot.length - 2]).toBeCloseTo(dotLeft, 6);
+  expect(dotLeft).toBeGreaterThan(500);
+});
+
+test("a link from a card to itself is a loop around its top-right corner", () => {
+  const card: [number, number, number, number] = [400, 250, 160, 100];
+  const { shapes } = drawPairs([card, [100, 100, 80, 50]], [], { loops: [0] });
+  const points = shapes[0]!.points;
+  expect(points).toEqual(selfLoop(...card));
+  const right = card[0] + card[2];
+  // It leaves through the top border and comes back into the right border.
+  expect(points[1]).toBe(card[1]);
+  expect(points[points.length - 2]).toBe(right);
+  expect(Math.max(...points.filter((_, i) => i % 2 === 0))).toBeGreaterThan(right);
+});
 
 test("arrows in the centre of the view win over heavier arrows at its border", () => {
   const rects: Array<[number, number, number, number]> = [];

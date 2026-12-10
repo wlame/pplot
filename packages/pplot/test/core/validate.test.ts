@@ -64,13 +64,12 @@ test("link problems: unknown end is an error, undrawable link is a warning", () 
   m.links = [
     { from: "a", to: "zzz" },
     { from: "a", to: "a/b/d" },
-    { from: "e", to: "e" },
+    { from: "e", to: "e" }, // a loop: drawable
   ];
   const r = validateMap(m);
   expect(r.problems.map((p) => [p.severity, p.code, p.linkIndex])).toEqual([
     ["error", "unknown-link-end", 0],
     ["warning", "link-not-drawable", 1],
-    ["warning", "link-not-drawable", 2],
   ]);
 });
 

@@ -243,6 +243,7 @@ a tinted area, and the shape of the card. Built-in kinds:
 | Architecture | `service` (square, teal), `database` (circle, purple), `table` (bar, purple), `queue` (circle, amber), `topic` (bar, amber)  |
 | Code         | `module` (square, blue), `class` (diamond, blue), `function` (triangle, blue), `folder` (square, coral), `file` (bar, coral) |
 | Network      | `network` (circle, gray, tinted area), `host` (diamond, coral), `port` (circle, coral)                                       |
+| States       | `state` (circle, blue, pill), `initial` (a filled dot), `final` (a ring with a dot), `choice` (a diamond)                    |
 
 Some kinds have their own shape, so that they are recognised without reading:
 
@@ -253,6 +254,9 @@ Some kinds have their own shape, so that they are recognised without reading:
 | `document` | `file`         | A folded corner, and a chip with the file type ("TS", "SQL") in place of the mark. |
 | `pill`     | `topic`        | Strongly rounded corners, like a pipe that messages flow through.                  |
 | `dashed`   | `external`     | A dashed border: the thing is outside the system.                                  |
+| `dot`      | `initial`      | No card: a filled dot, where a state machine starts.                               |
+| `ring`     | `final`        | No card: a ring with a dot inside, where a state machine ends.                     |
+| `diamond`  | `choice`       | No card: a diamond with its label inside, where one event leads to several states. |
 | `card`     | all others     | A plain card.                                                                      |
 
 The file type of a `file` comes from the extension of its label (`app.ts`, `schema.sql`,
@@ -346,6 +350,35 @@ Rules:
   container whose children are linked this way, the children are placed as a flow that
   follows the arrows (section 8). So links between classes also arrange their services.
   `weight` makes a link count more, both for the layout and for the merged arrow.
+
+### State machines
+
+A state machine is a container of states (`kind: state`) with transitions between them
+(`kind: transition`). Three fields of a link make a transition complete, and its arrow
+reads `event [when] / action`:
+
+```yaml
+links:
+  - {
+      from: Order/NEW,
+      to: Order/PAID,
+      kind: transition,
+      event: pay,
+      when: amount > 0,
+      action: reserve(),
+    }
+  - { from: Order/PAID, to: Order/PAID, kind: transition, event: revise } # stays: a loop
+```
+
+- `event` is what triggers the transition; `when` is its guard (a condition the reader can
+  pick, as above); `action` is what it does.
+- A link from a state to itself is drawn as a loop at the card's corner.
+- `initial`, `final` and `choice` are drawn as symbols (a dot, a ring, a diamond) instead
+  of cards, and arrows end at the symbol. Give a `choice` a short question as its `label`;
+  its outgoing transitions carry the answers in `when`.
+- A composite state is a state with children; parallel regions are lanes inside it.
+
+Recipe 11 is a complete example.
 
 What the reader does with links: hovering an arrow shows its label; clicking it lists every
 link behind it with protocol, description and payload; clicking a card lists its incoming

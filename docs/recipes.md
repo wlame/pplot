@@ -25,7 +25,7 @@ perspective per recipe (guide, section 7): "Overview", one per scenario with
 | Which events exist and who reacts       | 8      | the tree of recipe 1, with topics  | publishes, consumes     |
 | Who owns what, and how it is doing      | 9      | area → service                     | calls                   |
 | What a change or migration alters       | 10     | the system, plus what is added     | tagged current, target  |
-| Which states a thing goes through       | 11     | entity → state                     | transition              |
+| Which states a thing goes through       | 11     | entity → state, initial, final     | transition with events  |
 | The system in its context, C4 style     | 12     | context → containers → components  | uses, calls             |
 | Which data goes where, in which case    | 13     | flow → stage (lane) → step, store  | with `when` conditions  |
 
@@ -708,49 +708,72 @@ links:
 
 ## 11. Lifecycle of an entity (a state machine)
 
-**Reader's question:** which states can this thing be in, and what moves it from one to the
-next.
+**Reader's question:** which states can this thing be in, what moves it from one to the
+next, and in which case.
 
 - **Tree:** the entity as a container (for example the `Order` class or aggregate), with
-  one child per state. Give states a kind of their own, so that they look different from
-  code: `state: { extends: group, mark: circle, tone: blue, shape: pill }`.
-- **Links:** `transition` from state to state, with the event or command as `label`
-  ("PaymentAuthorized") and the guard, if any, in `description`.
-- **Layout:** the transitions make a flow from the first state to the final ones. Write
-  the states in the order of the usual path; that order breaks ties.
-- **Tags:** `final` for end states; a scenario for the usual path, with its transitions as
-  steps, so the reader can follow it in order.
+  one child per state (`kind: state`), one `initial` where the machine starts, `final` for
+  each end, and a `choice` where one event leads to different states. A state with states
+  inside is a composite state: give it children. Parallel regions are lanes.
+- **Links:** `kind: transition` from state to state, with `event` (what triggers it),
+  `when` (the guard) and `action` (what it does). The arrow reads
+  `pay [amount > 0] / reserve()`. A transition that stays in its state is a link from the
+  state to itself, drawn as a loop. The reader can pick each guard in the map key.
+- **Layout:** the transitions make a flow from the start to the ends. Write the states in
+  the order of the usual path; that order breaks ties.
+- **Tags:** a scenario for the usual path, with its transitions as steps, so the reader can
+  follow it in order.
 - **Evidence:** the enum of states and the methods that change it, a state-machine
   library's definition, the database column and the code that writes it.
 - **Mistakes to avoid:** states as `fields` (transitions need nodes); one link per method
-  when several methods cause the same transition; a state that no code ever sets.
+  when several methods cause the same transition; a state that no code ever sets; a guard
+  written in `label` (it is then not a condition the reader can pick).
 
 ```yaml
 pplot: 1
 title: Lifecycle of an order
-kinds:
-  state: { extends: group, mark: circle, tone: blue, shape: pill }
 nodes:
   - id: Order
     kind: class
     summary: An order from approval pending to delivered or cancelled.
     children:
+      - { id: start, kind: initial }
       - { id: APPROVAL_PENDING, kind: state }
+      - { id: checked, kind: choice, label: paid? }
       - { id: APPROVED, kind: state }
-      - { id: DELIVERED, kind: state, tags: [final] }
-      - { id: REJECTED, kind: state, tags: [final] }
-      - { id: CANCELLED, kind: state, tags: [final] }
+      - { id: DELIVERED, kind: state }
+      - { id: REJECTED, kind: state }
+      - { id: CANCELLED, kind: state }
+      - { id: end, kind: final }
 links:
-  - { from: Order/APPROVAL_PENDING, to: Order/APPROVED, kind: transition, label: approve() }
-  - { from: Order/APPROVAL_PENDING, to: Order/REJECTED, kind: transition, label: reject() }
-  - { from: Order/APPROVED, to: Order/DELIVERED, kind: transition, label: deliver() }
+  - { from: Order/start, to: Order/APPROVAL_PENDING, kind: transition, event: create }
+  - { from: Order/APPROVAL_PENDING, to: Order/checked, kind: transition, event: authorize }
+  - {
+      from: Order/checked,
+      to: Order/APPROVED,
+      kind: transition,
+      when: authorized,
+      action: notify(),
+    }
+  - { from: Order/checked, to: Order/REJECTED, kind: transition, when: declined }
+  - {
+      from: Order/APPROVED,
+      to: Order/APPROVED,
+      kind: transition,
+      event: revise,
+      action: recalculate(),
+    }
+  - { from: Order/APPROVED, to: Order/DELIVERED, kind: transition, event: deliver }
   - {
       from: Order/APPROVED,
       to: Order/CANCELLED,
       kind: transition,
-      label: cancel(),
-      description: Only before the kitchen accepts the ticket.,
+      event: cancel,
+      when: ticket not accepted,
     }
+  - { from: Order/DELIVERED, to: Order/end, kind: transition }
+  - { from: Order/REJECTED, to: Order/end, kind: transition }
+  - { from: Order/CANCELLED, to: Order/end, kind: transition }
 ```
 
 ## 12. System context and the C4 levels
