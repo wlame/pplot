@@ -620,14 +620,40 @@ layout: { lanes: [edge, services, data] } # the order of the lanes
 layout: { lanes: [Sources, Ingest, Store], flow: forward } # lanes are stages; links go forward
 ```
 
-- `strategy` is `grid`, `layered` (the flow) or `lanes`; the automatic choice is almost
-  always right. A host page can add strategies of its own (`registerLayout` in the
+- `strategy` is `grid`, `layered` (the flow), `lanes` or `tree`; the automatic choice is
+  almost always right. `tree` is never chosen by itself: write it for a hierarchy that is
+  written as links (below). A host page can add strategies of its own (`registerLayout` in the
   package's API) and name them here.
 - `columns` applies to a grid only. `direction` applies to a flow and to lanes.
 - **The top level takes no hints:** there is no node to write them on. The top-level nodes
   are laid out like the children of any container (a grid, a flow, or lanes in the order
   of first use). To control them, put them into one `area` and give the hints to it; that
   is also the usual design (the system as one area, things outside it beside it).
+
+### Trees
+
+When the children of a container form a hierarchy through their links (who reports to whom,
+which class extends which, which decision leads to which), `layout: { strategy: tree }`
+draws it as a tree: every child below its parent, each parent centred over its children,
+several roots side by side.
+
+```yaml
+nodes:
+  - id: model
+    layout: { strategy: tree, direction: up } # links point from the child to the parent
+    children:
+      - { id: Animal, kind: class }
+      - { id: Dog, kind: class }
+      - { id: Cat, kind: class }
+links:
+  - { from: model/Dog, to: model/Animal, kind: extends }
+  - { from: model/Cat, to: model/Animal, kind: extends }
+```
+
+- A link from A to B makes A the parent of B. With `direction: up` the links point from the
+  child to the parent (`extends`, `reports to`); the parent is still on top.
+- `direction: right` grows the tree from the left to the right.
+- A node keeps its first parent; other links to it are drawn as arrows but are not branches.
 
 ### Lanes
 

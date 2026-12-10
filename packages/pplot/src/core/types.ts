@@ -16,8 +16,11 @@ export type NodeId = string;
 export interface LayoutHints {
   /** Name of a registered layout strategy, for example "grid". */
   strategy?: string;
-  /** Main flow direction, used by link-aware strategies. */
-  direction?: "right" | "down";
+  /**
+   * Main flow direction, used by link-aware strategies. "up" is for the tree strategy: its
+   * links point from the child to the parent, and the parent is still drawn on top.
+   */
+  direction?: "right" | "down" | "up";
   /** Fixed number of columns for the grid strategy. */
   columns?: number;
   /** The order of the lanes, for the lanes strategy. Lanes that are not listed follow. */

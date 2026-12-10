@@ -631,12 +631,12 @@
           "properties": {
             "strategy": {
               "type": "string",
-              "description": "The layout: \"grid\", \"layered\" or \"lanes\", or a strategy a page registered."
+              "description": "The layout: \"grid\", \"layered\", \"lanes\" or \"tree\", or a strategy a page registered."
             },
             "direction": {
               "type": "string",
-              "enum": ["right", "down"],
-              "description": "The main direction of the flow or of the lanes."
+              "enum": ["right", "down", "up"],
+              "description": "The main direction of the flow or of the lanes. \"up\": for a tree whose links point to the parent."
             },
             "columns": {
               "type": "integer",

@@ -18,6 +18,7 @@ export * from "./outline";
 export * from "./layout/compute";
 export { chooseColumnCount, gridLayout } from "./layout/grid";
 export * from "./layout/lanes";
+export { treeLayout, treeParents } from "./layout/tree";
 export { layeredLayout } from "./layout/layered";
 export * from "./layout/registry";
 export * from "./layout/strategy";

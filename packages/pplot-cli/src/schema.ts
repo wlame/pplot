@@ -125,8 +125,13 @@ const linkKind = record("The look of the arrows of one link kind.", {
 });
 
 const layoutHints = record("Hints for the layout of the children of this container.", {
-  strategy: text('The layout: "grid", "layered" or "lanes", or a strategy a page registered.'),
-  direction: choice(["right", "down"], "The main direction of the flow or of the lanes."),
+  strategy: text(
+    'The layout: "grid", "layered", "lanes" or "tree", or a strategy a page registered.',
+  ),
+  direction: choice(
+    ["right", "down", "up"],
+    'The main direction of the flow or of the lanes. "up": for a tree whose links point to the parent.',
+  ),
   columns: { type: "integer", minimum: 1, description: "A fixed number of grid columns." },
   lanes: listOf(
     { type: ["string", "number"] },

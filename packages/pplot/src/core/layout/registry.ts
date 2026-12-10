@@ -9,11 +9,13 @@ import { gridLayout } from "./grid";
 import { lanesLayout } from "./lanes";
 import { layeredLayout } from "./layered";
 import type { LayoutStrategy } from "./strategy";
+import { treeLayout } from "./tree";
 
 const strategies = new Map<string, LayoutStrategy>([
   ["grid", gridLayout],
   ["layered", layeredLayout],
   ["lanes", lanesLayout],
+  ["tree", treeLayout],
 ]);
 
 /** Makes a strategy available under a name. A later registration replaces an earlier one. */

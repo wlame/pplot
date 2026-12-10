@@ -28,6 +28,7 @@ perspective per recipe (guide, section 7): "Overview", one per scenario with
 | Which states a thing goes through       | 11     | entity → state, initial, final     | transition with events  |
 | The system in its context, C4 style     | 12     | context → containers → components  | uses, calls             |
 | Which data goes where, in which case    | 13     | flow → stage (lane) → step, store  | with `when` conditions  |
+| A hierarchy: classes, teams, decisions  | 14     | container with `strategy: tree`    | extends, reports to     |
 
 ## 1. Service architecture
 
@@ -889,3 +890,48 @@ links:
 
 The demo's "Order pipeline" sample is a larger version, with three conditions and their
 perspectives.
+
+## 14. A hierarchy as a tree
+
+**Reader's question:** what is above what: which class extends which, who reports to whom,
+which question leads to which.
+
+- **Tree of the map:** one container for the hierarchy, with
+  `layout: { strategy: tree }`. Its children are the members of the hierarchy; the links
+  between them are the branches.
+- **Links:** one kind for the branches: `extends`, `implements`, `reports-to`, `leads-to`.
+  When the links point from the child to the parent (as `extends` does), add
+  `direction: up`, so the parent is still drawn on top. Use `linkKinds` to give the branches
+  a quiet look (`extends: { head: open }`).
+- **More than one parent:** a node keeps its first parent as its branch; other links to it
+  stay ordinary arrows. Write the main parent first.
+- **Views:** the outline (`O`) shows the containment; this layout shows the hierarchy of
+  the links. A perspective with `only: [extends]` hides every other kind.
+- **Evidence:** the `extends` and `implements` clauses, the organisation chart, the
+  decision table.
+- **Mistakes to avoid:** a tree layout for links that are not a hierarchy (calls, data
+  flows: use the default flow); every class of a codebase in one tree (keep 3 to 20 members).
+
+```yaml
+pplot: 1
+title: Payment methods
+linkKinds:
+  extends: { head: open }
+nodes:
+  - id: payments
+    kind: module
+    layout: { strategy: tree, direction: up }
+    children:
+      - { id: PaymentMethod, kind: class, summary: Charges and refunds. }
+      - { id: Card, kind: class }
+      - { id: Wallet, kind: class }
+      - { id: BankTransfer, kind: class }
+      - { id: CreditCard, kind: class }
+      - { id: DebitCard, kind: class }
+links:
+  - { from: payments/Card, to: payments/PaymentMethod, kind: extends }
+  - { from: payments/Wallet, to: payments/PaymentMethod, kind: extends }
+  - { from: payments/BankTransfer, to: payments/PaymentMethod, kind: extends }
+  - { from: payments/CreditCard, to: payments/Card, kind: extends }
+  - { from: payments/DebitCard, to: payments/Card, kind: extends }
+```

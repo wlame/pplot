@@ -146,6 +146,8 @@ complete map in the docs against the source schema.
   children of one container in its own units; `computeLayout` fits the result into the
   container without stretching. `grid` is used without links between the children,
   `layered` with them, and `lanes` when children have a `lane` (`core/layout/lanes.ts`).
+  `tree` (`core/layout/tree.ts`) is only used when written: it turns the sibling links
+  into branches (`treeParents`) and centres each parent over its children.
   A layout stores only the rectangles of the cards, so the lane bands are worked out from
   them when drawing (`laneBands`); the strategy returns one extra rectangle, the room it
   needs, so that the title strips of the lanes fit into the container.

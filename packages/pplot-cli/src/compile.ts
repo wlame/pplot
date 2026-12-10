@@ -333,7 +333,9 @@ export function compileMap(
           .map(String);
       }
       if (typeof strategy === "string") hints.strategy = strategy;
-      if (direction === "right" || direction === "down") hints.direction = direction;
+      if (direction === "right" || direction === "down" || direction === "up") {
+        hints.direction = direction;
+      }
       if (source.layout.flow === "forward") hints.flow = "forward";
       if (typeof columns === "number") hints.columns = columns;
       node.layout = hints;
