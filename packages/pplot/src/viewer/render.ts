@@ -205,6 +205,12 @@ function drawMark(ctx: Ctx2D, shape: MarkShape, x: number, y: number, size: numb
     ctx.lineTo(x + size, y + size);
     ctx.lineTo(x, y + size);
     ctx.closePath();
+  } else if (shape === "person") {
+    // A head and the line of the shoulders.
+    ctx.arc(x + half, y + size * 0.27, size * 0.24, 0, Math.PI * 2);
+    ctx.moveTo(x, y + size);
+    ctx.ellipse(x + half, y + size, half, size * 0.46, 0, Math.PI, Math.PI * 2);
+    ctx.closePath();
   } else if (shape === "ring") {
     // A dot inside a circle. The space between them stays empty ("evenodd").
     ctx.arc(x + half, y + half, half, 0, Math.PI * 2);

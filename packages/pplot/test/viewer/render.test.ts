@@ -191,6 +191,12 @@ function drawCards(nodes: CompiledMap["nodes"]): FakeContext {
   return ctx;
 }
 
+test("a person has a mark of a head and shoulders", () => {
+  const ctx = drawCards([n("customer", { kind: "person" })]);
+  // The head is a circle, the shoulders half an ellipse.
+  expect(ctx.calls.some((c) => c.op === "ellipse" && c.args[5] === Math.PI)).toBe(true);
+});
+
 test("pseudo-states are symbols: a dot, a ring, a diamond with its label, and no card", () => {
   const ctx = drawCards([
     n("start", { kind: "initial" }),

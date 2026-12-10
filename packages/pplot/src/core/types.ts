@@ -190,7 +190,7 @@ export interface PerspectiveDef {
 }
 
 /** Shape of the small mark drawn next to a card's label. */
-export type MarkShape = "square" | "circle" | "diamond" | "triangle" | "bar" | "ring";
+export type MarkShape = "square" | "circle" | "diamond" | "triangle" | "bar" | "ring" | "person";
 
 /** Named colour of a mark. The theme maps a tone to a real colour. */
 export type Tone = "teal" | "amber" | "purple" | "blue" | "coral" | "gray";

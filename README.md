@@ -265,8 +265,8 @@ Rules:
   single link with `async: true` is dashed with an open head.
 - Built-in kinds: `group`, `area`, `service`, `database`, `table`, `queue`, `topic`,
   `module`, `class`, `function`, `external`, `note`, `folder`, `file`, `network`, `host`,
-  `port`, and for state machines `state`, `initial`, `final`, `choice` (the last three are
-  drawn as a dot, a ring and a diamond). A custom kind sets `extends`, `mark` (`square`, `circle`, `diamond`, `triangle`,
+  `port`, for state machines `state`, `initial`, `final`, `choice` (the last three are
+  drawn as a dot, a ring and a diamond), and for the C4 model `person` and `system`. A custom kind sets `extends`, `mark` (`square`, `circle`, `diamond`, `triangle`,
   `bar`), `tone` (`teal`, `amber`, `purple`, `blue`, `coral`, `gray`) and `surface`
   (`card`, `tint`).
 - There are no coordinates. A container whose children are linked is laid out in layers

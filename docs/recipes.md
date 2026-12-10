@@ -793,8 +793,10 @@ In pplot they are not four diagrams but four zoom levels of one map:
 | Components | the children of a container: modules, controllers, repositories   |
 | Code       | the children of a component: classes and functions, where needed  |
 
-- **Tree:** at the top level, the system (`area`), the people who use it (a kind `person`)
-  and the external systems (`external`). Keep the top level to 3 to 8 nodes.
+- **Tree:** at the top level, the system (`system`), the people who use it (`person`) and
+  the external systems (`external`). Keep the top level to 3 to 8 nodes. Inside the system,
+  C4's containers are `service`, `database` and `queue`; inside a container, its components
+  are `module` and `class`. Put the technology in `subtitle` ("Java, Spring").
 - **Links:** `uses` with a `label` that says what for ("places orders"). Draw the links
   between the most specific nodes you know: they are merged into context-level arrows at
   the top and split up again as the reader zooms in.
@@ -808,17 +810,20 @@ In pplot they are not four diagrams but four zoom levels of one map:
 ```yaml
 pplot: 1
 title: Food delivery, in context
-kinds:
-  person: { extends: external, mark: circle, tone: teal }
 nodes:
   - { id: customer, kind: person, summary: Orders food from restaurants. }
   - { id: courier, kind: person, summary: Picks up and delivers orders. }
   - id: delivery
-    kind: area
+    kind: system
     label: Food delivery system
     summary: Takes orders, passes them to restaurants and couriers, and charges customers.
     children:
-      - { id: web, kind: service, summary: The customer's web and mobile front end. }
+      - {
+          id: web,
+          kind: service,
+          subtitle: React,
+          summary: The customer's web and mobile front end.,
+        }
       - { id: orders, kind: service, summary: Takes and tracks orders. }
       - { id: dispatch, kind: service, summary: Assigns couriers. }
       - { id: orders-db, kind: database }

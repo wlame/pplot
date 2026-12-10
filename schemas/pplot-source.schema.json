@@ -941,7 +941,7 @@
         },
         "mark": {
           "type": "string",
-          "enum": ["square", "circle", "diamond", "triangle", "bar", "ring"],
+          "enum": ["square", "circle", "diamond", "triangle", "bar", "ring", "person"],
           "description": "The small mark before the title."
         },
         "tone": {

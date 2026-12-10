@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { BUILT_IN_KINDS, kindOf, resolveKinds } from "../../src/core/kinds";
 import { n } from "../fixtures";
 
-test("built-in table has the twenty-one kinds", () => {
+test("built-in table has the twenty-three kinds", () => {
   expect(Object.keys(BUILT_IN_KINDS).sort()).toEqual([
     "area",
     "choice",
@@ -19,13 +19,21 @@ test("built-in table has the twenty-one kinds", () => {
     "module",
     "network",
     "note",
+    "person",
     "port",
     "queue",
     "service",
     "state",
+    "system",
     "table",
     "topic",
   ]);
+});
+
+test("every built-in kind differs from every other in mark, tone or surface", () => {
+  // The map key tells kinds apart by these three; colour alone is never enough.
+  const looks = Object.values(BUILT_IN_KINDS).map((k) => `${k.mark} ${k.tone} ${k.surface}`);
+  expect(new Set(looks).size).toBe(looks.length);
 });
 
 test("every built-in kind has a distinct mark and tone pair or a distinct surface", () => {

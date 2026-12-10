@@ -48,6 +48,10 @@ export const BUILT_IN_KINDS: Readonly<Record<string, ResolvedKind>> = Object.fre
   initial: kind("initial", "circle", "gray", "card", "dot"),
   final: kind("final", "ring", "gray", "card", "ring"),
   choice: kind("choice", "diamond", "amber", "card", "diamond"),
+  // The C4 model: the people who use a system, and the software system as an area. Its
+  // containers and components are services, databases, modules and classes.
+  person: kind("person", "person", "blue", "card", "pill"),
+  system: kind("system", "square", "blue", "tint"),
 });
 
 /** The kind used for a container with a missing or unknown kind. */
@@ -63,6 +67,7 @@ export const MARKS: ReadonlySet<string> = new Set([
   "triangle",
   "bar",
   "ring",
+  "person",
 ]);
 export const TONES: ReadonlySet<string> = new Set([
   "teal",

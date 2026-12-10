@@ -246,6 +246,7 @@ const MARK_SYMBOLS: Readonly<Record<MarkShape, string>> = {
   triangle: "▲",
   bar: "▬",
   ring: "◎",
+  person: "♟",
 };
 
 /**

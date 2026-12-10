@@ -246,6 +246,7 @@ a tinted area, and the shape of the card. Built-in kinds:
 | Code         | `module` (square, blue), `class` (diamond, blue), `function` (triangle, blue), `folder` (square, coral), `file` (bar, coral) |
 | Network      | `network` (circle, gray, tinted area), `host` (diamond, coral), `port` (circle, coral)                                       |
 | States       | `state` (circle, blue, pill), `initial` (a filled dot), `final` (a ring with a dot), `choice` (a diamond)                    |
+| C4           | `person` (a person, blue, pill), `system` (square, blue, tinted area)                                                        |
 
 Some kinds have their own shape, so that they are recognised without reading:
 
