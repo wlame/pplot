@@ -1,0 +1,103 @@
+# yaml-language-server: $schema=../../schemas/pplot-source.schema.json
+pplot: 1
+title: Food delivery, from context to deployment
+perspectives:
+  - id: context
+    label: Context
+    description: Who uses the system, and which other systems it depends on.
+  - id: data
+    label: Order data
+    description: The tables of the orders database and how many rows refer to each other.
+    focus: delivery/orders-db
+  - id: deployment
+    label: Deployment
+    description: Where the containers run in production.
+    focus: production
+nodes:
+  - { id: customer, kind: person, summary: Orders food from restaurants. }
+  - { id: courier, kind: person, summary: Picks up and delivers orders. }
+  - id: delivery
+    kind: system
+    label: Food delivery system
+    summary: Takes orders, passes them to restaurants and couriers, and charges customers.
+    children:
+      - { id: web, kind: service, subtitle: React, summary: The customer's web front end. }
+      - id: orders
+        kind: service
+        subtitle: Java · Spring
+        summary: Takes and tracks orders.
+        owner: Orders team
+      - id: dispatch
+        kind: service
+        subtitle: Go
+        summary: Assigns couriers to orders.
+        owner: Logistics team
+      - id: orders-db
+        kind: database
+        label: Orders database
+        summary: The orders and their lines.
+        children:
+          - { id: customers, kind: table, fields: { id: uuid, name: text } }
+          - { id: orders, kind: table, fields: { id: uuid, customer_id: uuid, total: numeric } }
+          - id: order_lines
+            kind: table
+            fields: { order_id: uuid, dish_id: uuid, quantity: int }
+          - { id: dishes, kind: table, fields: { id: uuid, name: text, price: numeric } }
+  - { id: payments, kind: external, label: Payment provider, summary: Charges cards. }
+  - id: production
+    kind: area
+    label: Production (eu-west-1)
+    summary: The cloud account where the system runs.
+    children:
+      - id: node-a
+        kind: host
+        label: Node A
+        badge: m5.large
+        children:
+          - { id: web-1, instanceOf: delivery/web }
+          - { id: orders-1, instanceOf: delivery/orders, status: ok }
+      - id: node-b
+        kind: host
+        label: Node B
+        badge: m5.large
+        children:
+          - { id: orders-2, instanceOf: delivery/orders, status: warn }
+          - { id: dispatch-1, instanceOf: delivery/dispatch, status: ok }
+      - id: rds
+        kind: host
+        label: Managed PostgreSQL
+        children:
+          - { id: orders-db, instanceOf: delivery/orders-db }
+links:
+  # The design: what uses what.
+  - { from: customer, to: delivery/web, kind: uses, label: places orders }
+  - { from: courier, to: delivery/dispatch, kind: uses, label: accepts deliveries }
+  - { from: delivery/web, to: delivery/orders, kind: calls, protocol: HTTP }
+  - { from: delivery/orders, to: delivery/orders-db/orders, kind: writes }
+  - { from: delivery/orders, to: delivery/dispatch, kind: calls, protocol: gRPC }
+  - { from: delivery/orders, to: payments, kind: uses, label: charges the customer }
+  # The data model: references between tables, with how many rows on each end.
+  - from: delivery/orders-db/orders
+    to: delivery/orders-db/customers
+    kind: references
+    label: customer_id
+    fromEnd: "0..*"
+    toEnd: "1"
+  - from: delivery/orders-db/order_lines
+    to: delivery/orders-db/orders
+    kind: references
+    label: order_id
+    fromEnd: "1..*"
+    toEnd: "1"
+  - from: delivery/orders-db/order_lines
+    to: delivery/orders-db/dishes
+    kind: references
+    label: dish_id
+    fromEnd: "0..*"
+    toEnd: "1"
+  # The running system: which copy talks to which.
+  - { from: production/node-a/web-1, to: production/node-a/orders-1, kind: calls, protocol: HTTP }
+  - { from: production/node-a/web-1, to: production/node-b/orders-2, kind: calls, protocol: HTTP }
+  - { from: production/node-a/orders-1, to: production/rds/orders-db, kind: connects }
+  - { from: production/node-b/orders-2, to: production/rds/orders-db, kind: connects }
+  - { from: production/node-b/orders-2, to: production/node-b/dispatch-1, kind: calls }

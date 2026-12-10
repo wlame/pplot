@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schemas/pplot-source.schema.json
+pplot: 1
+title: Engineering organisation and error classes
+nodes:
+  - id: org
+    label: Engineering
+    summary: Who reports to whom. The links point from a manager to a report.
+    layout: { strategy: tree }
+    children:
+      - { id: cto, kind: person, label: CTO }
+      - { id: platform, kind: person, label: Head of platform }
+      - { id: product, kind: person, label: Head of product engineering }
+      - { id: sre, kind: person, label: SRE lead }
+      - { id: infra, kind: person, label: Infrastructure lead }
+      - { id: orders, kind: person, label: Orders lead, owner: Orders team }
+      - { id: dispatch, kind: person, label: Dispatch lead, owner: Logistics team }
+      - { id: payments, kind: person, label: Payments lead }
+  - id: errors
+    label: Error classes
+    summary: >-
+      Which class extends which. The links point from the child to the parent, as in code,
+      so the layout is told that they go up.
+    layout: { strategy: tree, direction: up }
+    children:
+      - { id: Exception, kind: class }
+      - { id: DomainError, kind: class }
+      - { id: InfrastructureError, kind: class }
+      - { id: OrderNotFound, kind: class }
+      - { id: PaymentDeclined, kind: class }
+      - { id: Timeout, kind: class }
+      - { id: ConnectionLost, kind: class }
+links:
+  - { from: org/cto, to: org/platform, kind: manages }
+  - { from: org/cto, to: org/product, kind: manages }
+  - { from: org/platform, to: org/sre, kind: manages }
+  - { from: org/platform, to: org/infra, kind: manages }
+  - { from: org/product, to: org/orders, kind: manages }
+  - { from: org/product, to: org/dispatch, kind: manages }
+  - { from: org/product, to: org/payments, kind: manages }
+  - { from: errors/DomainError, to: errors/Exception, kind: extends }
+  - { from: errors/InfrastructureError, to: errors/Exception, kind: extends }
+  - { from: errors/OrderNotFound, to: errors/DomainError, kind: extends }
+  - { from: errors/PaymentDeclined, to: errors/DomainError, kind: extends }
+  - { from: errors/Timeout, to: errors/InfrastructureError, kind: extends }
+  - { from: errors/ConnectionLost, to: errors/InfrastructureError, kind: extends }
