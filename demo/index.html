@@ -45,6 +45,7 @@
       }
       h1 { font-size: 16px; font-weight: 600; margin: 0; }
       header p { margin: 0; color: var(--pplot-text-muted, var(--page-text-muted)); }
+      header a { margin-inline-start: auto; color: inherit; }
       select {
         font: inherit; padding: 3px 6px; color: inherit; border-radius: 6px;
         border: 1px solid var(--pplot-border, var(--page-border));
@@ -74,7 +75,8 @@
         --pplot-ground: none;
       }
     </style>
-    <script type="module" src="/dist/define.js"></script>
+    <!-- Relative addresses only: the page also works below a folder, as on GitHub Pages. -->
+    <script type="module" src="dist/define.js"></script>
   </head>
   <body>
     <header>
@@ -82,6 +84,7 @@
       <label>Map <select id="maps"></select></label>
       <label>Theme <select id="themes"></select></label>
       <p>Scroll to zoom. Drag to move. Double-click to fly into an item. Click to see its links.</p>
+      <a href="https://github.com/wlame/pplot">Source and documentation</a>
     </header>
     <pplot-map id="map"></pplot-map>
     <script type="module">
@@ -92,15 +95,12 @@
       //
       // Reload, Back and a pasted link all rebuild the same view.
 
-      /** The maps this page offers. A map named in the URL must be one of these. */
-      const MAPS = [
-        { file: "samples/ftgo.json", name: "FTGO application (294 items)" },
-        { file: "samples/shop.json", name: "Online shop (25 items)" },
-        { file: "samples/order-pipeline.json", name: "Order pipeline: stages and conditions" },
-        { file: "samples/order-lifecycle.json", name: "Order lifecycle: a state machine" },
-        { file: "samples/food-delivery.json", name: "Food delivery: C4, data model, deployment" },
-        { file: "samples/engineering-org.json", name: "Engineering organisation: trees" },
-      ];
+      /**
+       * The maps this page offers: `{ file, name, group }` each. A map named in the URL must
+       * be one of these. The list is made from the sample folders and from the recipes of
+       * the documentation (scripts/demo-maps.ts), so the page itself names no map.
+       */
+      const MAPS = await (await fetch("maps.json")).json();
       /**
        * The themes this page offers. `look` is the element's "theme" attribute; `style` is a
        * class of this page that sets the --pplot-* variables (see the stylesheet above). Both
@@ -117,7 +117,16 @@
 
       const map = document.getElementById("map");
       const picker = document.getElementById("maps");
-      for (const entry of MAPS) picker.append(new Option(entry.name, entry.file));
+      // One heading per group of maps, in the order of the list.
+      for (const entry of MAPS) {
+        let group = [...picker.children].find((child) => child.label === entry.group);
+        if (!group) {
+          group = document.createElement("optgroup");
+          group.label = entry.group;
+          picker.append(group);
+        }
+        group.append(new Option(entry.name, entry.file));
+      }
       const themePicker = document.getElementById("themes");
       for (const entry of THEMES) themePicker.append(new Option(entry.name, entry.id));
 

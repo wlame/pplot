@@ -1,0 +1,455 @@
+# yaml-language-server: $schema=../../schemas/pplot-source.schema.json
+# A tour of what a pplot map can show. Each top-level area shows one group of features, and
+# the summary of a card says what to try.
+pplot: 1
+title: Feature tour
+kinds:
+  saga: { extends: class, mark: triangle, tone: purple }
+  view: { extends: table, tone: teal }
+linkKinds:
+  publishes: { line: dashed, head: open }
+  depends: { line: dotted, head: none }
+perspectives:
+  - id: start
+    label: "Tour: the whole map"
+    description: Six areas, one per group of features. Double-click an area to fly into it.
+  - id: cards
+    label: 1. Cards
+    description: Every built-in kind, and what a card can show.
+    focus: cards
+    arrows: none
+  - id: arrows
+    label: 2. Arrows
+    description: Looks, labels at the ends, loops, merged arrows, and the way around a card.
+    focus: arrows
+  - id: layouts
+    label: 3. Layouts
+    description: Grid, flow, lanes and trees.
+    focus: layouts
+  - id: order
+    label: "4. A process: place an order"
+    description: Only the arrows of one process, numbered in their order.
+    tags: [process/place-order]
+    arrows: processes
+    focus: shop
+  - id: order-sequence
+    label: 4. The same process as a sequence
+    description: The steps as a sequence diagram, with blocks, returns and messages.
+    tags: [process/place-order]
+    sequence: true
+  - id: large
+    label: 4. Only large orders
+    description: The links that are used when an order is large (a condition).
+    when: [total > 1000]
+    focus: shop
+  - id: states
+    label: 5. A state machine
+    description: States, events, conditions and actions.
+    focus: states
+  - id: running
+    label: 6. Where things run
+    description: Copies of the services on their hosts.
+    focus: running
+  - id: structure
+    label: Structure only
+    description: No arrows. Select a card to see its own.
+    arrows: none
+tags:
+  - id: process
+    label: Processes
+    description: Paths through the shop. Choose one in the bar at the top.
+    children:
+      - id: place-order
+        label: Place an order
+        description: From the page to the stock, the payment and the mail.
+        steps:
+          - { from: shop/web, to: shop/api, kind: calls, label: POST /orders, returns: order id }
+          - block: loop
+            label: for each item
+            steps:
+              - { from: shop/api, to: shop/stock, kind: calls, label: reserve, returns: reserved }
+          - block: alternative
+            branches:
+              - label: the payment is authorized
+                steps:
+                  - from: shop/api
+                    to: shop/payments
+                    kind: calls
+                    label: charge
+                    returns: authorized
+                  - from: shop/api
+                    to: shop/events/orders
+                    kind: publishes
+                    label: OrderPlaced
+                    async: true
+              - label: the payment is declined
+                steps:
+                  - { from: shop/api, to: shop/stock, kind: calls, label: release }
+          - from: shop/events/orders
+            to: shop/mail
+            kind: publishes
+            label: send receipt
+            async: true
+      - id: refund
+        label: Refund
+        description: Money goes back to the customer.
+        steps:
+          - { from: shop/web, to: shop/api, kind: calls, label: POST /refunds }
+          - { from: shop/api, to: shop/payments, kind: calls, label: refund }
+  - id: team
+    label: Teams
+    children:
+      - { id: orders, label: Orders team }
+      - { id: platform, label: Platform team }
+nodes:
+  - id: guide
+    kind: note
+    label: How to use this map
+    summary: >-
+      Scroll to zoom and drag to move. Double-click a card to fly into it. Press ? for all
+      keys, O for the outline, M for the map key, A for the arrow modes, and [ or ] to step
+      through the processes. The menu "Perspective" has one entry per stop of this tour.
+
+  # ---- 1. Cards ---------------------------------------------------------------------
+  - id: cards
+    kind: area
+    label: 1. Cards
+    summary: Every built-in kind, and what a card can show.
+    children:
+      - id: general
+        label: General kinds
+        layout: { strategy: grid, columns: 2 }
+        children:
+          - { id: group, kind: group, summary: The default for a container. }
+          - { id: area, kind: area, summary: A tinted background. }
+          - { id: external, kind: external, summary: Outside the system. }
+          - { id: note, kind: note, summary: A remark for the reader. }
+      - id: systems
+        label: Kinds for systems
+        layout: { strategy: grid, columns: 4 }
+        children:
+          - { id: person, kind: person }
+          - { id: system, kind: system }
+          - { id: service, kind: service }
+          - { id: database, kind: database }
+          - { id: table, kind: table, fields: { id: uuid, name: text } }
+          - { id: queue, kind: queue }
+          - { id: topic, kind: topic }
+          - { id: saga, kind: saga, label: a kind of your own, summary: "kinds: saga" }
+      - id: code
+        label: Kinds for code
+        layout: { strategy: grid, columns: 3 }
+        children:
+          - { id: module, kind: module }
+          - { id: class, kind: class }
+          - { id: function, kind: function }
+          - { id: folder, kind: folder }
+          - { id: app.ts, kind: file }
+          - { id: schema.sql, kind: file }
+          - { id: Dockerfile, kind: file }
+          - { id: notes, kind: file, icon: md, summary: "icon: md" }
+      - id: network
+        label: Kinds for networks
+        layout: { strategy: grid, columns: 3 }
+        children:
+          - { id: network, kind: network }
+          - { id: host, kind: host }
+          - { id: port, kind: port }
+      - id: shows
+        label: What a card shows
+        summary: Zoom in. A card shows more as it grows.
+        layout: { strategy: grid, columns: 4 }
+        children:
+          - id: status-ok
+            kind: service
+            label: "status: ok"
+            status: ok
+            summary: A dot after the title. It stays visible on a small card.
+          - { id: status-warn, kind: service, label: "status: warn", status: warn }
+          - { id: status-error, kind: service, label: "status: error", status: error }
+          - { id: status-off, kind: service, label: "status: off", status: "off" }
+          - id: owner
+            kind: service
+            label: owner
+            owner: { name: Orders team, url: "https://example.com/teams/orders" }
+            tags: [team/orders]
+            summary: A chip with initials. Select the card for the name and the link.
+          - id: badge
+            kind: service
+            label: badge
+            badge: v2.4
+            badgeTone: amber
+            subtitle: "subtitle: Java · Spring"
+            summary: A short value beside the title, and one quiet line under it.
+          - id: bar
+            kind: module
+            label: bar
+            bar:
+              - { value: 14, tone: teal, label: passed }
+              - { value: 3, tone: amber, label: flaky }
+              - { value: 1, tone: coral, label: failed }
+            summary: A proportion. Point at the card to read the parts.
+          - id: stats
+            kind: service
+            label: stats
+            stats: { endpoints: 12, replicas: 3 }
+            summary: Counters in the footer.
+          - id: fields
+            kind: table
+            label: fields
+            fields: { id: uuid, customer_id: uuid, total: numeric, placed_at: timestamp }
+          - id: columns
+            kind: view
+            label: a kind that extends table
+            fields: ["order_id: uuid", "items: int"]
+          - id: details
+            kind: class
+            label: doc and url
+            summary: Select this card. The panel shows a longer text and a link.
+            doc: |
+              A longer text for the detail panel.
+              It keeps its line breaks.
+            url: https://example.com/docs/details
+          - id: weight
+            kind: service
+            label: "weight: 3"
+            weight: 3
+            summary: A card that is larger on purpose.
+
+  # ---- 2. Arrows --------------------------------------------------------------------
+  - id: arrows
+    kind: area
+    label: 2. Arrows
+    summary: Looks, labels at the ends, loops, merged arrows, and the way around a card.
+    children:
+      - id: looks
+        label: The look of a link kind
+        summary: "linkKinds: publishes is dashed with an open head, depends is dotted."
+        children:
+          - { id: caller, kind: service }
+          - { id: callee, kind: service }
+          - { id: sender, kind: service }
+          - { id: events, kind: topic }
+          - { id: library, kind: module }
+          - { id: worker, kind: service, summary: A link to itself is a loop. }
+      - id: ends
+        label: Labels at the ends
+        summary: "fromEnd and toEnd: how many rows refer to how many."
+        children:
+          - { id: orders, kind: table, fields: { id: uuid, customer_id: uuid } }
+          - { id: customers, kind: table, fields: { id: uuid, name: text } }
+      - id: details
+        label: What a link carries
+        summary: Click the arrow. The panel shows the protocol, a comment and a payload.
+        children:
+          - { id: client, kind: service }
+          - { id: server, kind: service }
+      - id: merged
+        label: Merged arrows
+        summary: Three links are one arrow with a count. Zoom in and they split up.
+        children:
+          - id: left
+            kind: service
+            children:
+              - { id: a, kind: class }
+              - { id: b, kind: class }
+              - { id: c, kind: class }
+          - id: right
+            kind: service
+            children:
+              - { id: x, kind: class }
+              - { id: y, kind: class }
+      - id: around
+        label: The way around a card
+        summary: The arrow from first to last goes around the card between them.
+        layout: { strategy: grid, columns: 3 }
+        children:
+          - { id: first, kind: service }
+          - { id: between, kind: service, summary: In the way. }
+          - { id: last, kind: service }
+
+  # ---- 3. Layouts -------------------------------------------------------------------
+  - id: layouts
+    kind: area
+    label: 3. Layouts
+    summary: Each container arranges its own children.
+    children:
+      - id: grid
+        label: Grid
+        summary: Without links, a grid in the written order.
+        children:
+          - { id: one, kind: module }
+          - { id: two, kind: module }
+          - { id: three, kind: module }
+          - { id: four, kind: module }
+          - { id: five, kind: module }
+          - { id: six, kind: module }
+      - id: flow
+        label: Flow
+        summary: With links, layers that follow the arrows.
+        children:
+          - { id: source, kind: service }
+          - { id: parse, kind: function }
+          - { id: check, kind: function }
+          - { id: store, kind: database }
+          - { id: report, kind: service }
+      - id: lanes
+        label: Lanes
+        summary: "lane: one named band per stage. flow: forward warns about a link that goes back."
+        layout: { lanes: [Edge, Services, Data], flow: forward }
+        children:
+          - { id: gateway, kind: service, lane: Edge }
+          - { id: orders, kind: service, lane: Services }
+          - { id: billing, kind: service, lane: Services }
+          - { id: orders-db, kind: database, lane: Data }
+          - { id: billing-db, kind: database, lane: Data }
+      - id: tree
+        label: Tree
+        summary: "strategy: tree. Each parent stands over its children."
+        layout: { strategy: tree }
+        children:
+          - { id: lead, kind: person }
+          - { id: backend, kind: person }
+          - { id: frontend, kind: person }
+          - { id: api, kind: person }
+          - { id: data, kind: person }
+          - { id: web, kind: person }
+      - id: tree-up
+        label: Tree, links pointing up
+        summary: "direction: up. The links go from the child to the parent, as in code."
+        layout: { strategy: tree, direction: up }
+        children:
+          - { id: Error, kind: class }
+          - { id: DomainError, kind: class }
+          - { id: NotFound, kind: class }
+          - { id: Declined, kind: class }
+
+  # ---- 4. Processes -----------------------------------------------------------------
+  - id: shop
+    kind: system
+    label: 4. Processes
+    summary: >-
+      A small shop. Choose a process in the bar at the top, set "Processes only", and press
+      S for the sequence. In the map key, choose the condition "total > 1000".
+    children:
+      - { id: web, kind: service, subtitle: React, tags: [team/orders] }
+      - id: api
+        kind: service
+        subtitle: Java · Spring
+        owner: Orders team
+        status: ok
+        tags: [team/orders]
+        summary: Takes orders and runs their steps.
+      - { id: stock, kind: service, subtitle: Go, tags: [team/orders] }
+      - { id: payments, kind: external, label: Payment provider }
+      - id: events
+        kind: queue
+        label: Message broker
+        tags: [team/platform]
+        children:
+          - { id: orders, kind: topic }
+          - { id: audit, kind: topic }
+      - { id: mail, kind: service, tags: [team/platform] }
+      - { id: review, kind: service, label: Manual review, tags: [team/orders] }
+      - id: db
+        kind: database
+        label: Orders database
+        children:
+          - { id: orders, kind: table, fields: { id: uuid, total: numeric } }
+          - { id: order_lines, kind: table, fields: { order_id: uuid, quantity: int } }
+
+  # ---- 5. A state machine -----------------------------------------------------------
+  - id: states
+    kind: class
+    label: 5. A state machine
+    summary: The life of an order. Events, [conditions] and / actions are on the arrows.
+    children:
+      - { id: start, kind: initial }
+      - { id: PENDING, kind: state, summary: Waits for the payment. }
+      - { id: paid, kind: choice, label: paid? }
+      - { id: APPROVED, kind: state }
+      - { id: REJECTED, kind: state }
+      - { id: end, kind: final }
+
+  # ---- 6. Where things run ----------------------------------------------------------
+  - id: running
+    kind: area
+    label: 6. Where things run
+    summary: >-
+      Copies of the services of area 4 (instanceOf). Select a copy: the panel leads to its
+      original, and the original lists its copies.
+    children:
+      - id: host-a
+        kind: host
+        badge: eu-west
+        children:
+          - { id: api-1, instanceOf: shop/api }
+          - { id: stock-1, instanceOf: shop/stock }
+      - id: host-b
+        kind: host
+        badge: eu-north
+        children:
+          - { id: api-2, instanceOf: shop/api, status: warn }
+          - { id: mail-1, instanceOf: shop/mail }
+links:
+  # 2. Arrows
+  - { from: arrows/looks/caller, to: arrows/looks/callee, kind: calls, label: a plain call }
+  - { from: arrows/looks/sender, to: arrows/looks/events, kind: publishes, label: a message }
+  - { from: arrows/looks/callee, to: arrows/looks/library, kind: depends }
+  - { from: arrows/looks/worker, to: arrows/looks/worker, kind: calls, label: retry }
+  - from: arrows/ends/orders
+    to: arrows/ends/customers
+    kind: references
+    label: customer_id
+    fromEnd: "0..*"
+    toEnd: "1"
+  - from: arrows/details/client
+    to: arrows/details/server
+    kind: calls
+    label: POST /orders
+    protocol: HTTP
+    description: Creates an order. The answer is the id of the new order.
+    payload: { customer: 42, items: [{ dish: 7, quantity: 2 }] }
+  - { from: arrows/merged/left/a, to: arrows/merged/right/x, kind: calls }
+  - { from: arrows/merged/left/b, to: arrows/merged/right/x, kind: calls }
+  - { from: arrows/merged/left/c, to: arrows/merged/right/y, kind: calls }
+  - { from: arrows/around/first, to: arrows/around/last, kind: calls }
+  # 3. Layouts
+  - { from: layouts/flow/source, to: layouts/flow/parse }
+  - { from: layouts/flow/parse, to: layouts/flow/check }
+  - { from: layouts/flow/check, to: layouts/flow/store }
+  - { from: layouts/flow/check, to: layouts/flow/report }
+  - { from: layouts/lanes/gateway, to: layouts/lanes/orders, kind: calls }
+  - { from: layouts/lanes/gateway, to: layouts/lanes/billing, kind: calls }
+  - { from: layouts/lanes/orders, to: layouts/lanes/orders-db, kind: writes }
+  - { from: layouts/lanes/billing, to: layouts/lanes/billing-db, kind: writes }
+  - { from: layouts/tree/lead, to: layouts/tree/backend, kind: manages }
+  - { from: layouts/tree/lead, to: layouts/tree/frontend, kind: manages }
+  - { from: layouts/tree/backend, to: layouts/tree/api, kind: manages }
+  - { from: layouts/tree/backend, to: layouts/tree/data, kind: manages }
+  - { from: layouts/tree/frontend, to: layouts/tree/web, kind: manages }
+  - { from: layouts/tree-up/DomainError, to: layouts/tree-up/Error, kind: extends }
+  - { from: layouts/tree-up/NotFound, to: layouts/tree-up/DomainError, kind: extends }
+  - { from: layouts/tree-up/Declined, to: layouts/tree-up/DomainError, kind: extends }
+  # 4. Processes: the links that belong to no process, and two with a condition
+  - { from: shop/api, to: shop/db/orders, kind: writes }
+  - { from: shop/api, to: shop/db/order_lines, kind: writes }
+  - { from: shop/stock, to: shop/db/order_lines, kind: reads }
+  - { from: shop/api, to: shop/review, kind: calls, label: ask for a review, when: total > 1000 }
+  - { from: shop/api, to: shop/events/audit, kind: publishes, async: true, when: total > 1000 }
+  # 5. A state machine
+  - { from: states/start, to: states/PENDING, kind: transition, event: place }
+  - { from: states/PENDING, to: states/paid, kind: transition, event: authorize }
+  - { from: states/paid, to: states/APPROVED, kind: transition, when: authorized, action: notify() }
+  - { from: states/paid, to: states/REJECTED, kind: transition, when: declined, action: refund() }
+  - from: states/APPROVED
+    to: states/APPROVED
+    kind: transition
+    event: revise
+    action: recalculate()
+  - { from: states/APPROVED, to: states/end, kind: transition, event: deliver }
+  - { from: states/REJECTED, to: states/end, kind: transition }
+  # 6. Where things run
+  - { from: running/host-a/api-1, to: running/host-a/stock-1, kind: calls }
+  - { from: running/host-b/api-2, to: running/host-a/stock-1, kind: calls }
+  - { from: running/host-b/api-2, to: running/host-b/mail-1, kind: calls }

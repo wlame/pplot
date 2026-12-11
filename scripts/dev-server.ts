@@ -2,16 +2,16 @@
  * Development server for the demo page.
  *
  *   /dist/index.js, /dist/define.js   bundled from source on every request
- *   /samples/<name>.json              compiled on every request from samples/<name>/pplot.yaml,
- *                                     when that folder exists
+ *   /maps.json                        the list of the demo's maps (see demo-maps.ts)
+ *   /samples/<name>.json              a map of that list, compiled on every request: a
+ *                                     folder in samples/, or a recipe of docs/recipes.md
  *   everything else                   static files from demo/
  *
  * Run it through `just dev`, which executes it inside Docker and restarts it on change.
  */
-import { existsSync } from "node:fs";
 import { resolve, sep } from "node:path";
-import { folderHost } from "../packages/pplot-cli/src/cli";
-import { compileMap, formatProblems } from "../packages/pplot-cli/src/compile";
+import { formatProblems } from "../packages/pplot-cli/src/compile";
+import { demoMapEntries, demoMaps } from "./demo-maps";
 
 const DEMO_ROOT = resolve("demo");
 const SOURCE_ROOT = resolve("packages/pplot/src");
@@ -20,7 +20,6 @@ const BUNDLES: Readonly<Record<string, string>> = {
   "/dist/index.js": `${SOURCE_ROOT}/index.ts`,
   "/dist/define.js": `${SOURCE_ROOT}/define.ts`,
 };
-const SOURCES_ROOT = resolve("samples");
 /** A request for a compiled sample map: only plain names are accepted. */
 const SAMPLE_PATH = /^\/samples\/([A-Za-z0-9_-]+)\.json$/;
 const DEFAULT_PORT = 5173;
@@ -45,13 +44,14 @@ async function serveBundle(entry: string): Promise<Response> {
 }
 
 /**
- * Compiles a map from samples/<name>/ and serves the result. Returns null when there is no
- * such source folder, so that the caller can fall back to a static file.
+ * Compiles a map of the demo and serves the result. Returns null when the demo has no map
+ * of that name, so that the caller can fall back to a static file. The list is made anew
+ * for every request, so a change to a sample or a recipe shows after a reload.
  */
 function serveCompiledSample(name: string): Response | null {
-  const folder = resolve(SOURCES_ROOT, name);
-  if (!existsSync(resolve(folder, "pplot.yaml"))) return null;
-  const result = compileMap("pplot.yaml", folderHost(folder));
+  const entry = demoMaps().find((map) => map.id === name);
+  if (!entry) return null;
+  const result = entry.load();
   if (result.problems.length > 0) console.warn(`${name}:\n${formatProblems(result.problems)}`);
   if (!result.map) {
     return new Response(formatProblems(result.problems), {
@@ -87,6 +87,11 @@ export function startDevServer(options: { port: number }): { port: number; stop(
       const { pathname } = new URL(request.url);
       const entry = BUNDLES[pathname];
       if (entry) return serveBundle(entry);
+      if (pathname === "/maps.json") {
+        return Response.json(demoMapEntries(demoMaps()), {
+          headers: { "cache-control": "no-store" },
+        });
+      }
       const sample = SAMPLE_PATH.exec(pathname);
       const compiled = sample ? serveCompiledSample(sample[1]!) : null;
       return compiled ?? serveStatic(pathname);

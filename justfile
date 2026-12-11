@@ -112,6 +112,17 @@ dev:
     docker rm --force pplot-dev >/dev/null 2>&1 || true
     exec docker run --rm --init --name=pplot-dev -p 127.0.0.1:{{port}}:{{port}} -v "$PWD:/app" -w /app {{bun_image}} bun --watch scripts/dev-server.ts
 
+# Build the demo as a static site in out/site: the files that GitHub Pages serves
+site:
+    just _bun run scripts/build-site.ts out/site
+
+# Build the static site and serve it at http://localhost:5174/pplot/, as GitHub Pages does
+site-serve: site
+    #!/usr/bin/env bash
+    set -euo pipefail
+    docker rm --force pplot-site >/dev/null 2>&1 || true
+    exec docker run --rm --init --name=pplot-site -p 127.0.0.1:5174:5174 -v "$PWD:/app" -w /app {{bun_image}} bun scripts/serve-site.ts out/site
+
 # ---- Release --------------------------------------------------------------
 
 # Build the Docker image of the pplot command, tagged pplot:<version> and pplot:local

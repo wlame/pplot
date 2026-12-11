@@ -224,6 +224,14 @@ not install one.
 - The dev server compiles `samples/<name>/pplot.yaml` on each request for
   `/samples/<name>.json`. Restart `just dev` after changing `scripts/dev-server.ts`; file
   watching through the Docker mount is unreliable on macOS.
+- The demo's maps are one list, made by `scripts/demo-maps.ts`: the folders of `samples/`,
+  the compiled files in `demo/samples/`, and the complete map of every recipe in
+  `docs/recipes.md` (`recipe-<n>`). The dev server serves it as `/maps.json` and the page
+  builds its menu from it, so the page names no map. `samples/feature-tour/` shows every
+  feature once; add a new feature to it. `just site` (`scripts/build-site.ts`) writes the
+  demo as plain files into `out/site`, and `.github/workflows/pages.yml` publishes them to
+  GitHub Pages on a push to `main`. The page uses relative addresses only, because Pages
+  serves it below `/pplot/`; `just site-serve` serves it the same way for a check.
 
 ## Principles the project follows
 

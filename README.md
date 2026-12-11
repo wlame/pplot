@@ -29,8 +29,23 @@ just deps
 just dev
 ```
 
-Then open <http://localhost:5173>. The demo shows two maps: a small online shop, and the
-FTGO example application (294 items, 189 links) in `samples/ftgo/`.
+Then open <http://localhost:5173>. The menu "Map" at the top lists the maps of the demo:
+
+- **Systems:** the FTGO example application (294 items, 189 links) in `samples/ftgo/`, a
+  food delivery system from its context down to its deployment, and a small online shop.
+- **Start here:** the feature tour (`samples/feature-tour/`). Each of its six areas shows
+  one group of features, and the summary of a card says what to try. The menu
+  "Perspective" has one entry per stop of the tour.
+- **Diagram types:** the complete map of every recipe in [docs/recipes.md](docs/recipes.md),
+  one per kind of diagram: architecture, call graph, data flow, sequence, data model,
+  network, codebase, events, ownership and health, a change, a state machine, C4 context,
+  a pipeline with conditions, and a tree.
+- **More examples:** the other folders in `samples/`.
+
+The same demo is published as a static site on GitHub Pages
+(<https://wlame.github.io/pplot/>) by `.github/workflows/pages.yml` on every push to
+`main`. `just site` builds that site into `out/site`, and `just site-serve` serves it at
+<http://localhost:5174/pplot/>, below a folder as GitHub Pages does.
 
 - Scroll to zoom, drag to move, double-click to fly into an item.
 - Click an item to highlight its links and open the detail panel.
@@ -104,6 +119,8 @@ panel is ordinary page content.
 ```bash
 just            # list every recipe
 just dev        # serve the demo at http://localhost:5173
+just site       # build the demo as a static site in out/site (what GitHub Pages serves)
+just site-serve # build it and serve it at http://localhost:5174/pplot/
 just ci         # format check, lint, type-check, tests, build
 just check      # ci plus the coverage gate
 just build      # bundle the viewer into packages/pplot/dist with type declarations
@@ -563,7 +580,9 @@ node's `url` becomes a link only when it is a web address.
   camera math, level of detail, links). It is tested without a browser.
 - `packages/pplot/src/viewer/`: the browser layer (drawing, input, the element).
 - `packages/pplot-cli/`: the compiler. It needs the Bun runtime.
-- `samples/`: map sources. `demo/`: the demo page. `scripts/`: build and dev server.
+- `samples/`: map sources. `demo/`: the demo page. `scripts/`: build, dev server, and the
+  static demo site. A new folder in `samples/` and a new recipe in `docs/recipes.md` are
+  in the demo's menu without further changes (`scripts/demo-maps.ts`).
 
 The FTGO sample describes the
 [FTGO application](https://github.com/microservices-patterns/ftgo-application)
