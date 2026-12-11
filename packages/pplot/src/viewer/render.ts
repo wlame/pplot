@@ -9,6 +9,7 @@ import { DEFAULT_CONFIG, type TextConfig } from "../core/config";
 import {
   childVisibility,
   type DetailSettings,
+  FRAME_OPENNESS,
   MIN_VISIBLE_ALPHA,
   walkDetail,
 } from "../core/detail";
@@ -113,8 +114,6 @@ const DIMMED_NODE_ALPHA = 0.35;
 const FRAME_FADE_FROM = 0.6;
 /** What is left of the border of a fully open plain container. */
 const OPEN_BORDER_ALPHA = 0.35;
-/** From this openness on, a container counts as a frame and is drawn below the arrows. */
-const FRAME_OPENNESS = 0.5;
 const MAX_CORNER_RADIUS = 10;
 const SELECTED_LINE_WIDTH = 2;
 /** Corner radius of a "pill" card, as a share of its height. */

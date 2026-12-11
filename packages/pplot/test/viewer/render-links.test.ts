@@ -4,7 +4,13 @@ import { buildLinks, type FramePlacements, type LinkGroup } from "../../src/core
 import { buildIndex } from "../../src/core/tree";
 import type { CompiledMap, MapLink } from "../../src/core/types";
 import { createRenderCaches } from "../../src/viewer/render";
-import { type ArrowShape, drawLinks, selfLoop } from "../../src/viewer/render-links";
+import {
+  type ArrowShape,
+  drawHiddenParts,
+  drawLinks,
+  type HiddenPart,
+  selfLoop,
+} from "../../src/viewer/render-links";
 import { symbolBox } from "../../src/core/geometry";
 import { type LinkStyle, readLinkKinds } from "../../src/core/link-kinds";
 import { LIGHT_THEME } from "../../src/viewer/theme";
@@ -54,6 +60,8 @@ function drawPairs(
     presence: new Float64Array(rects.length).fill(1),
     ensure: () => {},
     onScreen: () => true,
+    // Every node of these tests is a closed card.
+    cardsInView: () => rects.map((_, i) => i),
   } as unknown as FramePlacements;
   const groups = new Map<number, LinkGroup>(
     weights.map((weight, i) => [
@@ -86,6 +94,7 @@ function drawPairs(
     });
   });
   const shapes: ArrowShape[] = [];
+  const hidden: HiddenPart[] = [];
   const ctx = fakeContext();
   drawLinks(
     ctx,
@@ -99,12 +108,13 @@ function drawPairs(
       theme: LIGHT_THEME,
       emphasis: null,
       shapes,
+      hidden,
       symbolShape: options.symbolShape,
       linkStyles: options.linkStyles,
     },
     createRenderCaches(),
   );
-  return { shapes, ctx };
+  return { shapes, hidden, ctx };
 }
 
 test("an arrow to a pseudo-state ends at its symbol, not at the empty place around it", () => {
@@ -191,4 +201,58 @@ test("arrows in the centre of the view win over heavier arrows at its border", (
   expect(shapes.length).toBe(DEFAULT_CONFIG.arrows.maxQuiet);
   const drawn = new Set(shapes.map((shape) => shape.key));
   for (let key = 50; key < 55; key++) expect(drawn.has(key)).toBe(true);
+});
+
+test("the part of an arrow behind a card that is not its end is recorded", () => {
+  // Two cards at one height, and a third card between them, in the way of the straight line.
+  const { shapes, hidden } = drawPairs(
+    [
+      [100, 250, 160, 100],
+      [700, 250, 160, 100],
+      [400, 200, 120, 200],
+    ],
+    [1],
+  );
+  expect(shapes[0]!.points).toEqual([260, 300, 700, 300]);
+  // The part inside the third card, a pixel inside its border. Not the two ends.
+  expect(hidden).toEqual([
+    { x0: 401, y0: 300, x1: 519, y1: 300, alpha: 0.45, lineWidth: 1, related: false },
+  ]);
+});
+
+test("an arrow with a free way has no hidden part", () => {
+  const { hidden } = drawPairs(
+    [
+      [100, 250, 160, 100],
+      [700, 250, 160, 100],
+      [400, 400, 120, 100],
+    ],
+    [1],
+  );
+  expect(hidden).toEqual([]);
+});
+
+test("hidden parts are drawn dashed and fainter than the arrow, and not at all with opacity 0", () => {
+  const part: HiddenPart = {
+    x0: 10,
+    y0: 20,
+    x1: 90,
+    y1: 20,
+    alpha: 0.5,
+    lineWidth: 2,
+    related: true,
+  };
+  const ctx = fakeContext();
+  drawHiddenParts(ctx, [part], LIGHT_THEME);
+  const ops = ctx.calls.map((call) => [call.op, ...call.args]);
+  expect(ops).toContainEqual(["setLineDash", [3, 4]]);
+  expect(ops).toContainEqual(["set globalAlpha", 0.5 * DEFAULT_CONFIG.arrows.hiddenOpacity]);
+  expect(ops).toContainEqual(["set strokeStyle", LIGHT_THEME.accent]);
+  expect(ops).toContainEqual(["moveTo", 10, 20]);
+  expect(ops).toContainEqual(["lineTo", 90, 20]);
+  // The dash pattern does not stay on the context for what is drawn next.
+  expect(ops.filter((op) => op[0] === "setLineDash").at(-1)).toEqual(["setLineDash", []]);
+  const off = fakeContext();
+  drawHiddenParts(off, [part], LIGHT_THEME, { ...DEFAULT_CONFIG.arrows, hiddenOpacity: 0 });
+  expect(off.calls).toEqual([]);
 });

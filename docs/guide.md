@@ -834,6 +834,8 @@ arrows:
   quietOpacity: 0.45
   # Opacity of arrows outside the focus. Range 0 to 1.
   dimmedOpacity: 0.12
+  # Opacity of the part of an arrow behind a card, as a share of the arrow's own; 0 hides it. Range 0 to 1.
+  hiddenOpacity: 0.8
   # Corner radius of right-angle arrows (px). Range 0 to 40.
   cornerRadius: 8
   # Distance between arrow ends on one side of a card (px). Range 2 to 40.
@@ -924,6 +926,11 @@ to the rows it is linked with, with the number of links. A link into a folded co
 to that container's row. The filter field keeps only the items whose name contains the text,
 with the path to them. Write the children of a container in a meaningful order: the outline,
 like the map, keeps it.
+
+Arrows are drawn below the cards, so that no arrow covers the text of a card. Where an arrow
+passes behind a card that is not one of its two ends, that part is drawn again over the
+card as a faint dashed line. The reader then sees an arrow that passes behind the card, not
+one that starts or ends there (`arrows.hiddenOpacity`; 0 switches it off).
 
 When an arrow leads to something off screen, a label at the edge of the view names its far
 end ("→ billing"); a click on the label flies there. With a focus, only the labels of the

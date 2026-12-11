@@ -100,6 +100,17 @@ test("links that the arrow mode leaves out take no part in a merged arrow", () =
   ]);
 });
 
+test("the cards of a frame are the closed nodes in view; an open container gives its children", () => {
+  const ids = (s: ReturnType<typeof setup>) =>
+    [...s.placements.cardsInView()].map((ix) => s.index.nodes[ix]!.id).sort();
+  // Zoomed out, both services are closed cards.
+  expect(ids(setup(twoServices(), "s1", 0.55))).toEqual(["s1", "s2"]);
+  // With s1 open, its classes are the cards, and s1 itself is a frame below the arrows.
+  const map = twoServices();
+  map.nodes[4]!.weight = 0.3;
+  expect(ids(setup(map))).toEqual(["s1/a", "s1/b", "s1/c", "s2"]);
+});
+
 test("with one service open, its side shows the classes and the other side stays merged", () => {
   const far = setup(twoServices(), "s1", 0.55);
   const p = nodePlacement(far.camera, far.index, far.layout, far.index.ixById.get("s1")!);

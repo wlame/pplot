@@ -91,7 +91,15 @@ import { ProcessBar } from "./process-bar";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
 import { sequenceSvg } from "./sequence-export";
 import { buildSequenceView, describeSequence, SVG_NS, sequenceCss } from "./sequence-view";
-import { type ArrowShape, arrowAt, drawLinks, type EdgeLabel, edgeLabelAt } from "./render-links";
+import {
+  type ArrowShape,
+  arrowAt,
+  drawHiddenParts,
+  drawLinks,
+  type EdgeLabel,
+  edgeLabelAt,
+  type HiddenPart,
+} from "./render-links";
 import { TreeMirror, VISUALLY_HIDDEN } from "./mirror";
 import { observeSurface } from "./surface";
 import { LIGHT_THEME, readTheme, type Theme, type ThemeMode, themeCss } from "./theme";
@@ -780,6 +788,8 @@ export class PplotMapElement extends BaseElement {
   #arrowShapes: ArrowShape[] = [];
   /** The labels of off-screen arrow ends of the last frame, for hit testing. */
   #edgeLabels: EdgeLabel[] = [];
+  /** The parts of arrows that lie behind cards in the current frame, drawn over the cards. */
+  #hiddenParts: HiddenPart[] = [];
   #hovered: number | null = null;
   #flight: ActiveFlight | null = null;
   /** A view to restore as soon as the element has data and a size. */
@@ -3295,6 +3305,7 @@ export class PplotMapElement extends BaseElement {
     this.#hoveredArrow = null;
     this.#arrowShapes.length = 0;
     this.#edgeLabels.length = 0;
+    this.#hiddenParts.length = 0;
     this.#cursor = null;
     this.#mirror.clear();
     this.#hiddenKinds = new Set();
@@ -3422,6 +3433,7 @@ export class PplotMapElement extends BaseElement {
         shapes: this.#arrowShapes,
         style: this.getAttribute("link-style") === "curved" ? "curved" : "orthogonal",
         edgeLabels: this.#edgeLabels,
+        hidden: this.#hiddenParts,
         index: scene.index,
         settings: this.#config.arrows,
         centreInset: this.#config.view.centreInset,
@@ -3432,6 +3444,8 @@ export class PplotMapElement extends BaseElement {
       this.#caches,
     );
     drawFrame(ctx, { ...frame, pass: "cards" }, this.#caches);
+    // The parts of arrows that the cards just covered are shown again, faint and dashed.
+    drawHiddenParts(ctx, this.#hiddenParts, this.#theme, this.#config.arrows);
     this.#updateLocation();
     this.#drawMinimap();
 

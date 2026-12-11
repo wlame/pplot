@@ -2766,6 +2766,33 @@ test("an arrow to something far away keeps its right angles and gets a label on 
   expect(label.args[1] as number).toBeGreaterThan(900);
 });
 
+test("the part of an arrow that a card covers is drawn again over the card, dashed", async () => {
+  // Three cards in one row, linked from the first to the last: the line runs behind the
+  // card in the middle.
+  const el = await readyDefault({
+    version: 1,
+    nodes: [n("p", { layout: { strategy: "grid", columns: 3 } }), n("p/a"), n("p/b"), n("p/c")],
+    links: [{ from: "p/a", to: "p/c" }],
+  });
+  const before = contextOf(el).calls.length;
+  await el.zoomBy(1.0001);
+  await nextFrame();
+  const frame = contextOf(el).calls.slice(before);
+  const dashed = frame.findIndex(
+    (c) => c.op === "setLineDash" && (c.args[0] as number[]).join() === "3,4",
+  );
+  expect(dashed).toBeGreaterThan(-1);
+  // It is drawn after the cards: no card text comes after it.
+  expect(frame.slice(dashed).some((c) => c.op === "fillText")).toBe(false);
+  // The dashed part lies inside the card in the middle, at the height of the arrow.
+  const from = frame.slice(dashed).find((c) => c.op === "moveTo")!.args as number[];
+  const to = frame.slice(dashed).find((c) => c.op === "lineTo")!.args as number[];
+  // The view is 1000 wide, and the middle card of a row of three is at its centre.
+  expect(Math.min(from[0]!, to[0]!)).toBeLessThan(500);
+  expect(Math.max(from[0]!, to[0]!)).toBeGreaterThan(500);
+  expect(from[1]).toBe(to[1]);
+});
+
 test("two cards that are too close for a route are joined by a curve", async () => {
   // Twenty cards in one container: at the overview neighbours are less than 14 pixels apart,
   // which is too little for a route with corners.

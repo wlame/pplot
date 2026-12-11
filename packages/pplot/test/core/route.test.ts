@@ -3,6 +3,7 @@ import {
   exitPoint,
   LANE_SPACING_PX,
   PORT_SPACING_PX,
+  partsInside,
   pointAlong,
   polylineLength,
   routeControl,
@@ -238,4 +239,29 @@ test("lanes alternate to both sides and never leave the route's own span", () =>
   ];
   separateLanes(flat);
   expect(flat[1]![3]).toBe(200 + LANE_SPACING_PX);
+});
+
+test("the parts of a line inside a card are found, for any direction of the line", () => {
+  const card = [100, 100, 200, 100]; // from 100,100 to 300,200
+  // A right-angle line: in from the left, down inside the card, out through the bottom.
+  expect(partsInside([0, 150, 250, 150, 250, 400], card, 1)).toEqual([
+    100, 150, 250, 150, 250, 150, 250, 200,
+  ]);
+  // A slanted line from corner to corner of a square of 400.
+  const slanted = partsInside([0, 0, 400, 400], [100, 100, 100, 100], 1);
+  expect(slanted.map((v) => Math.round(v))).toEqual([100, 100, 200, 200]);
+  // Two cards: one part for each.
+  expect(partsInside([0, 150, 900, 150], [...card, 500, 100, 100, 100], 2)).toEqual([
+    100, 150, 300, 150, 500, 150, 600, 150,
+  ]);
+});
+
+test("a line beside a card, along its border, or only across a corner has no part inside", () => {
+  const card = [100, 100, 200, 100];
+  expect(partsInside([0, 50, 900, 50], card, 1)).toEqual([]);
+  expect(partsInside([0, 100, 900, 100], card, 1)).toEqual([]);
+  expect(partsInside([300, 0, 300, 900], card, 1)).toEqual([]);
+  // Three pixels across the corner: shorter than the smallest part that counts.
+  expect(partsInside([98, 0, 98, 400, 103, 198, 103, 400], card, 1, 4)).toEqual([]);
+  expect(partsInside([], card, 1)).toEqual([]);
 });

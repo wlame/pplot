@@ -258,6 +258,10 @@ not install one.
 - Arrows lie over the frames of open containers and under the cards. Hit testing follows the
   same order (`#thingAt` in `element.ts`): a card wins over an arrow, an arrow over a frame.
   A selected arrow is remembered as its pair of stand-ins, so it survives zooming.
+  A part of an arrow behind a card that is not one of its ends would read as an arrow from
+  that card. `drawLinks` records those parts (`LinkFrame.hidden`, from `partsInside` in
+  `core/route.ts` and the cards of the frame, `FramePlacements.cardsInView`), and
+  `drawHiddenParts` draws them dashed over the cards, after the cards pass.
 - The simulated DOM drops `deltaY` on wheel events. Tests move the view with pointer drags.
 - Hotkeys are a table (`HOTKEYS` in `core/keyboard.ts`), and the list that "?" shows is made
   from `KEY_HELP` beside it. They are handled on the shadow root (`#onHotkey`), so they work

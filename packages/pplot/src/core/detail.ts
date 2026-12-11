@@ -41,6 +41,12 @@ export const MIN_VISIBLE_ALPHA = 0.02;
 /** A node narrower than this on screen cannot be hovered or clicked. */
 export const MIN_HIT_PX = 8;
 
+/**
+ * From this openness on, a container counts as a frame and is drawn below the arrows. A
+ * node that is less open is a card, drawn above them.
+ */
+export const FRAME_OPENNESS = 0.5;
+
 /** A container counts as "entered" for hit testing from this openness on. */
 export const ENTERED_OPENNESS = 0.5;
 

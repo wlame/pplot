@@ -259,6 +259,62 @@ export function routeOrthogonal(
   return best;
 }
 
+/**
+ * The parts of a line that lie inside one of the given rectangles: the parts of an arrow
+ * that a card covers. Each straight piece of the line is clipped against each rectangle
+ * (Liang-Barsky), so the line may have any direction.
+ *
+ * @param points The corner points of the line, x and y in turn.
+ * @param rects Rectangles as left, top, width, height, four numbers each.
+ * @param count How many rectangles of `rects` to use.
+ * @param minLength A part shorter than this is left out: a line that only clips a corner.
+ * @returns The parts, four numbers each: x0, y0, x1, y1.
+ */
+export function partsInside(
+  points: readonly number[],
+  rects: ArrayLike<number>,
+  count: number,
+  minLength = 4,
+): number[] {
+  const parts: number[] = [];
+  for (let p = 0; p + 3 < points.length; p += 2) {
+    const x0 = points[p]!;
+    const y0 = points[p + 1]!;
+    const dx = points[p + 2]! - x0;
+    const dy = points[p + 3]! - y0;
+    for (let i = 0; i < count; i++) {
+      const left = rects[i * 4]!;
+      const top = rects[i * 4 + 1]!;
+      const right = left + rects[i * 4 + 2]!;
+      const bottom = top + rects[i * 4 + 3]!;
+      // The piece is x0 + t * dx, y0 + t * dy for t from 0 to 1. Each border of the
+      // rectangle narrows the range of t that is inside.
+      let enter = 0;
+      let leave = 1;
+      let outside = false;
+      for (const [p1, q] of [
+        [-dx, x0 - left],
+        [dx, right - x0],
+        [-dy, y0 - top],
+        [dy, bottom - y0],
+      ] as const) {
+        if (p1 === 0) {
+          // Parallel to this border: on or beyond it means no part is inside.
+          if (q <= 0) outside = true;
+        } else if (p1 < 0) {
+          enter = Math.max(enter, q / p1);
+        } else {
+          leave = Math.min(leave, q / p1);
+        }
+      }
+      if (outside || enter >= leave) continue;
+      if ((leave - enter) * Math.hypot(dx, dy) < minLength) continue;
+      parts.push(x0 + enter * dx, y0 + enter * dy, x0 + leave * dx, y0 + leave * dy);
+    }
+  }
+  return parts;
+}
+
 /** Total length of a line through the given points (x, y pairs). */
 export function polylineLength(points: readonly number[]): number {
   let length = 0;

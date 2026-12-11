@@ -61,6 +61,8 @@ export interface ArrowConfig {
   quietOpacity: number;
   /** Opacity of arrows that do not belong to the focus. */
   dimmedOpacity: number;
+  /** Opacity of the part of an arrow that a card covers, as a share of the arrow's own. */
+  hiddenOpacity: number;
   /** Radius of the rounded corners of a right-angle arrow, in pixels. */
   cornerRadius: number;
   /** Distance between two arrow ends on the same side of a card, in pixels. */
@@ -188,6 +190,12 @@ export const CONFIG_RULES: ConfigRules = {
     maxEdgeLabels: rule(10, 0, 200, "Most off-screen labels shown without a focus.", true),
     quietOpacity: rule(0.45, 0.05, 1, "Opacity of arrows while nothing is in focus."),
     dimmedOpacity: rule(0.12, 0, 1, "Opacity of arrows outside the focus."),
+    hiddenOpacity: rule(
+      0.8,
+      0,
+      1,
+      "Opacity of the part of an arrow behind a card, as a share of the arrow's own; 0 hides it.",
+    ),
     cornerRadius: rule(8, 0, 40, "Corner radius of right-angle arrows (px)."),
     portSpacing: rule(9, 2, 40, "Distance between arrow ends on one side of a card (px)."),
     laneSpacing: rule(6, 2, 40, "Distance between parallel arrow pieces (px)."),

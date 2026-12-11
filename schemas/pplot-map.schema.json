@@ -258,6 +258,13 @@
               "default": 0.12,
               "description": "Opacity of arrows outside the focus."
             },
+            "hiddenOpacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.8,
+              "description": "Opacity of the part of an arrow behind a card, as a share of the arrow's own; 0 hides it."
+            },
             "cornerRadius": {
               "type": "number",
               "minimum": 0,

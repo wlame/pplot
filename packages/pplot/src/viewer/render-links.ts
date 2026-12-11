@@ -10,6 +10,7 @@ import { clamp, symbolBox } from "../core/geometry";
 import { type LinkStyle, linkStyleOf } from "../core/link-kinds";
 import {
   exitPoint,
+  partsInside,
   pointAlong,
   routeControl,
   routeOrthogonal,
@@ -20,7 +21,13 @@ import {
 } from "../core/route";
 import { truncateToWidth } from "../core/text";
 import { labelOf, type MapIndex, ROOT } from "../core/tree";
-import type { Emphasis, FramePlacements, LinkGroup, LinkTable } from "../core/links";
+import {
+  type Emphasis,
+  type FramePlacements,
+  isAncestorOrSelf,
+  type LinkGroup,
+  type LinkTable,
+} from "../core/links";
 import type { MapLink } from "../core/types";
 import type { Ctx2D, RenderCaches } from "./render";
 import type { Theme } from "./theme";
@@ -44,6 +51,11 @@ export interface LinkFrame {
   /** When given, it is emptied and then filled with the labels drawn for off-screen ends. */
   edgeLabels?: EdgeLabel[];
   /**
+   * When given, it is emptied and then filled with the parts of arrows that lie behind
+   * cards. Draw them with `drawHiddenParts` after the cards.
+   */
+  hidden?: HiddenPart[];
+  /**
    * How arrows are drawn. "orthogonal" (the default) uses horizontal and vertical pieces with
    * rounded corners; "curved" uses one bowed line. An arrow to something off screen is
    * always curved.
@@ -65,6 +77,52 @@ export interface LinkFrame {
   symbolShape?: (ix: number) => string | null;
   /** The look of the arrows of link kinds that have a style (`readLinkKinds`). */
   linkStyles?: ReadonlyMap<string, LinkStyle>;
+}
+
+/**
+ * A part of an arrow that lies behind a card which is not one of its ends. Arrows are drawn
+ * below the cards, so such a part cannot be seen, and what is left of the arrow looks as if
+ * it started at that card. The part is drawn again over the card, faint and dashed: an
+ * arrow that passes behind a card then reads as passing, not as arriving.
+ */
+export interface HiddenPart {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** The opacity the arrow itself was drawn with. */
+  alpha: number;
+  lineWidth: number;
+  /** True for an arrow of the focus, drawn in the accent colour. */
+  related: boolean;
+}
+
+/** The dash pattern of a hidden part, in pixels: drawn, then left out. */
+const HIDDEN_DASH = [3, 4];
+
+/**
+ * Draws the parts of arrows that lie behind cards (`LinkFrame.hidden`), over the cards.
+ * Call it after the cards are drawn.
+ */
+export function drawHiddenParts(
+  ctx: Ctx2D,
+  parts: readonly HiddenPart[],
+  theme: Theme,
+  settings: ArrowConfig = DEFAULT_CONFIG.arrows,
+): void {
+  if (parts.length === 0 || settings.hiddenOpacity <= 0) return;
+  ctx.setLineDash(HIDDEN_DASH);
+  for (const part of parts) {
+    ctx.globalAlpha = part.alpha * settings.hiddenOpacity;
+    ctx.strokeStyle = part.related ? theme.accent : theme.link;
+    ctx.lineWidth = part.lineWidth;
+    ctx.beginPath();
+    ctx.moveTo(part.x0, part.y0);
+    ctx.lineTo(part.x1, part.y1);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
 }
 
 /** Dash patterns of the lines, in pixels: drawn, then left out. */
@@ -283,6 +341,7 @@ export function drawLinks(
   const centreInset = frame.centreInset ?? DEFAULT_CONFIG.view.centreInset;
   if (frame.shapes) frame.shapes.length = 0;
   if (frame.edgeLabels) frame.edgeLabels.length = 0;
+  if (frame.hidden) frame.hidden.length = 0;
   if (groups.size === 0) return { drawn: 0, omitted: 0 };
 
   // Choose what to draw. Over the budget, the heaviest arrows win; related arrows always stay.
@@ -524,6 +583,53 @@ export function drawLinks(
     plan.startCut = points[0] !== startX || points[1] !== startY;
   }
 
+  // The cards that can hide a part of an arrow: every card of the frame except the arrow's
+  // own two ends, what is inside them, and the containers around them.
+  const cards = frame.hidden ? placements.cardsInView() : [];
+  const cardRects = new Float64Array(cards.length * 4);
+  cards.forEach((card, i) => {
+    cardRects.set(rectOf(card), i * 4);
+  });
+  let cardScratch = new Float64Array(32);
+  /** Fills `cardScratch` with the cards that lie over the arrow's box; returns how many. */
+  const cardsOver = (plan: PlannedArrow): number => {
+    const { points, group } = plan;
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < points.length; i += 2) {
+      minX = Math.min(minX, points[i]!);
+      maxX = Math.max(maxX, points[i]!);
+      minY = Math.min(minY, points[i + 1]!);
+      maxY = Math.max(maxY, points[i + 1]!);
+    }
+    let count = 0;
+    for (let i = 0; i < cards.length; i++) {
+      const left = cardRects[i * 4]!;
+      const top = cardRects[i * 4 + 1]!;
+      if (left > maxX || top > maxY) continue;
+      if (left + cardRects[i * 4 + 2]! < minX || top + cardRects[i * 4 + 3]! < minY) continue;
+      const card = cards[i]!;
+      if (isKin(card, group.from) || isKin(card, group.to)) continue;
+      if (count * 4 + 4 > cardScratch.length) {
+        const larger = new Float64Array(cardScratch.length * 2);
+        larger.set(cardScratch);
+        cardScratch = larger;
+      }
+      // A little inside the border, so a line along the border of a card is not "behind" it.
+      cardScratch[count * 4] = left + 1;
+      cardScratch[count * 4 + 1] = top + 1;
+      cardScratch[count * 4 + 2] = cardRects[i * 4 + 2]! - 2;
+      cardScratch[count * 4 + 3] = cardRects[i * 4 + 3]! - 2;
+      count++;
+    }
+    return count;
+  };
+  /** True when one of the two nodes is the other, or lies inside it. */
+  const isKin = (u: number, v: number) =>
+    isAncestorOrSelf(frame.index, u, v) || isAncestorOrSelf(frame.index, v, u);
+
   // ---- Drawing ----
   ctx.setLineDash([]);
   ctx.textBaseline = "middle";
@@ -586,6 +692,21 @@ export function drawLinks(
     ctx.stroke();
     ctx.setLineDash([]);
     frame.shapes?.push({ key, points });
+    if (frame.hidden) {
+      const count = cardsOver(plan);
+      const parts = partsInside(points, cardScratch, count);
+      for (let i = 0; i < parts.length; i += 4) {
+        frame.hidden.push({
+          x0: parts[i]!,
+          y0: parts[i + 1]!,
+          x1: parts[i + 2]!,
+          y1: parts[i + 3]!,
+          alpha: group.strength * base,
+          lineWidth,
+          related,
+        });
+      }
+    }
     // An end that is off screen gets a label. For a right-angle route the label goes where
     // the line leaves the view; for a curve, where the straight way to the card leaves it.
     const visibleEnd = plan.visible.length - 2;

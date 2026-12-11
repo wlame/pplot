@@ -12,7 +12,13 @@
  * strength. The merged arrow therefore fades out exactly while the finer arrows fade in.
  */
 import { anchorPlacement, type Camera, childPlacement, type Viewport } from "./camera";
-import { childVisibility, type DetailSettings, MIN_VISIBLE_ALPHA, openness } from "./detail";
+import {
+  childVisibility,
+  type DetailSettings,
+  FRAME_OPENNESS,
+  MIN_VISIBLE_ALPHA,
+  openness,
+} from "./detail";
 import type { LayoutTable } from "./layout/compute";
 import { type MapIndex, ROOT } from "./tree";
 import type { CompiledMap } from "./types";
@@ -99,6 +105,11 @@ export class FramePlacements {
   readonly presence: Float64Array;
   /** How visible the node's children are (0 to 1), including the effect of its ancestors. */
   readonly #childAlpha: Float64Array;
+  /** How far the node is open (0 to 1); 0 for a node without children. */
+  readonly #open: Float64Array;
+  /** The cards of the current frame (see `cardsInView`), worked out when first asked for. */
+  #cards: number[] = [];
+  #cardsFrame = -1;
   /** Frame number in which each node was computed; anything else is stale. */
   readonly #stamp: Int32Array;
   #frame = 0;
@@ -117,6 +128,7 @@ export class FramePlacements {
     this.height = new Float64Array(n);
     this.presence = new Float64Array(n);
     this.#childAlpha = new Float64Array(n);
+    this.#open = new Float64Array(n);
     this.#stamp = new Int32Array(n);
   }
 
@@ -173,6 +185,36 @@ export class FramePlacements {
     const visibility = childVisibility(open);
     this.presence[ix] = alpha * (1 - visibility);
     this.#childAlpha[ix] = alpha * visibility;
+    this.#open[ix] = open;
+  }
+
+  /**
+   * The nodes that are drawn as cards in this frame and touch the view: everything that is
+   * less than half open, and at least half visible. Cards are drawn above the arrows, so
+   * these are the nodes that can hide a piece of an arrow. Open containers are frames,
+   * drawn below the arrows; their children are looked at in turn.
+   */
+  cardsInView(): readonly number[] {
+    if (this.#cardsFrame === this.#frame) return this.#cards;
+    this.#cardsFrame = this.#frame;
+    const cards: number[] = [];
+    // A list of nodes still to look at, in place of recursion: a deep tree cannot overflow.
+    const pending: number[] = [...this.index.topLevel];
+    while (pending.length > 0) {
+      const node = pending.pop()!;
+      this.ensure(node);
+      if (this.width[node]! < MIN_END_PX || !this.onScreen(node)) continue;
+      const alpha = this.presence[node]! + this.#childAlpha[node]!;
+      if (this.#open[node]! < FRAME_OPENNESS) {
+        if (alpha >= 0.5) cards.push(node);
+        continue;
+      }
+      if (this.#childAlpha[node]! >= MIN_VISIBLE_ALPHA) {
+        for (const child of this.index.children[node]!) pending.push(child);
+      }
+    }
+    this.#cards = cards;
+    return cards;
   }
 
   /** Makes sure the rectangle and presence of a node are known for this frame. */
