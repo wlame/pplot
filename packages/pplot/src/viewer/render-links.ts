@@ -19,6 +19,7 @@ import {
   separateLanes,
   spreadPorts,
 } from "../core/route";
+import { type Detour, MAX_DETOUR_OBSTACLES, roomOfPiece, routeAround } from "../core/route-grid";
 import { truncateToWidth } from "../core/text";
 import { labelOf, type MapIndex, ROOT } from "../core/tree";
 import {
@@ -290,6 +291,11 @@ interface PlannedArrow {
   hovered: boolean;
   /** True for a loop from a card to itself. */
   loop?: boolean;
+  /**
+   * For an arrow that is led around cards: those cards and its own two, four numbers each.
+   * Its pieces stay clear of them when they move into lanes.
+   */
+  boxes?: Float64Array;
 }
 
 /**
@@ -320,6 +326,11 @@ export function selfLoop(left: number, top: number, width: number, height: numbe
 }
 
 const SIDE_NUMBER: Readonly<Record<Side, number>> = { right: 0, left: 1, bottom: 2, top: 3 };
+/**
+ * Cards up to this far outside the box around the two ends of an arrow count as in its way,
+ * in pixels: a way around a card may leave that box.
+ */
+const DETOUR_REACH_PX = 120;
 
 /**
  * Draws the arrows. Arrows related to the focus are drawn last, so they lie on top.
@@ -412,20 +423,140 @@ export function drawLinks(
   const centreY = (ix: number) => placements.top[ix]! + placements.height[ix]! / 2;
   const useRightAngles = frame.style !== "curved";
 
+  // The cards of the frame. A card that is not one of the two ends of an arrow, and is not
+  // inside or around one of them, is in the way of that arrow: the arrow should not pass
+  // behind it, and its pill should not cover it.
+  const cards = placements.cardsInView();
+  const cardRects = new Float64Array(cards.length * 4);
+  cards.forEach((card, i) => {
+    cardRects.set(rectOf(card), i * 4);
+  });
+  /** True when one of the two nodes is the other, or lies inside it. */
+  const isKin = (u: number, v: number) =>
+    isAncestorOrSelf(frame.index, u, v) || isAncestorOrSelf(frame.index, v, u);
+  let scratch = new Float64Array(64);
+  /**
+   * Fills `scratch` with the cards in the way of an arrow between the stand-ins a and b:
+   * those that touch the box around the two, with some room for a way around. Returns how
+   * many there are.
+   */
+  const cardsInWay = (a: number, b: number): number => {
+    const [al, at, aw, ah] = rectOf(a);
+    const [bl, bt, bw, bh] = rectOf(b);
+    const minX = Math.min(al, bl) - DETOUR_REACH_PX;
+    const minY = Math.min(at, bt) - DETOUR_REACH_PX;
+    const maxX = Math.max(al + aw, bl + bw) + DETOUR_REACH_PX;
+    const maxY = Math.max(at + ah, bt + bh) + DETOUR_REACH_PX;
+    let count = 0;
+    for (let i = 0; i < cards.length; i++) {
+      const left = cardRects[i * 4]!;
+      const top = cardRects[i * 4 + 1]!;
+      const width = cardRects[i * 4 + 2]!;
+      const height = cardRects[i * 4 + 3]!;
+      if (left > maxX || top > maxY || left + width < minX || top + height < minY) continue;
+      const card = cards[i]!;
+      if (isKin(card, a) || isKin(card, b)) continue;
+      if (count * 4 + 4 > scratch.length) {
+        const larger = new Float64Array(scratch.length * 2);
+        larger.set(scratch);
+        scratch = larger;
+      }
+      scratch[count * 4] = left;
+      scratch[count * 4 + 1] = top;
+      scratch[count * 4 + 2] = width;
+      scratch[count * 4 + 3] = height;
+      count++;
+    }
+    return count;
+  };
+  /** How much of a line lies behind the first `count` cards of `scratch`, in pixels. */
+  const lengthBehind = (points: readonly number[], count: number): number => {
+    const parts = partsInside(points, scratch, count, 1);
+    let total = 0;
+    for (let i = 0; i < parts.length; i += 4) {
+      total += Math.hypot(parts[i + 2]! - parts[i]!, parts[i + 3]! - parts[i + 1]!);
+    }
+    return total;
+  };
+  /**
+   * When there are more cards in the way than the search can take, keeps those nearest to
+   * the straight line between the two ends at the front of `scratch`. Returns how many.
+   */
+  const nearestToLine = (a: number, b: number, count: number): number => {
+    if (count <= MAX_DETOUR_OBSTACLES) return count;
+    const x0 = centreX(a);
+    const y0 = centreY(a);
+    const dx = centreX(b) - x0;
+    const dy = centreY(b) - y0;
+    const lengthSquared = dx * dx + dy * dy || 1;
+    const ranked = Array.from({ length: count }, (_, i) => {
+      const cx = scratch[i * 4]! + scratch[i * 4 + 2]! / 2;
+      const cy = scratch[i * 4 + 1]! + scratch[i * 4 + 3]! / 2;
+      const t = clamp(((cx - x0) * dx + (cy - y0) * dy) / lengthSquared, 0, 1);
+      return { i, distance: Math.hypot(cx - (x0 + t * dx), cy - (y0 + t * dy)) };
+    });
+    ranked.sort((u, v) => u.distance - v.distance || u.i - v.i);
+    const kept = new Float64Array(MAX_DETOUR_OBSTACLES * 4);
+    ranked.slice(0, MAX_DETOUR_OBSTACLES).forEach(({ i }, position) => {
+      kept.set(scratch.subarray(i * 4, i * 4 + 4), position * 4);
+    });
+    scratch.set(kept);
+    return MAX_DETOUR_OBSTACLES;
+  };
+  const detourSettings = { clearance: arrows.clearance, bendCost: arrows.bendCost };
+  /** How many more arrows may be led around cards in this frame. */
+  let detoursLeft = arrows.maxDetours;
+
   // ---- Step 1: which side of which card each arrow uses ----
   // Sides and entry points are worked out for every arrow, near or far, so that an arrow
   // keeps the same points when its cards move out of the view.
   const sidesOf = new Map<number, { from: Side; to: Side }>();
+  /** The arrows that are led around cards, with the way found for them in this step. */
+  const detours = new Map<number, Detour>();
   /** For each used side of a card (key: node * 4 + side), the arrows that end there. */
   const usersOfSide = new Map<number, Array<{ key: number; isFrom: boolean; order: number }>>();
   if (useRightAngles) {
-    for (const [key, group] of entries) {
+    // The plain route of every arrow, and the arrows whose plain route passes behind a card.
+    const behind: Array<{ key: number; group: LinkGroup; hidden: number; rank: number }> = [];
+    entries.forEach(([key, group], position) => {
       const { from: a, to: b } = group;
       // A loop from a card to itself has a fixed shape (see `selfLoop`).
-      if (a === b) continue;
+      if (a === b) return;
       const sides = routeSides(rectOf(a), rectOf(b));
-      if (!sides) continue;
+      if (!sides) return;
       sidesOf.set(key, sides);
+      if (arrows.maxDetours <= 0) return;
+      const count = cardsInWay(a, b);
+      if (count === 0) return;
+      // The ends are taken in the middle of their sides, where a single arrow will have them.
+      const sideways = sides.from === "left" || sides.from === "right";
+      const plain = routeOrthogonal(rectOf(a), rectOf(b), scratch, count, 0, {
+        from: sideways ? centreY(a) : centreX(a),
+        to: sideways ? centreY(b) : centreX(b),
+      });
+      const hidden = plain ? lengthBehind(plain, count) : 0;
+      if (hidden <= 0) return;
+      // When there are more than can be handled, the arrows of the focus come first, then
+      // those in the centre of the view, then the others in their order.
+      const related = frame.hoveredGroup === key || (emphasis?.groups.has(key) ?? false);
+      const rank = (related ? 0 : 2) + (centralKeys.has(key) ? 0 : 1);
+      behind.push({ key, group, hidden, rank: rank * entries.length + position });
+    });
+    behind.sort((u, v) => u.rank - v.rank);
+    for (const { key, group, hidden } of behind.slice(0, arrows.maxDetours)) {
+      detoursLeft--;
+      const { from: a, to: b } = group;
+      const count = nearestToLine(a, b, cardsInWay(a, b));
+      const detour = routeAround(rectOf(a), rectOf(b), scratch, count, detourSettings);
+      // The way around is used only when less of it is hidden than of the plain route.
+      if (!detour || lengthBehind(detour.points, count) > hidden - 1) continue;
+      detours.set(key, detour);
+      sidesOf.set(key, { from: detour.fromSide, to: detour.toSide });
+    }
+    for (const [key, group] of entries) {
+      const sides = sidesOf.get(key);
+      if (!sides) continue;
+      const { from: a, to: b } = group;
       const register = (node: number, side: Side, isFrom: boolean, other: number) => {
         const sideKey = node * 4 + SIDE_NUMBER[side];
         let users = usersOfSide.get(sideKey);
@@ -464,29 +595,10 @@ export function drawLinks(
 
   // ---- Step 3: the line of every arrow ----
   const planned: PlannedArrow[] = [];
-  let scratch = new Float64Array(64);
   for (const [key, group] of entries) {
     const a = group.from;
     const b = group.to;
-    // The cards in the way are the other visible children of the two ends' containers.
-    let obstacleCount = 0;
-    const parentA = frame.index.parent[a]!;
-    const parentB = frame.index.parent[b]!;
-    for (const parent of parentA === parentB ? [parentA] : [parentA, parentB]) {
-      const siblings = parent === ROOT ? frame.index.topLevel : frame.index.children[parent]!;
-      for (const other of siblings) {
-        if (other === a || other === b) continue;
-        placements.ensure(other);
-        if (placements.presence[other]! < 0.5 || !placements.onScreen(other)) continue;
-        if (obstacleCount * 4 + 4 > scratch.length) {
-          const larger = new Float64Array(scratch.length * 2);
-          larger.set(scratch);
-          scratch = larger;
-        }
-        scratch.set(rectOf(other), obstacleCount * 4);
-        obstacleCount++;
-      }
-    }
+    const obstacleCount = cardsInWay(a, b);
     const hovered = frame.hoveredGroup === key;
     const related = hovered || (emphasis?.groups.has(key) ?? false);
     const plan: PlannedArrow = {
@@ -512,12 +624,50 @@ export function drawLinks(
       continue;
     }
     const sides = sidesOf.get(key);
-    const route = sides
-      ? routeOrthogonal(rectOf(a), rectOf(b), scratch, obstacleCount, 0, {
-          from: portFrom.get(key)!,
-          to: portTo.get(key)!,
-        })
-      : null;
+    const found = detours.get(key);
+    let route: number[] | null = null;
+    if (sides && found) {
+      // The way around the cards, now from and to the points that the ends were given. When
+      // that search cannot finish, the way found in step 1 is used as it is.
+      const count = nearestToLine(a, b, obstacleCount);
+      const exact = routeAround(rectOf(a), rectOf(b), scratch, count, detourSettings, {
+        fromSide: sides.from,
+        fromAt: portFrom.get(key)!,
+        toSide: sides.to,
+        toAt: portTo.get(key)!,
+      });
+      route = (exact ?? found).points;
+      // Its pieces may move into lanes only within the gaps between these cards.
+      plan.boxes = new Float64Array(count * 4 + 8);
+      plan.boxes.set(scratch.subarray(0, count * 4));
+      plan.boxes.set(rectOf(a), count * 4);
+      plan.boxes.set(rectOf(b), count * 4 + 4);
+    } else if (sides) {
+      route = routeOrthogonal(rectOf(a), rectOf(b), scratch, obstacleCount, 0, {
+        from: portFrom.get(key)!,
+        to: portTo.get(key)!,
+      });
+      // The ends have their final points only now. When the plain route passes behind a
+      // card after all, a way around is looked for between the same two points.
+      const hidden = route && detoursLeft > 0 ? lengthBehind(route, obstacleCount) : 0;
+      if (route && hidden > 0) {
+        detoursLeft--;
+        const count = nearestToLine(a, b, obstacleCount);
+        const around = routeAround(rectOf(a), rectOf(b), scratch, count, detourSettings, {
+          fromSide: sides.from,
+          fromAt: portFrom.get(key)!,
+          toSide: sides.to,
+          toAt: portTo.get(key)!,
+        });
+        if (around && lengthBehind(around.points, count) < hidden - 1) {
+          route = around.points;
+          plan.boxes = new Float64Array(count * 4 + 8);
+          plan.boxes.set(scratch.subarray(0, count * 4));
+          plan.boxes.set(rectOf(a), count * 4);
+          plan.boxes.set(rectOf(b), count * 4 + 4);
+        }
+      }
+    }
     // Every arrow that can be routed keeps its right angles, however far its cards are.
     // A curve is used only when the two cards are too close for a route, or by choice.
     if (route) {
@@ -548,10 +698,17 @@ export function drawLinks(
     }
     planned.push(plan);
   }
-  // Middle pieces that would lie on each other move into lanes side by side.
+  // Pieces that would lie on each other move into lanes side by side. A piece of a way
+  // around cards stays within the gap between the cards beside it.
   separateLanes(
     planned.map((plan) => (plan.rightAngled && !plan.loop ? plan.points : null)),
     arrows.laneSpacing,
+    (route, piece) => {
+      const boxes = planned[route]!.boxes;
+      return boxes
+        ? roomOfPiece(planned[route]!.points, piece, boxes, boxes.length / 4)
+        : undefined;
+    },
   );
 
   // A right-angle route may reach far outside the view. Its points are pulled onto a box
@@ -585,11 +742,6 @@ export function drawLinks(
 
   // The cards that can hide a part of an arrow: every card of the frame except the arrow's
   // own two ends, what is inside them, and the containers around them.
-  const cards = frame.hidden ? placements.cardsInView() : [];
-  const cardRects = new Float64Array(cards.length * 4);
-  cards.forEach((card, i) => {
-    cardRects.set(rectOf(card), i * 4);
-  });
   let cardScratch = new Float64Array(32);
   /** Fills `cardScratch` with the cards that lie over the arrow's box; returns how many. */
   const cardsOver = (plan: PlannedArrow): number => {
@@ -626,9 +778,6 @@ export function drawLinks(
     }
     return count;
   };
-  /** True when one of the two nodes is the other, or lies inside it. */
-  const isKin = (u: number, v: number) =>
-    isAncestorOrSelf(frame.index, u, v) || isAncestorOrSelf(frame.index, v, u);
 
   // ---- Drawing ----
   ctx.setLineDash([]);

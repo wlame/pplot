@@ -393,75 +393,85 @@ export function spreadPorts(
 export const LANE_SPACING_PX = 6;
 
 /**
- * Moves the middle pieces of three-piece routes apart, so that no two of them lie on each
- * other. Each route is given as its corner points (x, y pairs). A route with four points has
- * a middle piece from point 2 to point 3; it is vertical for a route that starts sideways.
+ * Moves the inner pieces of routes apart, so that no two of them lie on each other. Each
+ * route is given as its corner points (x, y pairs). The first and the last piece of a route
+ * are fixed by its ends; every piece between them can move sideways. A plain route of three
+ * pieces has one such piece, the middle one.
  *
  * Pieces are handled in a fixed order. Each one is moved, a lane at a time and alternating
  * to both sides, until it is clear of the pieces placed before it. A piece never moves past
- * the ends of its own route.
+ * the far end of the piece before or after it, so every piece of its route keeps its
+ * direction.
+ *
+ * @param roomOf Optional: for a piece of a route (route number, piece number), the lowest
+ *   and highest position it may have, for example between the cards beside it. Null means
+ *   that the piece must stay where it is.
  */
 export function separateLanes(
   routes: readonly (number[] | null)[],
   laneSpacing = LANE_SPACING_PX,
+  roomOf?: (route: number, piece: number) => readonly [number, number] | null | undefined,
 ): void {
   interface Piece {
-    route: number[];
     vertical: boolean;
     low: number; // extent of the piece along its own direction
     high: number;
     position: number; // its coordinate across that direction
-    min: number; // how far it may move
-    max: number;
   }
   const placed: Piece[] = [];
-  for (const route of routes) {
-    if (route?.length !== 8) continue;
-    const vertical = route[2] === route[4];
-    const position = vertical ? route[2]! : route[3]!;
-    const a = vertical ? route[3]! : route[2]!;
-    const b = vertical ? route[5]! : route[4]!;
-    const startMain = vertical ? route[0]! : route[1]!;
-    const endMain = vertical ? route[6]! : route[7]!;
-    const piece: Piece = {
-      route,
-      vertical,
-      low: Math.min(a, b),
-      high: Math.max(a, b),
-      position,
-      min: Math.min(startMain, endMain) + laneSpacing,
-      max: Math.max(startMain, endMain) - laneSpacing,
-    };
-    const clashes = (at: number) =>
-      placed.some(
-        (other) =>
-          other.vertical === piece.vertical &&
-          Math.abs(other.position - at) < laneSpacing - 0.01 &&
-          other.low < piece.high &&
-          piece.low < other.high,
-      );
-    if (clashes(piece.position)) {
-      // Try lanes on both sides, nearest first: +1, -1, +2, -2, ...
-      for (let step = 1; step <= 12; step++) {
-        const up = position + step * laneSpacing;
-        const down = position - step * laneSpacing;
-        if (up <= piece.max && !clashes(up)) {
-          piece.position = up;
-          break;
-        }
-        if (down >= piece.min && !clashes(down)) {
-          piece.position = down;
-          break;
-        }
+  routes.forEach((route, routeNumber) => {
+    if (!route || route.length < 8) return;
+    const pieces = route.length / 2 - 1;
+    for (let k = 1; k < pieces - 1; k++) {
+      const vertical = route[k * 2] === route[k * 2 + 2];
+      // The coordinate across the piece: x for a vertical piece, y for a horizontal one.
+      const across = vertical ? 0 : 1;
+      const along = 1 - across;
+      const position = route[k * 2 + across]!;
+      const a = route[k * 2 + along]!;
+      const b = route[k * 2 + 2 + along]!;
+      // How far it may move: not past the far ends of its two neighbours.
+      let min = Number.NEGATIVE_INFINITY;
+      let max = Number.POSITIVE_INFINITY;
+      for (const neighbour of [route[(k - 1) * 2 + across]!, route[(k + 2) * 2 + across]!]) {
+        if (neighbour < position) min = Math.max(min, neighbour + laneSpacing);
+        else if (neighbour > position) max = Math.min(max, neighbour - laneSpacing);
       }
-      if (vertical) {
-        route[2] = piece.position;
-        route[4] = piece.position;
-      } else {
-        route[3] = piece.position;
-        route[5] = piece.position;
+      const room = roomOf?.(routeNumber, k);
+      if (room === null) {
+        min = position;
+        max = position;
+      } else if (room) {
+        min = Math.max(min, room[0] + laneSpacing);
+        max = Math.min(max, room[1] - laneSpacing);
       }
+      const piece: Piece = { vertical, low: Math.min(a, b), high: Math.max(a, b), position };
+      const clashes = (at: number) =>
+        placed.some(
+          (other) =>
+            other.vertical === piece.vertical &&
+            Math.abs(other.position - at) < laneSpacing - 0.01 &&
+            other.low < piece.high &&
+            piece.low < other.high,
+        );
+      if (clashes(position)) {
+        // Try lanes on both sides, nearest first: +1, -1, +2, -2, ...
+        for (let step = 1; step <= 12; step++) {
+          const up = position + step * laneSpacing;
+          const down = position - step * laneSpacing;
+          if (up <= max && !clashes(up)) {
+            piece.position = up;
+            break;
+          }
+          if (down >= min && !clashes(down)) {
+            piece.position = down;
+            break;
+          }
+        }
+        route[k * 2 + across] = piece.position;
+        route[k * 2 + 2 + across] = piece.position;
+      }
+      placed.push(piece);
     }
-    placed.push(piece);
-  }
+  });
 }

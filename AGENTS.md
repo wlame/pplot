@@ -250,8 +250,17 @@ not install one.
   `link-style="curved"`). A right-angle route is clamped to a box around the view, which
   changes nothing visible and keeps canvas numbers small at any distance.
   `drawLinks` works in steps: decide the sides (`routeSides`), give every end on a side its
-  own point (`spreadPorts`), route, then move clashing middle pieces apart
-  (`separateLanes`), then draw. An arrow is kept while an end is within `NEAR_VIEW_MARGIN`
+  own point (`spreadPorts`), route, then move clashing inner pieces apart
+  (`separateLanes`), then draw.
+  A plain route has a fixed shape and cannot avoid a card on its first or last piece. An
+  arrow whose plain route passes behind a card (`partsInside` against the cards in its
+  way, `cardsInWay`) is led around: `routeAround` in `core/route-grid.ts` searches the grid
+  of card borders (A*, corners cost `arrows.bendCost`, a pixel inside a card's margin costs
+  40) and may use any side. It runs in step 1 with ends in the middle of the sides, to
+  choose the sides, and again in step 3 with the final end points; step 3 also checks each
+  plain route once more with its final end points. At most `arrows.maxDetours` arrows per
+  frame, those of the focus first. The pieces of such a route move into lanes only inside
+  the gap between the cards beside them (`roomOfPiece`). An arrow is kept while an end is within `NEAR_VIEW_MARGIN`
   of the view or its line crosses the view (`groupLinks`).
   Every drawn arrow is kept as corner points (`ArrowShape.points`) for hit testing and for
   placing its pill. Most element tests use the curved style, because it is one canvas call.

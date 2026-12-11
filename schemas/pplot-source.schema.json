@@ -284,6 +284,27 @@
               "default": 6,
               "description": "Distance between parallel arrow pieces (px)."
             },
+            "clearance": {
+              "type": "number",
+              "minimum": 2,
+              "maximum": 60,
+              "default": 12,
+              "description": "Space between a card and an arrow that goes around it (px)."
+            },
+            "bendCost": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 400,
+              "default": 40,
+              "description": "Extra length that one corner of an arrow around cards is worth (px)."
+            },
+            "maxDetours": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 500,
+              "default": 24,
+              "description": "Most arrows per frame that are led around cards; 0 switches this off."
+            },
             "captionSize": {
               "type": "number",
               "minimum": 8,

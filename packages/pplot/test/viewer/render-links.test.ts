@@ -33,6 +33,8 @@ function drawPairs(
     linkStyles?: ReadonlyMap<string, LinkStyle>;
     /** Fields given to every link of the pairs. */
     fields?: Partial<MapLink>;
+    /** Arrow settings that differ from the defaults. */
+    settings?: Partial<typeof DEFAULT_CONFIG.arrows>;
   } = {},
 ) {
   const loops = options.loops ?? [];
@@ -109,6 +111,7 @@ function drawPairs(
       emphasis: null,
       shapes,
       hidden,
+      settings: { ...DEFAULT_CONFIG.arrows, ...options.settings },
       symbolShape: options.symbolShape,
       linkStyles: options.linkStyles,
     },
@@ -203,16 +206,50 @@ test("arrows in the centre of the view win over heavier arrows at its border", (
   for (let key = 50; key < 55; key++) expect(drawn.has(key)).toBe(true);
 });
 
-test("the part of an arrow behind a card that is not its end is recorded", () => {
-  // Two cards at one height, and a third card between them, in the way of the straight line.
-  const { shapes, hidden } = drawPairs(
-    [
-      [100, 250, 160, 100],
-      [700, 250, 160, 100],
-      [400, 200, 120, 200],
-    ],
-    [1],
+/** Two cards at one height, and a third card between them, in the way of the straight line. */
+const BLOCKED: Array<[number, number, number, number]> = [
+  [100, 250, 160, 100],
+  [700, 250, 160, 100],
+  [400, 200, 120, 200],
+];
+
+test("an arrow goes around a card that stands in its way", () => {
+  const { shapes, hidden } = drawPairs(BLOCKED, [1]);
+  const points = shapes[0]!.points;
+  // Still from the first card to the second, with right angles, but around the third: out
+  // of the bottom of the first, under the third, and up into the bottom of the second.
+  expect(points.slice(0, 2)).toEqual([180, 350]);
+  expect(points.slice(-2)).toEqual([780, 350]);
+  expect(points).toHaveLength(8);
+  for (let i = 2; i < points.length; i += 2) {
+    expect(points[i] === points[i - 2] || points[i + 1] === points[i - 1]).toBe(true);
+  }
+  expect(hidden).toEqual([]);
+  // The way keeps its distance from the card in its way: 12 pixels below it.
+  expect(points[3]).toBe(412);
+});
+
+test("two arrows around the same card run side by side, not on each other", () => {
+  // The same three cards, and a second pair of cards just outside the first.
+  const { shapes } = drawPairs(
+    [BLOCKED[0]!, BLOCKED[1]!, [0, 250, 60, 100], [900, 250, 60, 100], BLOCKED[2]!],
+    [1, 1],
   );
+  const longPiece = (points: number[]) => {
+    for (let i = 2; i < points.length; i += 2) {
+      if (points[i + 1] === points[i - 1] && Math.abs(points[i]! - points[i - 2]!) > 200) {
+        return points[i + 1]!;
+      }
+    }
+    return Number.NaN;
+  };
+  const [one, two] = shapes.map((shape) => longPiece(shape.points));
+  expect(Number.isFinite(one!) && Number.isFinite(two!)).toBe(true);
+  expect(Math.abs(one! - two!)).toBeGreaterThanOrEqual(DEFAULT_CONFIG.arrows.laneSpacing);
+});
+
+test("with detours switched off, the part of an arrow behind a card is recorded", () => {
+  const { shapes, hidden } = drawPairs(BLOCKED, [1], { settings: { maxDetours: 0 } });
   expect(shapes[0]!.points).toEqual([260, 300, 700, 300]);
   // The part inside the third card, a pixel inside its border. Not the two ends.
   expect(hidden).toEqual([

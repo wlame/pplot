@@ -265,3 +265,24 @@ test("a line beside a card, along its border, or only across a corner has no par
   expect(partsInside([98, 0, 98, 400, 103, 198, 103, 400], card, 1, 4)).toEqual([]);
   expect(partsInside([], card, 1)).toEqual([]);
 });
+
+test("every inner piece of a longer route can move into a lane, within the room it is given", () => {
+  // Two routes of five pieces that share their long piece at y = 200.
+  const one = [0, 0, 0, 100, 50, 100, 50, 200, 400, 200, 400, 300];
+  const two = [10, 0, 10, 90, 60, 90, 60, 200, 390, 200, 390, 300];
+  separateLanes([one, two]);
+  // The second one moved a lane away; its neighbours follow it.
+  expect(one[7]).toBe(200);
+  expect(two[7]).toBe(200 + LANE_SPACING_PX);
+  expect(two[9]).toBe(two[7]!);
+
+  // With room only above 200 (a card below), it moves up; with no room, not at all.
+  const up = [10, 0, 10, 90, 60, 90, 60, 200, 390, 200, 390, 300];
+  separateLanes([one.slice(), up], LANE_SPACING_PX, (route, piece) =>
+    route === 1 && piece === 3 ? [120, 200 + LANE_SPACING_PX - 1] : undefined,
+  );
+  expect(up[7]).toBe(200 - LANE_SPACING_PX);
+  const fixed = [10, 0, 10, 90, 60, 90, 60, 200, 390, 200, 390, 300];
+  separateLanes([one.slice(), fixed], LANE_SPACING_PX, (route) => (route === 1 ? null : undefined));
+  expect(fixed[7]).toBe(200);
+});

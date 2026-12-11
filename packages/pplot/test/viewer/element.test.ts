@@ -2766,21 +2766,38 @@ test("an arrow to something far away keeps its right angles and gets a label on 
   expect(label.args[1] as number).toBeGreaterThan(900);
 });
 
-test("the part of an arrow that a card covers is drawn again over the card, dashed", async () => {
-  // Three cards in one row, linked from the first to the last: the line runs behind the
-  // card in the middle.
-  const el = await readyDefault({
+/** Three cards in one row, linked from the first to the last: the middle card is in the way. */
+function rowOfThree(): CompiledMap {
+  return {
     version: 1,
     nodes: [n("p", { layout: { strategy: "grid", columns: 3 } }), n("p/a"), n("p/b"), n("p/c")],
     links: [{ from: "p/a", to: "p/c" }],
-  });
+  };
+}
+const isHiddenDash = (c: { op: string; args: unknown[] }) =>
+  c.op === "setLineDash" && (c.args[0] as number[]).join() === "3,4";
+
+test("an arrow goes around a card in its way, so no part of it is behind the card", async () => {
+  const el = await readyDefault(rowOfThree());
   const before = contextOf(el).calls.length;
   await el.zoomBy(1.0001);
   await nextFrame();
   const frame = contextOf(el).calls.slice(before);
-  const dashed = frame.findIndex(
-    (c) => c.op === "setLineDash" && (c.args[0] as number[]).join() === "3,4",
-  );
+  // A way with corners, in place of one straight line through the middle card.
+  expect(frame.filter((c) => c.op === "arcTo").length).toBeGreaterThanOrEqual(2);
+  expect(frame.some(isHiddenDash)).toBe(false);
+});
+
+test("the part of an arrow that a card covers is drawn again over the card, dashed", async () => {
+  // With detours switched off, the line runs behind the card in the middle.
+  const el = await readyDefault(rowOfThree());
+  el.config = { arrows: { maxDetours: 0 } };
+  await nextFrame();
+  const before = contextOf(el).calls.length;
+  await el.zoomBy(1.0001);
+  await nextFrame();
+  const frame = contextOf(el).calls.slice(before);
+  const dashed = frame.findIndex(isHiddenDash);
   expect(dashed).toBeGreaterThan(-1);
   // It is drawn after the cards: no card text comes after it.
   expect(frame.slice(dashed).some((c) => c.op === "fillText")).toBe(false);

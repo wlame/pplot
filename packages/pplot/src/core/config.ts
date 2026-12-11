@@ -69,6 +69,12 @@ export interface ArrowConfig {
   portSpacing: number;
   /** Distance between two parallel arrow pieces, in pixels. */
   laneSpacing: number;
+  /** Space kept between a card and an arrow that goes around it, in pixels. */
+  clearance: number;
+  /** How many pixels of extra length one corner of an arrow around cards is worth. */
+  bendCost: number;
+  /** The largest number of arrows per frame that are led around cards. */
+  maxDetours: number;
   /** Text size of arrow pills and edge labels, in pixels. */
   captionSize: number;
   /** An arrow shorter than this on screen gets no pill, in pixels. */
@@ -199,6 +205,20 @@ export const CONFIG_RULES: ConfigRules = {
     cornerRadius: rule(8, 0, 40, "Corner radius of right-angle arrows (px)."),
     portSpacing: rule(9, 2, 40, "Distance between arrow ends on one side of a card (px)."),
     laneSpacing: rule(6, 2, 40, "Distance between parallel arrow pieces (px)."),
+    clearance: rule(12, 2, 60, "Space between a card and an arrow that goes around it (px)."),
+    bendCost: rule(
+      40,
+      0,
+      400,
+      "Extra length that one corner of an arrow around cards is worth (px).",
+    ),
+    maxDetours: rule(
+      24,
+      0,
+      500,
+      "Most arrows per frame that are led around cards; 0 switches this off.",
+      true,
+    ),
     captionSize: rule(11, 8, 24, "Text size of arrow pills and edge labels (px)."),
     minCaptionLength: rule(56, 0, 1000, "Arrows shorter than this get no pill (px)."),
   },

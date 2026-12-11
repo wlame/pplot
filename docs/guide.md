@@ -842,6 +842,12 @@ arrows:
   portSpacing: 9
   # Distance between parallel arrow pieces (px). Range 2 to 40.
   laneSpacing: 6
+  # Space between a card and an arrow that goes around it (px). Range 2 to 60.
+  clearance: 12
+  # Extra length that one corner of an arrow around cards is worth (px). Range 0 to 400.
+  bendCost: 40
+  # Most arrows per frame that are led around cards; 0 switches this off. Range 0 to 500.
+  maxDetours: 24
   # Text size of arrow pills and edge labels (px). Range 8 to 24.
   captionSize: 11
   # Arrows shorter than this get no pill (px). Range 0 to 1000.
@@ -927,10 +933,19 @@ to that container's row. The filter field keeps only the items whose name contai
 with the path to them. Write the children of a container in a meaningful order: the outline,
 like the map, keeps it.
 
-Arrows are drawn below the cards, so that no arrow covers the text of a card. Where an arrow
-passes behind a card that is not one of its two ends, that part is drawn again over the
-card as a faint dashed line. The reader then sees an arrow that passes behind the card, not
-one that starts or ends there (`arrows.hiddenOpacity`; 0 switches it off).
+An arrow does not pass behind a card that is not one of its two ends. When the short way
+from one card to the other is blocked by a third card, the arrow goes around it, through
+the free space between the cards, and it may then leave or enter a card on any side. It
+keeps a distance from the cards it passes (`arrows.clearance`), and a piece that runs
+between two cards runs in the middle of the gap. A way with fewer corners is preferred to
+a slightly shorter one (`arrows.bendCost`). Give the cards of a container room, and put
+cards that are linked next to each other: an arrow that has a free way needs no corners.
+
+Arrows are drawn below the cards, so that no arrow covers the text of a card. Where no free
+way exists (cards that stand too close, or more blocked arrows in one frame than
+`arrows.maxDetours`), the part of the arrow behind a card is drawn again over the card as a
+faint dashed line. The reader then sees an arrow that passes behind the card, not one that
+starts or ends there (`arrows.hiddenOpacity`; 0 switches it off).
 
 When an arrow leads to something off screen, a label at the edge of the view names its far
 end ("→ billing"); a click on the label flies there. With a focus, only the labels of the
