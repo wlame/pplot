@@ -31,9 +31,11 @@ import {
   resolveConfig,
 } from "../core/config";
 import { hitTest, locationOf } from "../core/detail";
+import { safeHref } from "../core/href";
 import { clamp } from "../core/geometry";
 import { type MinimapNode, minimapNodes, moveToShow, pathTo, viewOnMap } from "../core/minimap";
 import { crossingCounts, outlineRows, rowLinks, withAncestors } from "../core/outline";
+import { lanePaths, pathsContainerOf } from "../core/paths";
 import { easeInOut, type Flight, flightBetween } from "../core/flight";
 import {
   CURSOR_KEYS,
@@ -87,6 +89,8 @@ import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
 import { CrumbMenu } from "./crumb-menu";
 import { OutlineView } from "./outline-view";
+import { pathsSvg } from "./paths-export";
+import { buildPathsView, describePaths, pathsCss } from "./paths-view";
 import { ProcessBar } from "./process-bar";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
 import { sequenceSvg } from "./sequence-export";
@@ -178,6 +182,8 @@ export interface ViewState {
   sequence?: boolean;
   /** True while the outline of the whole map is open. */
   outline?: boolean;
+  /** The container whose lanes are shown as paths, while that view is open. Null closes it. */
+  paths?: NodeId | null;
   /** The id of the perspective that is in use, if one is. */
   perspective?: string;
 }
@@ -305,21 +311,7 @@ const MARK_SYMBOLS: Readonly<Record<MarkShape, string>> = {
   person: "♟",
 };
 
-/**
- * Returns a URL that is safe to put on a link, or null. Only web addresses are accepted:
- * map data is untrusted, and a "javascript:" address would run code when clicked.
- */
-export function safeHref(url: unknown): string | null {
-  if (typeof url !== "string") return null;
-  const text = url.trim();
-  // Browsers ignore tabs and line breaks inside an address, so "java\nscript:" would run code.
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is rejected here
-  if (text === "" || /[\u0000-\u001f\u007f]/.test(text)) return null;
-  const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(text);
-  // An address with a scheme must be a web address. One without a scheme is relative to the page.
-  if (scheme) return /^https?$/i.test(scheme[1]!) ? text : null;
-  return text;
-}
+export { safeHref };
 
 const STYLE = `
 ${themeCss()}
@@ -544,15 +536,32 @@ canvas.over-node { cursor: pointer; }
   font: var(--text-tiny)/1.4 var(--_font); padding: 1px 6px; border: 1px solid var(--_border); border-radius: var(--radius-inner);
   background: var(--_hover); white-space: nowrap;
 }
-[part="sequence"] {
+[part="sequence"], [part="paths"] {
   position: absolute; inset: 0; display: flex; flex-direction: column;
   background: var(--_background); color: var(--_text); font: var(--text-small)/1.45 var(--_font);
 }
-[part="sequence"][hidden] { display: none; }
-[part="sequence"] .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-block-end: 1px solid var(--_border); }
-[part="sequence"] .bar h2 { flex: 1; min-inline-size: 120px; margin: 0; font-size: var(--text-large); font-weight: 600; }
-[part="sequence"] .scroller { flex: 1; overflow: auto; }
-[part="sequence"] svg { display: block; margin-inline: auto; }
+[part="sequence"][hidden], [part="paths"][hidden] { display: none; }
+:is([part="sequence"], [part="paths"]) .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-block-end: 1px solid var(--_border); }
+:is([part="sequence"], [part="paths"]) .bar h2 { flex: 1; min-inline-size: 120px; margin: 0; font-size: var(--text-large); font-weight: 600; }
+:is([part="sequence"], [part="paths"]) .scroller { flex: 1; overflow: auto; }
+:is([part="sequence"], [part="paths"]) svg { display: block; margin-inline: auto; }
+${pathsCss('[part="paths"] svg', {
+  accent: "var(--_accent)",
+  font: "var(--_font)",
+  small: "var(--text-base)",
+})}
+[part="paths"] svg .item { cursor: pointer; outline: none; }
+[part="paths"] svg .item:hover .label { text-decoration: underline; }
+[part="paths"] svg .item:focus-visible .hit { stroke: var(--_focus); stroke-width: 2; }
+[part="paths"] svg .out { cursor: pointer; }
+[part="paths"] svg .out:hover text, [part="paths"] svg .out:focus-visible text { fill: var(--_accent); fill-opacity: 1; }
+[part="paths"] .hint { margin: 0; padding: 6px 12px 10px; color: var(--_text-muted); text-align: center; }
+[part="panel"] button.action {
+  all: unset; box-sizing: border-box; display: inline-block; margin-block: 4px; padding: 2px 10px;
+  border: 1px solid var(--_border); border-radius: 999px; cursor: pointer; background: var(--_hover);
+}
+[part="panel"] button.action:hover { border-color: var(--_accent); }
+[part="panel"] button.action:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 ${sequenceCss('[part="sequence"] svg', {
   surface: "var(--_surface)",
   border: "var(--_border)",
@@ -568,12 +577,12 @@ ${sequenceCss('[part="sequence"] svg', {
 [part="sequence"] svg .step:hover .arrow { stroke-width: 2.5; }
 [part="sequence"] svg .participant:hover rect { stroke: var(--_accent); }
 [part="sequence"] svg g:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
-[part="sequence"] button.chip {
+:is([part="sequence"], [part="paths"]) button.chip {
   font: inherit; color: inherit; cursor: pointer; padding: 2px 8px; border-radius: 999px;
   border: 1px solid var(--_border); background: var(--_surface);
 }
-[part="sequence"] button.chip:disabled { opacity: 0.45; cursor: default; }
-[part="sequence"] button.chip:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
+:is([part="sequence"], [part="paths"]) button.chip:disabled { opacity: 0.45; cursor: default; }
+:is([part="sequence"], [part="paths"]) button.chip:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 [part="panel"] dl.fields { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 6px 0; }
 [part="panel"] dl.fields dd { margin: 0; opacity: 0.7; }
 [part="panel"] .status, [part="panel"] .owner { margin-block: 2px; }
@@ -693,6 +702,12 @@ export class PplotMapElement extends BaseElement {
   #legend: HTMLElement;
   /** The sequence view: it covers the map while a scenario is shown as a sequence. */
   #sequenceBox: HTMLElement;
+  /** The overlay of the paths view: the lanes of one container as columns of names. */
+  #pathsBox: HTMLElement;
+  /** The container that the paths view shows, or null while it is closed. */
+  #pathsNode: number | null = null;
+  /** The item of the paths view whose paths are kept shown, as a node, or null. */
+  #pathsPinned: number | null = null;
   /** The level of the participants chosen by the reader. Null: the overview level. */
   #sequenceDepth: number | null = null;
   #search: HTMLElement;
@@ -937,6 +952,16 @@ export class PplotMapElement extends BaseElement {
       event.stopPropagation();
       this.#closeSequenceByReader();
     });
+    this.#pathsBox = document.createElement("div");
+    this.#pathsBox.setAttribute("part", "paths");
+    this.#pathsBox.setAttribute("role", "region");
+    this.#pathsBox.setAttribute("aria-label", "Lanes as paths");
+    this.#pathsBox.hidden = true;
+    this.#pathsBox.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      this.#closePathsByReader();
+    });
     this.#search = document.createElement("div");
     this.#search.setAttribute("part", "search");
     this.#search.setAttribute("role", "search");
@@ -981,6 +1006,7 @@ export class PplotMapElement extends BaseElement {
       this.#statusElement,
       this.#buildChrome(),
       this.#sequenceBox,
+      this.#pathsBox,
       this.#tooltip,
       this.#mirror.live,
     );
@@ -1116,6 +1142,7 @@ export class PplotMapElement extends BaseElement {
     // The map key and the sequence carry kind colours of their own: build them again.
     if (!this.#legend.hidden) this.#renderLegend();
     if (this.sequenceOpen) this.#renderSequence();
+    if (this.#pathsNode !== null) this.#renderPaths(this.#pathsNode);
     this.#schedule();
   }
 
@@ -1215,6 +1242,53 @@ export class PplotMapElement extends BaseElement {
     this.#sequenceBox.replaceChildren();
   }
 
+  /** True while the lanes of a container are shown as paths. */
+  get pathsOpen(): boolean {
+    return !this.#pathsBox.hidden;
+  }
+
+  /**
+   * Shows the lanes of a container as paths: one column of names per lane, with lines from
+   * each name to what it leads to. Pointing at a name shows the paths through it.
+   *
+   * @param id A container with at least two lanes, or a node inside one. Without it: the
+   *   selected node, else the item in the centre of the view.
+   * @returns False, and nothing is shown, when there is no such container.
+   * @example map.showPaths("pipeline");
+   */
+  showPaths(id?: NodeId): boolean {
+    const scene = this.#scene;
+    if (!scene) return false;
+    const start =
+      id === undefined ? (this.#selected ?? this.#centreNode) : scene.index.ixById.get(id);
+    const container =
+      start === null || start === undefined ? null : pathsContainerOf(scene.index, start);
+    if (container === null) return false;
+    return this.#renderPaths(container);
+  }
+
+  /**
+   * The paths view as an SVG file, with the colours of the theme in force written into it.
+   * Null while the view is closed.
+   */
+  exportPaths(): string | null {
+    const node = this.#idOf(this.#pathsNode);
+    if (!this.#map || node === null) return null;
+    return pathsSvg(this.#map, {
+      node,
+      pinned: this.#idOf(this.#pathsPinned),
+      theme: this.#theme,
+    });
+  }
+
+  /** Goes back from the paths view to the map. */
+  hidePaths(): void {
+    this.#pathsBox.hidden = true;
+    this.#pathsBox.replaceChildren();
+    this.#pathsNode = null;
+    this.#pathsPinned = null;
+  }
+
   /** The current filters: hidden link kinds and the tags in focus. */
   getFilters(): MapFilters {
     return {
@@ -1258,6 +1332,7 @@ export class PplotMapElement extends BaseElement {
       ...(this.#arrows !== this.#scene.arrows ? { arrows: this.#arrows } : {}),
       ...(this.sequenceOpen ? { sequence: true } : {}),
       ...(this.outlineOpen ? { outline: true } : {}),
+      ...(this.#pathsNode !== null ? { paths: this.#idOf(this.#pathsNode)! } : {}),
       ...(this.#perspective !== null ? { perspective: this.#perspective } : {}),
     };
   }
@@ -1682,6 +1757,11 @@ export class PplotMapElement extends BaseElement {
     else if (state.sequence === false) this.hideSequence();
     if (state.outline === true) this.showOutline();
     else if (state.outline === false) this.hideOutline();
+    if (typeof state.paths === "string") {
+      if (!this.showPaths(state.paths)) this.hidePaths();
+    } else if (state.paths === null) {
+      this.hidePaths();
+    }
     if (state.selected !== undefined) {
       this.#setSelected(
         state.selected === null ? null : (index.ixById.get(state.selected) ?? null),
@@ -1893,6 +1973,15 @@ export class PplotMapElement extends BaseElement {
       }
     }
     if (node.summary) this.#add(panel, "p", node.summary);
+    // A container with lanes has a second picture: its lanes as columns of names.
+    if (lanePaths(index, scene.links, ix)) {
+      const paths = this.#add(panel, "button", "Show as paths", "action") as HTMLButtonElement;
+      paths.type = "button";
+      paths.title = "The lanes as columns of names, with the paths through each item (key L)";
+      paths.addEventListener("click", () => {
+        if (this.#renderPaths(ix)) this.#viewChangedByReader();
+      });
+    }
     // A copy and its original lead to each other (C4: a container and where it runs).
     const original =
       typeof node.instanceOf === "string" ? scene.index.ixById.get(node.instanceOf) : undefined;
@@ -2325,6 +2414,9 @@ export class PplotMapElement extends BaseElement {
     });
     if (perspective.sequence) this.#renderSequence();
     else this.hideSequence();
+    const paths =
+      perspective.paths === null ? undefined : scene.index.ixById.get(perspective.paths);
+    if (paths === undefined || !this.#renderPaths(paths)) this.hidePaths();
     this.#startNode =
       perspective.focus === null ? ROOT : (scene.index.ixById.get(perspective.focus) ?? ROOT);
     this.#markPerspective(perspective.id);
@@ -2491,6 +2583,102 @@ export class PplotMapElement extends BaseElement {
     this.#schedule();
   }
 
+  #closePathsByReader(): void {
+    this.hidePaths();
+    this.#viewChangedByReader();
+    this.#mirror.tree.focus();
+  }
+
+  /**
+   * Draws the paths view for a container. Returns false, and hides the view, when the
+   * container has fewer than two lanes. The sequence view closes: one picture covers the map.
+   */
+  #renderPaths(container: number): boolean {
+    const scene = this.#scene;
+    const map = this.#map;
+    const model = scene && map ? lanePaths(scene.index, scene.links, container) : null;
+    if (!scene || !map || !model) {
+      this.hidePaths();
+      return false;
+    }
+    this.hideSequence();
+    const { index } = scene;
+    const box = this.#pathsBox;
+    // Another container starts without kept paths.
+    if (this.#pathsNode !== container) this.#pathsPinned = null;
+    this.#pathsNode = container;
+    box.replaceChildren();
+    box.hidden = false;
+
+    const title = labelOf(index.nodes[container]!);
+    const bar = this.#add(box, "div", "", "bar");
+    this.#add(bar, "h2", title);
+    const show = this.#addChip(bar, "Show on the map", null, true, () => {
+      if (this.#pathsPinned !== null) this.#leavePathsTo(this.#pathsPinned);
+    });
+    show.classList.add("show");
+    show.title = "Go to the item whose paths are kept shown";
+    show.disabled = this.#pathsPinned === null;
+    const download = this.#addChip(bar, "Download SVG", null, true, () => this.#downloadPaths());
+    download.classList.add("download");
+    download.title = "Save this picture as an SVG file";
+    const back = this.#addChip(bar, "Back to the map", null, true, () =>
+      this.#closePathsByReader(),
+    );
+    back.classList.add("back");
+
+    const pinned = model.items.findIndex((item) => item.node === this.#pathsPinned);
+    const picture = buildPathsView(
+      {
+        model,
+        title,
+        pinned: pinned < 0 ? null : pinned,
+        ...describePaths(index, scene.links, map.links ?? [], model),
+        onPin: (item) => {
+          this.#pathsPinned = item === null ? null : model.items[item]!.node;
+          show.disabled = item === null;
+        },
+        onChoose: (item) => this.#leavePathsTo(model.items[item]!.node),
+      },
+      (name) => document.createElementNS(SVG_NS, name),
+    );
+    const scroller = this.#add(box, "div", "", "scroller");
+    scroller.append(picture);
+    const hint =
+      "Point at a name to see its paths. Click to keep them shown. Double-click, or press Enter, to see the item on the map.";
+    this.#add(box, "p", hint, "hint");
+    return true;
+  }
+
+  /** Leaves the paths view for an item on the map: selects it and flies there. */
+  #leavePathsTo(node: number): void {
+    this.hidePaths();
+    const hadLink = this.#selectedLink !== null;
+    this.#placeCursor(node);
+    this.#setSelected(node);
+    if (hadLink) this.#emit("link-select", this.#linkDetail(null));
+    this.#emit("node-select", this.#nodeDetail(node));
+    this.#viewChangedByReader();
+    void this.#flyToNode(node, true);
+  }
+
+  /** Saves the paths view that is shown as an SVG file, named after its container. */
+  #downloadPaths(): void {
+    const text = this.exportPaths();
+    const node = this.#pathsNode;
+    if (text === null || node === null || !this.#scene) return;
+    // The name keeps letters, digits and dashes only: map text never reaches a path as is.
+    const name = labelOf(this.#scene.index.nodes[node]!)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
+    link.download = `${name.replace(/^-+|-+$/g, "") || "paths"}.svg`;
+    link.click();
+    // The address is only needed for the click; free it once the browser has taken it.
+    setTimeout(() => URL.revokeObjectURL(link.href), 0);
+  }
+
   #closeSequenceByReader(): void {
     this.hideSequence();
     this.#viewChangedByReader();
@@ -2514,6 +2702,8 @@ export class PplotMapElement extends BaseElement {
     const { sequence, overview } = scenario;
     const { index } = scene;
     const links = map.links ?? [];
+    // One picture covers the map: the paths view closes.
+    this.hidePaths();
     box.replaceChildren();
     box.hidden = false;
 
@@ -2809,14 +2999,15 @@ export class PplotMapElement extends BaseElement {
     }
     const action = hotkeyAction(event.key, event.shiftKey);
     if (action) {
-      // While the sequence covers the map, only the keys that still make sense act.
+      // While a picture covers the map, only the keys that still make sense act.
       const allowed: ReadonlyArray<HotkeyAction["kind"]> = [
         "sequence",
+        "paths",
         "help",
         "perspective",
         "perspectives",
       ];
-      if (this.sequenceOpen && !allowed.includes(action.kind)) return;
+      if ((this.sequenceOpen || this.pathsOpen) && !allowed.includes(action.kind)) return;
       event.preventDefault();
       this.#runHotkey(action);
       return;
@@ -2825,7 +3016,8 @@ export class PplotMapElement extends BaseElement {
     // the tree: the focus moves there, and the key acts as if it was pressed there.
     const inTree = target instanceof Node && this.#mirror.tree.contains(target);
     const onButton = target instanceof HTMLButtonElement || target instanceof SVGElement;
-    if (inTree || onButton || this.sequenceOpen || !CURSOR_KEYS.has(event.key)) return;
+    const covered = this.sequenceOpen || this.pathsOpen;
+    if (inTree || onButton || covered || !CURSOR_KEYS.has(event.key)) return;
     if (event.key === " " || event.key === "Enter") return; // nothing is under a cursor yet
     if (event.key === "Escape") {
       // Escape clears the selection or goes up. It does not start the keyboard cursor.
@@ -2879,6 +3071,9 @@ export class PplotMapElement extends BaseElement {
     } else if (action.kind === "sequence") {
       if (this.sequenceOpen) this.#closeSequenceByReader();
       else if (this.#renderSequence()) this.#viewChangedByReader();
+    } else if (action.kind === "paths") {
+      if (this.pathsOpen) this.#closePathsByReader();
+      else if (this.showPaths()) this.#viewChangedByReader();
     } else if (action.kind === "arrows") {
       if (scene.links.count > 0) this.#setArrowsByReader(nextArrowMode(this.#arrows));
     } else if (action.kind === "process") {
@@ -3316,6 +3511,7 @@ export class PplotMapElement extends BaseElement {
     this.#arrows = "all";
     this.#drawn = null;
     this.hideSequence();
+    this.hidePaths();
     this.#sequenceDepth = null;
     this.#perspective = null;
     this.#startNode = ROOT;

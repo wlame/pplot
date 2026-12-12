@@ -31,6 +31,8 @@ export interface Perspective {
   sequence: boolean;
   /** Which arrows to draw, or null for the map's own mode. */
   arrows: ArrowMode | null;
+  /** The container whose lanes open as paths, or null. */
+  paths: NodeId | null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -100,6 +102,14 @@ export function readPerspectives(
         `The perspective "${id}" starts on a node that does not exist. It starts on the whole map.`,
       );
     }
+    let paths: NodeId | null = null;
+    if (typeof def.paths === "string" && hasNode(def.paths)) {
+      paths = def.paths;
+    } else if (def.paths !== undefined && def.paths !== null) {
+      problems.push(
+        `The perspective "${id}" shows the paths of a node that does not exist. It is ignored.`,
+      );
+    }
     let arrows: ArrowMode | null = null;
     if (isArrowMode(def.arrows)) {
       arrows = def.arrows;
@@ -119,6 +129,7 @@ export function readPerspectives(
       focus,
       sequence: def.sequence === true,
       arrows,
+      paths,
     });
   });
   return { perspectives, problems };

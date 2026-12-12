@@ -20,6 +20,7 @@ test("a perspective is read with its defaults", () => {
       focus: null,
       sequence: false,
       arrows: null,
+      paths: null,
     },
   ]);
   expect(readPerspectives(undefined, hasNode)).toEqual({ perspectives: [], problems: [] });
@@ -37,6 +38,7 @@ test("every field of a perspective is read", () => {
         focus: "shop/api",
         sequence: true,
         arrows: "processes",
+        paths: "shop",
       },
     ],
     hasNode,
@@ -50,6 +52,7 @@ test("every field of a perspective is read", () => {
     focus: "shop/api",
     sequence: true,
     arrows: "processes",
+    paths: "shop",
   });
 });
 
@@ -61,14 +64,22 @@ test("what cannot be used is reported and left out", () => {
       { id: "a" },
       { id: "a", label: "again" },
       { id: "b", tags: "x", hiddenKinds: 5, focus: "nowhere" },
-      { id: "c", onlyKinds: ["calls"], hiddenKinds: ["uses"], focus: 9, arrows: "few" },
+      {
+        id: "c",
+        onlyKinds: ["calls"],
+        hiddenKinds: ["uses"],
+        focus: 9,
+        arrows: "few",
+        paths: "gone",
+      },
     ],
     hasNode,
   );
   expect(perspectives.map((perspective) => perspective.id)).toEqual(["a", "b", "c"]);
   expect(perspectives[1]).toMatchObject({ tags: [], hiddenKinds: [], focus: null });
   expect(perspectives[2]).toMatchObject({ onlyKinds: ["calls"], hiddenKinds: null, arrows: null });
-  expect(problems).toHaveLength(9);
+  expect(perspectives[2]!.paths).toBeNull();
+  expect(problems).toHaveLength(10);
   expect(readPerspectives({ id: "x" }, hasNode).problems).toEqual([
     '"perspectives" must be a list.',
   ]);

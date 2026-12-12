@@ -78,6 +78,16 @@ complete map in the docs against the source schema.
   `sequenceCss`: the element fills them with its CSS variables, a file with the colours. `viewer/sequence-view.ts` draws them as SVG in an overlay
   (`part="sequence"`), not on the canvas: the picture scrolls, its text is real text, and
   its items take keyboard focus. All text goes in through `textContent`.
+- **The paths view is a second picture of a lanes container.** `core/paths.ts` turns a
+  container with at least two lanes into columns (the lanes), items (its direct children)
+  and edges (links between children of different lanes, raised to the children and read
+  from the earlier lane to the later one); `pathsThrough` gives what lies on a path through
+  one item, upstream and downstream. `viewer/paths-view.ts` draws it through `SvgNode`,
+  like the sequence: text and curves, no boxes, with the highlight done by classes that
+  `paint` sets (pointing wins over the kept item). `paths-export.ts` gives the file. The
+  element keeps the container and the kept item (`#pathsNode`, `#pathsPinned`); the view
+  and the sequence view exclude each other. `ViewState.paths` and a perspective's `paths`
+  open it; the key is `L`.
 - **The outline is a panel over the same data.** `core/outline.ts` gives the rows
   (`outlineRows`: folds and a name filter), the links that cross each node's border
   (`crossingCounts`, once per map) and the arcs of a row (`rowLinks`: each other end goes to

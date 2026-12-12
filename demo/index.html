@@ -91,7 +91,7 @@
       // This page shows how a host keeps the view in the URL. The element never touches the
       // URL itself: it reports changes with events, and the page decides what to store.
       //
-      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&when=<condition>&seq=1&outline=1&p=<perspective>&theme=<theme>
+      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&when=<condition>&seq=1&outline=1&paths=<node>&p=<perspective>&theme=<theme>
       //
       // Reload, Back and a pasted link all rebuild the same view.
 
@@ -171,6 +171,8 @@
                 sequence: params.get("seq") === "1",
                 // True while the outline of the whole map is open.
                 outline: params.get("outline") === "1",
+                // The container whose lanes are shown as paths, or null for the map.
+                paths: params.get("paths") || null,
                 // The perspective in use. It is only a name here: the filters above say what is shown.
                 perspective: params.get("p") || undefined,
               }
@@ -192,6 +194,7 @@
           if (view.arrows) params.set("arrows", view.arrows);
           if (view.sequence) params.set("seq", "1");
           if (view.outline) params.set("outline", "1");
+          if (view.paths) params.set("paths", view.paths);
           if (view.perspective) params.set("p", view.perspective);
         }
         return `${location.pathname}?${params}`;

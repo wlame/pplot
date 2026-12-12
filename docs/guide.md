@@ -666,6 +666,8 @@ perspectives:
 - `focus` is the node the view flies to. Without it, the view shows the whole map. In an
   included file, the reference follows the mount point, like a link.
 - `sequence: true` opens the scenario of the `tags` as a sequence.
+- `paths: <node>` opens the lanes of that container as paths (section 8, "Lanes as paths").
+  The reference follows the mount point, like `focus`.
 - `when` lists conditions to put in focus, exactly as if the reader picked them in the map
   key. Give each important case of a flow its perspective.
 - `arrows` sets which arrows are drawn: `all`, `processes` or `none`. Without it, the
@@ -775,6 +777,52 @@ nodes:
   link between two children (or nodes inside them) must then go to a later lane; a link
   within one lane or back to an earlier one is the warning `flow-backward`. Move a node to
   the right stage, or leave `flow` out when the process has real loops back.
+
+### Lanes as paths
+
+A container with at least two lanes has a second picture, **the paths view**: one column of
+names per lane, without boxes, and curved lines from each name to what it leads to in the
+later lanes. It answers "what can this lead to, and what leads here". Pointing at a name
+(or giving it the keyboard focus) shows the paths through it: what it leads to and what
+that leads to, what leads to it, and the lines between them. A click keeps the paths shown;
+a double click, Enter or "Show on the map" goes to the item on the map. A name whose node
+has a `url` gets a mark that opens that address. "Download SVG" saves the picture.
+
+The reader opens it with "Show as paths" in the detail panel of the container, or with the
+key `L` (for the selected item, else for the item in the centre of the view; the nearest
+container with lanes around it is used). A perspective opens it with `paths: <container>`.
+
+```yaml
+perspectives:
+  - id: triage
+    label: Triage, as paths
+    paths: support/triage # a container with lanes
+nodes:
+  - id: support
+    children:
+      - id: triage
+        layout: { lanes: [What you see, First signal, Runbook] }
+        children:
+          - { id: slow, lane: What you see, label: pages are slow }
+          - { id: queue, lane: First signal, label: the queue grows }
+          - { id: workers, lane: Runbook, url: "https://example.com/runbooks/workers" }
+links:
+  - { from: support/triage/slow, to: support/triage/queue }
+  - { from: support/triage/queue, to: support/triage/workers }
+```
+
+- The columns are the lanes, in their order. The names of a column are the children of
+  that lane, in the written order: write them so that few lines cross.
+- A line joins two children of different lanes and stands for every link between them, or
+  between nodes inside them. It is read from the earlier lane to the later one, whichever
+  way the link is written. Links inside one lane are not drawn.
+- Use it for a diagnosis (symptom, signal, where to look), for a pipeline (source, stage,
+  sink), for a mapping (requirement, component, test): three to five lanes of short names
+  where the reader follows a path from one side to the other.
+- Write the `label` of such an item as a short phrase, not as an identifier. Up to about
+  40 characters fit in a column.
+- Give the last lane a `url` when its items are pages to read: the picture then is an
+  index that leads there.
 
 The layout of one container never depends on another container. Adding a node changes only
 the container it is in, and sometimes the size of the containers around it.
@@ -978,6 +1026,7 @@ Keys work after a click on the map or after the Tab key. "?" shows the list on t
 | `P`              | Go to the menu of perspectives                                  |
 | `1` to `9`       | Switch to that perspective                                      |
 | `S`              | Show the scenario as a sequence, or go back                     |
+| `L`              | Show the lanes of a container as paths, or go back              |
 | `A`              | Draw all arrows, only those of the chosen processes, or none    |
 | `[` `]`          | Choose the previous or the next process                         |
 | `?`              | Show or hide the list of keys                                   |
@@ -1001,26 +1050,28 @@ readers need most in the first places.
 | `breadcrumbs="none"`        | Hides the breadcrumb line.                                                 |
 | `minimap="none"`            | Hides the minimap.                                                         |
 
-| Property or method                  | Meaning                                                          |
-| ----------------------------------- | ---------------------------------------------------------------- |
-| `data`                              | The compiled map as an object. Set it to show a map.             |
-| `config`                            | Settings of the host page (section 9).                           |
-| `getConfig()`                       | All settings in force.                                           |
-| `status`                            | `empty`, `loading`, `ready` or `error`.                          |
-| `selected`                          | The id of the selected node, or null.                            |
-| `fit()`, `zoomBy(factor)`, `up()`   | Camera moves.                                                    |
-| `flyTo(id)`, `select(id)`           | Go to a node; select a node.                                     |
-| `find(text)`                        | The ids of the nodes whose name matches.                         |
-| `getViewState()`, `setViewState(v)` | The view as plain data: position, selection, filters, tags.      |
-| `getFilters()`, `setFilters(f)`     | `{ hiddenKinds, tags, conditions, arrows: "processes" }`.        |
-| `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map. |
-| `showOutline()`, `hideOutline()`    | Opens or closes the outline; `outlineOpen` says which.           |
-| `exportSequence()`                  | The sequence of the scenario in focus as SVG text, or null.      |
-| `sequenceOpen`                      | True while the sequence is shown.                                |
-| `location`                          | The id of the item in the centre of the view, or null.           |
-| `perspectives`, `perspective`       | The perspectives of the map; the id of the one in use, or null.  |
-| `showPerspective(id)`               | Switches to a perspective: filters, sequence and start view.     |
-| `refreshTheme()`, `getTheme()`      | Reads the CSS variables again; returns the colours in force.     |
+| Property or method                  | Meaning                                                           |
+| ----------------------------------- | ----------------------------------------------------------------- |
+| `data`                              | The compiled map as an object. Set it to show a map.              |
+| `config`                            | Settings of the host page (section 9).                            |
+| `getConfig()`                       | All settings in force.                                            |
+| `status`                            | `empty`, `loading`, `ready` or `error`.                           |
+| `selected`                          | The id of the selected node, or null.                             |
+| `fit()`, `zoomBy(factor)`, `up()`   | Camera moves.                                                     |
+| `flyTo(id)`, `select(id)`           | Go to a node; select a node.                                      |
+| `find(text)`                        | The ids of the nodes whose name matches.                          |
+| `getViewState()`, `setViewState(v)` | The view as plain data: position, selection, filters, tags.       |
+| `getFilters()`, `setFilters(f)`     | `{ hiddenKinds, tags, conditions, arrows: "processes" }`.         |
+| `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map.  |
+| `showPaths(id?)`, `hidePaths()`     | Shows the lanes of a container as paths; goes back to the map.    |
+| `pathsOpen`, `exportPaths()`        | True while the paths are shown; the picture as SVG text, or null. |
+| `showOutline()`, `hideOutline()`    | Opens or closes the outline; `outlineOpen` says which.            |
+| `exportSequence()`                  | The sequence of the scenario in focus as SVG text, or null.       |
+| `sequenceOpen`                      | True while the sequence is shown.                                 |
+| `location`                          | The id of the item in the centre of the view, or null.            |
+| `perspectives`, `perspective`       | The perspectives of the map; the id of the one in use, or null.   |
+| `showPerspective(id)`               | Switches to a perspective: filters, sequence and start view.      |
+| `refreshTheme()`, `getTheme()`      | Reads the CSS variables again; returns the colours in force.      |
 
 Colours are CSS variables of the host page (`--pplot-accent`, `--pplot-background` and
 others; the README lists all). They belong to the page that shows the map, not to the map
@@ -1041,13 +1092,13 @@ carries its data in `event.detail`:
 
 The parts of the element can be styled from the page with `::part(...)`: `toolbar`,
 `search`, `perspectives`, `processes`, `breadcrumbs`, `panel`, `legend`, `outline`, `help`, `minimap`, `controls`,
-`tooltip`, `sequence`, `status`.
+`tooltip`, `sequence`, `paths`, `status`.
 
 **Linking to a view.** The element never touches the page's address. A page keeps the view
 in its URL by listening to `view-change`, `node-select` and `filter-change`, writing
 `getViewState()` into the address, and calling `setViewState()` on load. The demo page
 (`demo/index.html`) does this: `?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&tags=
-<tag>&seq=1&p=<perspective>&arrows=processes`. With it, documentation can link straight to a scenario
+<tag>&seq=1&paths=<container>&p=<perspective>&arrows=processes`. With it, documentation can link straight to a scenario
 (`&tags=scenario/checkout&seq=1`) or a perspective (`&p=data`).
 
 ## 11. How to build a map from an existing system

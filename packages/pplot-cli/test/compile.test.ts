@@ -640,6 +640,28 @@ nodes:
   );
 });
 
+test("a perspective can open the lanes of a container as paths; the reference follows the mount", () => {
+  const root = `
+pplot: 1
+include: [{ file: flow.yaml, under: shop }]
+nodes: [{ id: shop }]
+`;
+  const flow = `
+pplot: 1
+nodes:
+  - id: pipeline
+    children: [{ id: a, lane: In }, { id: b, lane: Out }]
+perspectives:
+  - { id: stages, paths: pipeline }
+  - { id: odd, paths: [pipeline] }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root, "flow.yaml": flow }));
+  expect(result.map!.perspectives!.map((p) => p.paths)).toEqual(["shop/pipeline", undefined]);
+  expect(result.problems.map((p) => p.message)).toEqual([
+    'Field "paths" of the perspective "odd" must be the id of a container with lanes. It is ignored.',
+  ]);
+});
+
 test("the arrow mode is read from the root file and from perspectives", () => {
   const root = `
 pplot: 1

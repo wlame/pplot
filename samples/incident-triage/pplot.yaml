@@ -1,0 +1,113 @@
+# yaml-language-server: $schema=../../schemas/pplot-source.schema.json
+# A diagnosis in three steps: what you see, the first signal that moved, and where to look.
+# It is written as one container with three lanes, and it reads best as paths: choose the
+# perspective "As paths", or select the container and press L.
+pplot: 1
+title: Incident triage
+perspectives:
+  - id: paths
+    label: As paths
+    description: >-
+      Three columns of names. Point at what you see, or at the signal that moved first, and
+      the runbooks that explain it light up.
+    paths: triage
+  - id: map
+    label: On the map
+    description: The same three lanes as cards with arrows.
+    focus: triage
+nodes:
+  - id: triage
+    label: Incident triage
+    summary: >-
+      From what you see, through the first signal that moved, to the runbook to open.
+    layout: { lanes: [What you see, First signal that moved, Runbook], flow: forward }
+    children:
+      # What you see
+      - { id: errors, lane: What you see, label: users see errors }
+      - { id: slow, lane: What you see, label: pages are slow }
+      - { id: stale, lane: What you see, label: data is out of date }
+      - { id: down, lane: What you see, label: the site does not answer }
+      - { id: bill, lane: What you see, label: the bill went up }
+      # First signal that moved
+      - id: error-rate
+        lane: First signal that moved
+        label: the rate of 5xx answers rises
+      - { id: latency, lane: First signal that moved, label: the slowest requests get slower }
+      - { id: restarts, lane: First signal that moved, label: instances restart }
+      - { id: memory, lane: First signal that moved, label: memory is near its limit }
+      - { id: cpu, lane: First signal that moved, label: the processors are busy all the time }
+      - { id: queue, lane: First signal that moved, label: the queue grows }
+      - { id: lag, lane: First signal that moved, label: the replicas fall behind }
+      - { id: cache, lane: First signal that moved, label: the cache misses more often }
+      - { id: job, lane: First signal that moved, label: a scheduled job failed }
+      - { id: dns, lane: First signal that moved, label: names or certificates fail }
+      - { id: traffic, lane: First signal that moved, label: traffic is far above normal }
+      # Runbook
+      - id: deploys
+        lane: Runbook
+        label: Recent deploys
+        summary: What changed in the last hour, and how to roll it back.
+        url: https://example.com/runbooks/deploys
+      - id: capacity
+        lane: Runbook
+        label: Capacity and scaling
+        summary: Limits, autoscaling and quotas.
+        url: https://example.com/runbooks/capacity
+      - id: database
+        lane: Runbook
+        label: Database
+        summary: Slow queries, locks and replication.
+        url: https://example.com/runbooks/database
+      - id: workers
+        lane: Runbook
+        label: Queues and workers
+        summary: Stuck consumers and poison messages.
+        url: https://example.com/runbooks/workers
+      - id: caching
+        lane: Runbook
+        label: Cache
+        summary: Evictions, cold starts and keys that expire together.
+        url: https://example.com/runbooks/cache
+      - id: network
+        lane: Runbook
+        label: Network and names
+        summary: DNS, certificates and the load balancer.
+        url: https://example.com/runbooks/network
+      - id: jobs
+        lane: Runbook
+        label: Scheduled jobs
+        summary: What ran, what failed, and how to run it again.
+        url: https://example.com/runbooks/jobs
+links:
+  # From what you see to the first signal
+  - { from: triage/errors, to: triage/error-rate, kind: shows }
+  - { from: triage/errors, to: triage/restarts, kind: shows }
+  - { from: triage/errors, to: triage/dns, kind: shows }
+  - { from: triage/slow, to: triage/latency, kind: shows }
+  - { from: triage/slow, to: triage/cpu, kind: shows }
+  - { from: triage/slow, to: triage/queue, kind: shows }
+  - { from: triage/slow, to: triage/cache, kind: shows }
+  - { from: triage/stale, to: triage/lag, kind: shows }
+  - { from: triage/stale, to: triage/queue, kind: shows }
+  - { from: triage/stale, to: triage/job, kind: shows }
+  - { from: triage/down, to: triage/restarts, kind: shows }
+  - { from: triage/down, to: triage/dns, kind: shows }
+  - { from: triage/down, to: triage/traffic, kind: shows }
+  - { from: triage/bill, to: triage/traffic, kind: shows }
+  - { from: triage/bill, to: triage/cpu, kind: shows }
+  # From the signal to the runbook
+  - { from: triage/error-rate, to: triage/deploys, kind: explained by }
+  - { from: triage/error-rate, to: triage/database, kind: explained by }
+  - { from: triage/latency, to: triage/database, kind: explained by }
+  - { from: triage/latency, to: triage/deploys, kind: explained by }
+  - { from: triage/restarts, to: triage/deploys, kind: explained by }
+  - { from: triage/restarts, to: triage/capacity, kind: explained by }
+  - { from: triage/memory, to: triage/capacity, kind: explained by }
+  - { from: triage/cpu, to: triage/capacity, kind: explained by }
+  - { from: triage/queue, to: triage/workers, kind: explained by }
+  - { from: triage/lag, to: triage/database, kind: explained by }
+  - { from: triage/cache, to: triage/caching, kind: explained by }
+  - { from: triage/job, to: triage/jobs, kind: explained by }
+  - { from: triage/dns, to: triage/network, kind: explained by }
+  - { from: triage/traffic, to: triage/capacity, kind: explained by }
+  - { from: triage/traffic, to: triage/network, kind: explained by }

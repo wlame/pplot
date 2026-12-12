@@ -205,6 +205,8 @@ export interface PerspectiveDef {
   sequence?: boolean;
   /** Which arrows to draw (see `ArrowMode`). Without it, the map's own mode is used. */
   arrows?: ArrowMode;
+  /** A container with lanes: the perspective opens its lanes as paths. */
+  paths?: NodeId;
 }
 
 /** Shape of the small mark drawn next to a card's label. */

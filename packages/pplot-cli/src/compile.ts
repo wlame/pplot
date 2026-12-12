@@ -502,6 +502,15 @@ export function compileMap(
         );
     }
     if (typeof source.focus === "string") def.focus = resolveRef(source.focus, mount);
+    // The container whose lanes open as paths: a node reference, like `focus`.
+    if (typeof source.paths === "string") def.paths = resolveRef(source.paths, mount);
+    else if (source.paths !== undefined && source.paths !== null) {
+      warning(
+        file,
+        "bad-field",
+        `Field "paths" of the perspective "${id}" must be the id of a container with lanes. It is ignored.`,
+      );
+    }
     // The conditions in focus are written as `when`, like the field of a link.
     if (Array.isArray(source.when)) {
       const conditions = source.when

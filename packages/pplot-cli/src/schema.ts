@@ -217,6 +217,9 @@ const perspectiveFields = {
   tags: { ...tags, description: "The tags in focus." },
   focus: text("The node the view starts on."),
   sequence: { type: "boolean", description: "True to open the scenario as a sequence." },
+  paths: text(
+    "A container with at least two lanes: the perspective opens its lanes as paths (columns of names with lines between them).",
+  ),
   arrows: choice(
     ARROW_MODES,
     "Which arrows to draw: all, processes (only those of the scenarios in focus) or none.",

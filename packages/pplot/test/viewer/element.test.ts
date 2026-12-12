@@ -1778,6 +1778,137 @@ test("the list of steps in the map key opens the sequence", async () => {
 // ---- Perspectives ----------------------------------------------------------------
 
 /** The scenario map with three perspectives. */
+// ---- The paths view ----------------------------------------------------------------
+
+/** A container with three lanes, a scenario through it, and a perspective that opens its paths. */
+function lanesMap(): CompiledMap {
+  return {
+    version: 1,
+    nodes: [
+      n("t", { label: "Triage", layout: { lanes: ["Symptom", "Signal", "Look at"] } }),
+      n("t/slow", { lane: "Symptom" }),
+      n("t/crash", { lane: "Symptom" }),
+      n("t/queue", { lane: "Signal" }),
+      n("t/memory", { lane: "Signal" }),
+      n("t/workers", { lane: "Look at" }),
+      n("plain"),
+    ],
+    links: [
+      { from: "t/slow", to: "t/queue", tags: ["scenario/slow"], step: 1 },
+      { from: "t/queue", to: "t/workers", tags: ["scenario/slow"], step: 2 },
+      { from: "t/crash", to: "t/memory" },
+    ],
+    perspectives: [
+      { id: "paths", label: "As paths", paths: "t" },
+      { id: "map", label: "The map" },
+    ],
+  };
+}
+
+const pathsOf = (el: PplotMapElement) => el.shadowRoot!.querySelector<HTMLElement>("[part=paths]")!;
+const pathItem = (el: PplotMapElement, label: string) =>
+  [...pathsOf(el).querySelectorAll<SVGGElement>("g.item")].find(
+    (g) => g.querySelector(".label")!.textContent === label,
+  )!;
+const pathButton = (el: PplotMapElement, name: string) =>
+  pathsOf(el).querySelector<HTMLButtonElement>(`button.${name}`)!;
+
+test("the panel of a container with lanes opens its paths view, and the view goes back to the map", async () => {
+  const el = await ready(lanesMap());
+  const views = listen("view-change");
+  // A node without lanes offers nothing.
+  el.select("plain");
+  expect(panelOf(el).querySelector("button.action")).toBeNull();
+  el.select("t");
+  const open = panelOf(el).querySelector<HTMLButtonElement>("button.action")!;
+  expect(open.textContent).toBe("Show as paths");
+  expect(el.pathsOpen).toBe(false);
+  open.click();
+  expect(el.pathsOpen).toBe(true);
+  expect(pathsOf(el).querySelector("h2")!.textContent).toBe("Triage");
+  expect([...pathsOf(el).querySelectorAll("text.heading")].map((t) => t.textContent)).toEqual([
+    "Symptom",
+    "Signal",
+    "Look at",
+  ]);
+  expect(pathsOf(el).querySelectorAll("g.item").length).toBe(5);
+  await nextFrame();
+  expect(views.at(-1)!.detail.view.paths).toBe("t");
+  pathButton(el, "back").click();
+  expect(el.pathsOpen).toBe(false);
+  expect(el.getViewState()!.paths).toBeUndefined();
+});
+
+test("the key L opens the paths of the container around the selection, and closes them again", async () => {
+  // On a map without lanes the key does nothing.
+  const plain = await ready();
+  hotkey(plain, "l");
+  expect(plain.pathsOpen).toBe(false);
+  const el = await ready(lanesMap());
+  el.select("t/queue");
+  hotkey(el, "L");
+  expect(el.pathsOpen).toBe(true);
+  expect(pathsOf(el).querySelector("h2")!.textContent).toBe("Triage");
+  // While the picture covers the map, the keys of the map do nothing.
+  const before = el.getViewState();
+  hotkey(el, "+");
+  expect(el.getViewState()).toEqual(before);
+  hotkey(el, "l");
+  expect(el.pathsOpen).toBe(false);
+  // Escape inside the view closes it too.
+  expect(el.showPaths("t")).toBe(true);
+  pathsOf(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(el.pathsOpen).toBe(false);
+  expect(el.showPaths("plain")).toBe(false);
+  expect(el.showPaths("gone")).toBe(false);
+});
+
+test("a kept item can be shown on the map, and a double click goes there at once", async () => {
+  const el = await ready(lanesMap());
+  const selections = listen("node-select");
+  el.showPaths("t");
+  expect(pathButton(el, "show").disabled).toBe(true);
+  pathItem(el, "memory").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(pathButton(el, "show").disabled).toBe(false);
+  // The picture as a file keeps the paths that are kept shown.
+  expect(el.exportPaths()).toContain('class="item middle on pinned"');
+  pathButton(el, "show").click();
+  expect(el.pathsOpen).toBe(false);
+  expect(el.selected).toBe("t/memory");
+  expect(selections.map((event) => event.detail.id)).toEqual(["t/memory"]);
+  expect(el.exportPaths()).toBeNull();
+
+  el.showPaths("t");
+  pathItem(el, "workers").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  expect(el.pathsOpen).toBe(false);
+  expect(el.selected).toBe("t/workers");
+});
+
+test("a perspective and a saved view open the paths; the sequence and a new map close them", async () => {
+  const el = await ready(lanesMap());
+  choose(el, "paths");
+  expect(el.pathsOpen).toBe(true);
+  const saved = JSON.parse(JSON.stringify(el.getViewState()));
+  expect(saved.paths).toBe("t");
+  choose(el, "map");
+  expect(el.pathsOpen).toBe(false);
+
+  const other = await ready(lanesMap());
+  other.setViewState(saved);
+  expect(other.pathsOpen).toBe(true);
+  // One picture covers the map: the sequence of a scenario takes the place of the paths.
+  other.setFilters({ tags: ["scenario/slow"] });
+  expect(other.showSequence()).toBe(true);
+  expect(other.pathsOpen).toBe(false);
+  other.showPaths("t");
+  expect(other.sequenceOpen).toBe(false);
+  other.setViewState({ ...saved, paths: null });
+  expect(other.pathsOpen).toBe(false);
+  other.showPaths("t");
+  other.data = shopMap();
+  expect(other.pathsOpen).toBe(false);
+});
+
 // ---- Arrow modes and processes -----------------------------------------------------
 
 /** Four nodes in a ring of links; two of the links belong to a process each. */

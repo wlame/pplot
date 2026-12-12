@@ -26,6 +26,10 @@ perspectives:
     label: 3. Layouts
     description: Grid, flow, lanes and trees.
     focus: layouts
+  - id: lanes-as-paths
+    label: 3. Lanes as paths
+    description: The lanes of a container as columns of names. Point at a name to see its paths.
+    paths: layouts/lanes
   - id: order
     label: "4. A process: place an order"
     description: Only the arrows of one process, numbered in their order.
@@ -107,8 +111,8 @@ nodes:
     label: How to use this map
     summary: >-
       Scroll to zoom and drag to move. Double-click a card to fly into it. Press ? for all
-      keys, O for the outline, M for the map key, A for the arrow modes, and [ or ] to step
-      through the processes. The menu "Perspective" has one entry per stop of this tour.
+      keys, O for the outline, M for the map key, A for the arrow modes, [ or ] to step
+      through the processes, and L to read the lanes of a container as paths. The menu "Perspective" has one entry per stop of this tour.
 
   # ---- 1. Cards ---------------------------------------------------------------------
   - id: cards
@@ -295,7 +299,9 @@ nodes:
           - { id: report, kind: service }
       - id: lanes
         label: Lanes
-        summary: "lane: one named band per stage. flow: forward warns about a link that goes back."
+        summary: >-
+          lane: one named band per stage. flow: forward warns about a link that goes back.
+          Select this card and press L to read the lanes as paths.
         layout: { lanes: [Edge, Services, Data], flow: forward }
         children:
           - { id: gateway, kind: service, lane: Edge }

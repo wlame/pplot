@@ -951,6 +951,10 @@
           "type": "boolean",
           "description": "True to open the scenario as a sequence."
         },
+        "paths": {
+          "type": "string",
+          "description": "A container with at least two lanes: the perspective opens its lanes as paths (columns of names with lines between them)."
+        },
         "arrows": {
           "type": "string",
           "enum": ["all", "processes", "none"],

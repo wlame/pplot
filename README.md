@@ -65,6 +65,10 @@ The same demo is published as a static site on GitHub Pages
   pipeline). Click a process to see it alone, Shift-click to add another; `[` and `]` step
   through them and `A` changes the mode. The selected item always keeps its own arrows. A
   map can start with `arrows: processes`, so a busy system opens as its structure.
+- A container with lanes has a second picture, the paths view: its lanes as columns of
+  plain names with curved lines between them, no boxes. Point at a name to see every path
+  through it; click to keep them shown; double-click to go to the item on the map. Open it
+  with "Show as paths" in the detail panel or with `L` (try the "Incident triage" map).
 - The ▤ button (or `O`) opens the outline: the whole tree as a list that folds and unfolds,
   with the number of links in and out on every row. Choosing a row flies there; the
   selected row's links are drawn as arcs to the rows they lead to.
@@ -96,8 +100,8 @@ Keyboard: click on the map, or press Tab until the map has the focus (a dashed r
 the current item). Press "?" on the map for the list of keys. Besides the keys for items
 in the table below, there are hotkeys: Shift with an arrow key moves the view, `F` flies
 into the item, `U` or Backspace goes up, `M` opens the map key, `O` the outline, `P` goes to the menu of
-perspectives, `1` to `9` switch to a perspective, `S` shows the scenario as a sequence, `A`
-changes which arrows are drawn, and `[` and `]` choose the previous or next process.
+perspectives, `1` to `9` switch to a perspective, `S` shows the scenario as a sequence, `L` shows
+the lanes of a container as paths, `A` changes which arrows are drawn, and `[` and `]` choose the previous or next process.
 
 | Key          | Action                                                      |
 | ------------ | ----------------------------------------------------------- |
@@ -471,7 +475,7 @@ The panels can also be styled as parts: `pplot-map::part(toolbar)`, `::part(pane
 `::part(legend)`, `::part(outline)`, `::part(search)`, `::part(perspectives)`, `::part(processes)`,
 `::part(breadcrumbs)`,
 `::part(minimap)`, `::part(help)`, `::part(controls)`, `::part(tooltip)`,
-`::part(sequence)`.
+`::part(sequence)`, `::part(paths)`.
 
 ## Perspectives
 
@@ -551,6 +555,7 @@ nodes: [...], links: [...] }`. In that form every node carries its full `id` and
 | `getFilters()` / `setFilters(filters)`                               | Reads and sets the filters: `{ hiddenKinds, tags, conditions, arrows }`.               |
 | `showSequence()` / `hideSequence()`                                  | Shows the scenario in focus as a sequence diagram; goes back to the map.               |
 | `exportSequence()`                                                   | The sequence of the scenario in focus as SVG text, with its colours; null without one. |
+| `showPaths(id?)` / `hidePaths()`, `pathsOpen`, `exportPaths()`       | Shows the lanes of a container as paths; goes back; the picture as SVG text.           |
 | `showPerspective(id)`, `perspective`, `perspectives`                 | Switches to a perspective of the map; the one in use; all of them.                     |
 | `find(text, limit?)`                                                 | Returns the ids of items whose label or id contains the text, best matches first.      |
 | `no-animation`                                                       | Attribute. Camera moves are instant.                                                   |

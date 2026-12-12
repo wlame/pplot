@@ -887,7 +887,9 @@ condition.
   that the process is not a pipeline: then leave `flow` out.
 - **Views:** "Overview", and one perspective per case that a reader asks about
   (`when: [risk > 0.8]`). A case that is a whole path through the flow (several links in
-  order) is a scenario (recipe 4) rather than a condition.
+  order) is a scenario (recipe 4) rather than a condition. Add a perspective with
+  `paths: flow`: it shows the stages as columns of names, and pointing at a name shows
+  everything that leads to it and everything it leads to (guide, section 8).
 - **Evidence:** the routing code (if/switch on the data), the job or stream definitions,
   the configuration of queues and topics, the tables a step writes to.
 - **Mistakes to avoid:** the same condition written in two ways (two chips); conditions on
@@ -900,6 +902,7 @@ title: Order pipeline
 perspectives:
   - { id: overview, label: Overview }
   - { id: risky, label: Risky orders, when: [risk > 0.8] }
+  - { id: paths, label: Stages as paths, paths: flow }
 nodes:
   - id: flow
     kind: area
