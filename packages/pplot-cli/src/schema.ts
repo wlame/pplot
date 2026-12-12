@@ -225,6 +225,9 @@ const perspectiveFields = {
     ARROW_MODES,
     "Which arrows to draw: all, processes (only those of the scenarios in focus) or none.",
   ),
+  matrix: text(
+    "A container whose children are linked with each other: the perspective opens the matrix of those links (children as rows and columns, the number of links in each square).",
+  ),
   reach: record(
     "A question about the links of one node. Without `to`: the node, what it leads to and what leads to it stay bright. With `to`: the shortest path between the two nodes, with numbered arrows.",
     {

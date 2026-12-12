@@ -719,6 +719,9 @@ perspectives:
 - `sequence: true` opens the scenario of the `tags` as a sequence.
 - `paths: <node>` opens the lanes of that container as paths (section 8, "Lanes as paths").
   The reference follows the mount point, like `focus`.
+- `matrix: <node>` opens the matrix of the links between the children of that container
+  (section 8, "The links of a container as a matrix"). The reference follows the mount
+  point, like `focus`.
 - `reach: { node, direction, depth, to }` asks what a node reaches, or with `to` shows the
   path between two nodes (section 7, "What an item reaches"). The references follow the
   mount point, like `focus`.
@@ -880,6 +883,45 @@ links:
 
 The layout of one container never depends on another container. Adding a node changes only
 the container it is in, and sometimes the size of the containers around it.
+
+### The links of a container as a matrix
+
+A container whose children are linked with each other has one more picture, **the matrix**:
+the children as rows and as columns, and in each square the number of links from the
+row's child to the column's child. It is the picture for a container where arrows fail:
+many children, each linked with many others.
+
+- A link counts for the children that hold its two ends, as on the map while the children
+  are closed. The diagonal shows the links inside one child.
+- The rows are in the order of use: a child comes before the children it leads to. In a
+  container without cycles, every filled square then lies above the diagonal.
+- Children that lead to each other, directly or through others, form a cycle. The squares
+  between them have a frame, and the line under the picture says how many such groups
+  there are. A filled square below the diagonal is always part of a cycle.
+- A stronger fill means more links. When links cross the border of the container, a last
+  row and a last column named "outside" count them.
+- A click on a square goes to the map with that arrow selected. A click on a name goes to
+  the item.
+
+The reader opens it with "Show as a matrix" in the detail panel of the container, or with
+the key `X` (for the selected item, else for the item in the centre of the view; the
+nearest container with linked children around it is used). A perspective opens it with
+`matrix: <container>`. "Download SVG" saves the picture. The top level of the map has no
+matrix: it has no node to name.
+
+```yaml
+perspectives:
+  - id: coupling
+    label: Who uses whom in the shop
+    matrix: shop # a container whose children are linked with each other
+```
+
+Rules:
+
+- Use the matrix for a container with more than about 8 children, or with more links
+  between its children than children. Below that, the arrows are easier to read.
+- A frame in the matrix is a finding. Either the cycle is real, and worth a sentence in
+  the `summary` of the container, or one of its links is written in the wrong direction.
 
 ## 9. Settings
 
@@ -1081,6 +1123,7 @@ Keys work after a click on the map or after the Tab key. "?" shows the list on t
 | `1` to `9`       | Switch to that perspective                                       |
 | `S`              | Show the scenario as a sequence, or go back                      |
 | `L`              | Show the lanes of a container as paths, or go back               |
+| `X`              | Show the links inside a container as a matrix, or go back        |
 | `I`              | Show what the item leads to and what leads to it, or go back     |
 | `T`              | Find a path from the item: then choose the item at the other end |
 | `A`              | Draw all arrows, only those of the chosen processes, or none     |
@@ -1121,6 +1164,8 @@ readers need most in the first places.
 | `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map.           |
 | `showPaths(id?)`, `hidePaths()`     | Shows the lanes of a container as paths; goes back to the map.             |
 | `pathsOpen`, `exportPaths()`        | True while the paths are shown; the picture as SVG text, or null.          |
+| `showMatrix(id?)`, `hideMatrix()`   | Shows the links inside a container as a matrix; goes back.                 |
+| `matrixOpen`, `exportMatrix()`      | True while the matrix is shown; the picture as SVG text, or null.          |
 | `showReach(reach)`, `hideReach()`   | Asks what a node reaches, or for a path: `{ node, direction, depth, to }`. |
 | `reach`                             | The question that is shown, or null.                                       |
 | `showOutline()`, `hideOutline()`    | Opens or closes the outline; `outlineOpen` says which.                     |
@@ -1150,13 +1195,13 @@ carries its data in `event.detail`:
 
 The parts of the element can be styled from the page with `::part(...)`: `toolbar`,
 `search`, `perspectives`, `processes`, `reach`, `breadcrumbs`, `panel`, `legend`, `outline`, `help`, `minimap`, `controls`,
-`tooltip`, `sequence`, `paths`, `status`.
+`tooltip`, `sequence`, `paths`, `matrix`, `status`.
 
 **Linking to a view.** The element never touches the page's address. A page keeps the view
 in its URL by listening to `view-change`, `node-select` and `filter-change`, writing
 `getViewState()` into the address, and calling `setViewState()` on load. The demo page
 (`demo/index.html`) does this: `?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&tags=
-<tag>&seq=1&paths=<container>&reach=<node>,upstream&path=<node>,<node>&p=<perspective>&arrows=processes`. With it, documentation can link straight to a scenario
+<tag>&seq=1&paths=<container>&matrix=<container>&reach=<node>,upstream&path=<node>,<node>&p=<perspective>&arrows=processes`. With it, documentation can link straight to a scenario
 (`&tags=scenario/checkout&seq=1`) or a perspective (`&p=data`).
 
 ## 11. How to build a map from an existing system

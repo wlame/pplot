@@ -22,6 +22,7 @@ test("a perspective is read with its defaults", () => {
       arrows: null,
       paths: null,
       reach: null,
+      matrix: null,
     },
   ]);
   expect(readPerspectives(undefined, hasNode)).toEqual({ perspectives: [], problems: [] });
@@ -40,6 +41,7 @@ test("every field of a perspective is read", () => {
         sequence: true,
         arrows: "processes",
         paths: "shop",
+        matrix: "shop",
       },
     ],
     hasNode,
@@ -54,6 +56,7 @@ test("every field of a perspective is read", () => {
     sequence: true,
     arrows: "processes",
     paths: "shop",
+    matrix: "shop",
   });
 });
 
@@ -139,5 +142,19 @@ test("a perspective can ask what a node reaches, or for the path to another node
     'The perspective "no-end": "reach" names a second node ("to") that does not exist. It is ignored.',
     'The perspective "odd": "direction" of "reach" must be one of: both, downstream, upstream. It is ignored.',
     'The perspective "text": "reach" must be written as { node: <id> }. It is ignored.',
+  ]);
+});
+
+test("the matrix of a node that does not exist is reported and left out", () => {
+  const { perspectives, problems } = readPerspectives(
+    [
+      { id: "ok", matrix: "shop" },
+      { id: "gone", matrix: "nowhere" },
+    ],
+    hasNode,
+  );
+  expect(perspectives.map((perspective) => perspective.matrix)).toEqual(["shop", null]);
+  expect(problems).toEqual([
+    'The perspective "gone" shows the matrix of a node that does not exist. It is ignored.',
   ]);
 });

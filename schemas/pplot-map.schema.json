@@ -899,6 +899,10 @@
           "enum": ["all", "processes", "none"],
           "description": "Which arrows to draw: all, processes (only those of the scenarios in focus) or none."
         },
+        "matrix": {
+          "type": "string",
+          "description": "A container whose children are linked with each other: the perspective opens the matrix of those links (children as rows and columns, the number of links in each square)."
+        },
         "reach": {
           "type": "object",
           "description": "A question about the links of one node. Without `to`: the node, what it leads to and what leads to it stay bright. With `to`: the shortest path between the two nodes, with numbered arrows.",

@@ -126,6 +126,16 @@ complete map in the docs against the source schema.
   `viewer/process-bar.ts` is the toolbar part `processes`; the chosen processes are the
   tags in focus, the same state as the map key. `MapFilters`, the saved view and
   perspectives carry `arrows`; the map's own default is the top-level `arrows` field.
+- **The matrix is a third picture, of any container with linked children.**
+  `core/matrix.ts` (`dependencyMatrix`) counts the links between the direct children of a
+  container (raised to the children, like the paths), orders the children by use (the
+  groups of children that lead to each other come from Tarjan's algorithm, then a
+  topological order with the written order as the tie-break) and marks the cells inside
+  one group as `cyclic`. `viewer/matrix-view.ts` draws it through `SvgNode`;
+  `matrix-export.ts` gives the file. The element keeps the container (`#matrixNode`); the
+  sequence, the paths and the matrix exclude each other (`#covered`). A cell leads back to
+  the map as a selected arrow (the pair of the two children). `ViewState.matrix` and a
+  perspective's `matrix` open it; the key is `X`. The top level has no matrix.
 - **Reach is a question that needs no tag.** `core/reach.ts` answers "what does this node
   lead to and what leads to it" (`answerReach`: two breadth-first walks, `walkDown` and its
   exact mirror `walkUp`) and "how does this get to that" (`pathBetween`). An end of a link

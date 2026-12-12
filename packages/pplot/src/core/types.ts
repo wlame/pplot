@@ -210,6 +210,8 @@ export interface PerspectiveDef {
   paths?: NodeId;
   /** A question about the links of one node: what it reaches, or the path to another node. */
   reach?: ReachDef;
+  /** A container: the perspective opens the matrix of the links between its children. */
+  matrix?: NodeId;
 }
 
 /**

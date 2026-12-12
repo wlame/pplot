@@ -91,7 +91,7 @@
       // This page shows how a host keeps the view in the URL. The element never touches the
       // URL itself: it reports changes with events, and the page decides what to store.
       //
-      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&when=<condition>&seq=1&outline=1&paths=<node>&reach=<node>,<direction>,<depth>&path=<node>,<node>&p=<perspective>&theme=<theme>
+      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&when=<condition>&seq=1&outline=1&paths=<node>&matrix=<node>&reach=<node>,<direction>,<depth>&path=<node>,<node>&p=<perspective>&theme=<theme>
       //
       // Reload, Back and a pasted link all rebuild the same view.
 
@@ -173,6 +173,8 @@
                 outline: params.get("outline") === "1",
                 // The container whose lanes are shown as paths, or null for the map.
                 paths: params.get("paths") || null,
+                // The container whose links are shown as a matrix, or null for the map.
+                matrix: params.get("matrix") || null,
                 // The question about links: what a node reaches, or the path between two.
                 reach: reachOf(params),
                 // The perspective in use. It is only a name here: the filters above say what is shown.
@@ -210,6 +212,7 @@
           if (view.sequence) params.set("seq", "1");
           if (view.outline) params.set("outline", "1");
           if (view.paths) params.set("paths", view.paths);
+          if (view.matrix) params.set("matrix", view.matrix);
           if (view.reach?.to) params.set("path", `${view.reach.node},${view.reach.to}`);
           else if (view.reach) {
             const { node, direction, depth } = view.reach;

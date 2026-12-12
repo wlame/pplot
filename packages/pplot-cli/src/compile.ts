@@ -514,6 +514,15 @@ export function compileMap(
         `Field "paths" of the perspective "${id}" must be the id of a container with lanes. It is ignored.`,
       );
     }
+    // The container whose children open as a matrix: a node reference, like `focus`.
+    if (typeof source.matrix === "string") def.matrix = resolveRef(source.matrix, mount);
+    else if (source.matrix !== undefined && source.matrix !== null) {
+      warning(
+        file,
+        "bad-field",
+        `Field "matrix" of the perspective "${id}" must be the id of a container. It is ignored.`,
+      );
+    }
     // A question about the links of one node: its node references are resolved like `focus`.
     if (isObject(source.reach) && typeof source.reach.node === "string") {
       const written = source.reach;

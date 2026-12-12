@@ -60,6 +60,12 @@ perspectives:
       arrows. Select a card, press T, then choose the other item.
     reach: { node: shop/web, to: shop/mail }
     focus: shop
+  - id: matrix
+    label: 4. The links as a matrix
+    description: >-
+      The parts of the shop as rows and columns, with the number of links between each two.
+      Select a container and press X to see this for any container.
+    matrix: shop
   - id: states
     label: 5. A state machine
     description: States, events, conditions and actions.

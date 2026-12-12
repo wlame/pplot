@@ -35,6 +35,7 @@ import { safeHref } from "../core/href";
 import { clamp } from "../core/geometry";
 import { type MinimapNode, minimapNodes, moveToShow, pathTo, viewOnMap } from "../core/minimap";
 import { crossingCounts, outlineRows, rowLinks, withAncestors } from "../core/outline";
+import { dependencyMatrix, matrixContainerOf } from "../core/matrix";
 import { lanePaths, pathsContainerOf } from "../core/paths";
 import { easeInOut, type Flight, flightBetween } from "../core/flight";
 import {
@@ -98,6 +99,8 @@ import { validateMap } from "../core/validate";
 import { attachInput } from "./input";
 import { CrumbMenu } from "./crumb-menu";
 import { OutlineView } from "./outline-view";
+import { matrixSvg } from "./matrix-export";
+import { buildMatrixView, describeMatrix, matrixCss, matrixSummary } from "./matrix-view";
 import { pathsSvg } from "./paths-export";
 import { buildPathsView, describePaths, pathsCss } from "./paths-view";
 import { ProcessBar } from "./process-bar";
@@ -199,6 +202,8 @@ export interface ViewState {
    * nodes. Null ends it.
    */
   reach?: ReachDef | null;
+  /** The container whose children are shown as a matrix of their links. Null closes it. */
+  matrix?: NodeId | null;
   /** The id of the perspective that is in use, if one is. */
   perspective?: string;
 }
@@ -562,15 +567,15 @@ canvas.over-node { cursor: pointer; }
   font: var(--text-tiny)/1.4 var(--_font); padding: 1px 6px; border: 1px solid var(--_border); border-radius: var(--radius-inner);
   background: var(--_hover); white-space: nowrap;
 }
-[part="sequence"], [part="paths"] {
+[part="sequence"], [part="paths"], [part="matrix"] {
   position: absolute; inset: 0; display: flex; flex-direction: column;
   background: var(--_background); color: var(--_text); font: var(--text-small)/1.45 var(--_font);
 }
-[part="sequence"][hidden], [part="paths"][hidden] { display: none; }
-:is([part="sequence"], [part="paths"]) .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-block-end: 1px solid var(--_border); }
-:is([part="sequence"], [part="paths"]) .bar h2 { flex: 1; min-inline-size: 120px; margin: 0; font-size: var(--text-large); font-weight: 600; }
-:is([part="sequence"], [part="paths"]) .scroller { flex: 1; overflow: auto; }
-:is([part="sequence"], [part="paths"]) svg { display: block; margin-inline: auto; }
+[part="sequence"][hidden], [part="paths"][hidden], [part="matrix"][hidden] { display: none; }
+:is([part="sequence"], [part="paths"], [part="matrix"]) .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-block-end: 1px solid var(--_border); }
+:is([part="sequence"], [part="paths"], [part="matrix"]) .bar h2 { flex: 1; min-inline-size: 120px; margin: 0; font-size: var(--text-large); font-weight: 600; }
+:is([part="sequence"], [part="paths"], [part="matrix"]) .scroller { flex: 1; overflow: auto; }
+:is([part="sequence"], [part="paths"], [part="matrix"]) svg { display: block; margin-inline: auto; }
 ${pathsCss('[part="paths"] svg', {
   accent: "var(--_accent)",
   font: "var(--_font)",
@@ -581,7 +586,17 @@ ${pathsCss('[part="paths"] svg', {
 [part="paths"] svg .item:focus-visible .hit { stroke: var(--_focus); stroke-width: 2; }
 [part="paths"] svg .out { cursor: pointer; }
 [part="paths"] svg .out:hover text, [part="paths"] svg .out:focus-visible text { fill: var(--_accent); fill-opacity: 1; }
-[part="paths"] .hint { margin: 0; padding: 6px 12px 10px; color: var(--_text-muted); text-align: center; }
+[part="paths"] .hint, [part="matrix"] .hint { margin: 0; padding: 6px 12px 10px; color: var(--_text-muted); text-align: center; }
+${matrixCss('[part="matrix"] svg', {
+  accent: "var(--_accent)",
+  warn: "var(--_status-warn)",
+  font: "var(--_font)",
+  small: "var(--text-base)",
+})}
+[part="matrix"] svg [role="button"] { cursor: pointer; outline: none; }
+[part="matrix"] svg .name[role="button"]:hover { text-decoration: underline; }
+[part="matrix"] svg .cell[role="button"]:hover .box { stroke: var(--_accent); stroke-width: 2; }
+[part="matrix"] svg [role="button"]:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 [part="panel"] button.action {
   all: unset; box-sizing: border-box; display: inline-block; margin-block: 4px; padding: 2px 10px;
   border: 1px solid var(--_border); border-radius: 999px; cursor: pointer; background: var(--_hover);
@@ -605,12 +620,12 @@ ${sequenceCss('[part="sequence"] svg', {
 [part="sequence"] svg .step:hover .arrow { stroke-width: 2.5; }
 [part="sequence"] svg .participant:hover rect { stroke: var(--_accent); }
 [part="sequence"] svg g:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
-:is([part="sequence"], [part="paths"]) button.chip {
+:is([part="sequence"], [part="paths"], [part="matrix"]) button.chip {
   font: inherit; color: inherit; cursor: pointer; padding: 2px 8px; border-radius: 999px;
   border: 1px solid var(--_border); background: var(--_surface);
 }
-:is([part="sequence"], [part="paths"]) button.chip:disabled { opacity: 0.45; cursor: default; }
-:is([part="sequence"], [part="paths"]) button.chip:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
+:is([part="sequence"], [part="paths"], [part="matrix"]) button.chip:disabled { opacity: 0.45; cursor: default; }
+:is([part="sequence"], [part="paths"], [part="matrix"]) button.chip:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 [part="panel"] dl.fields { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 6px 0; }
 [part="panel"] dl.fields dd { margin: 0; opacity: 0.7; }
 [part="panel"] .status, [part="panel"] .owner { margin-block: 2px; }
@@ -736,6 +751,10 @@ export class PplotMapElement extends BaseElement {
   #pathsNode: number | null = null;
   /** The item of the paths view whose paths are kept shown, as a node, or null. */
   #pathsPinned: number | null = null;
+  /** The overlay of the matrix view: the links between the children of one container. */
+  #matrixBox: HTMLElement;
+  /** The container that the matrix view shows, or null while it is closed. */
+  #matrixNode: number | null = null;
   /** The level of the participants chosen by the reader. Null: the overview level. */
   #sequenceDepth: number | null = null;
   #search: HTMLElement;
@@ -1003,6 +1022,16 @@ export class PplotMapElement extends BaseElement {
       event.stopPropagation();
       this.#closePathsByReader();
     });
+    this.#matrixBox = document.createElement("div");
+    this.#matrixBox.setAttribute("part", "matrix");
+    this.#matrixBox.setAttribute("role", "region");
+    this.#matrixBox.setAttribute("aria-label", "Links as a matrix");
+    this.#matrixBox.hidden = true;
+    this.#matrixBox.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      this.#closeMatrixByReader();
+    });
     this.#search = document.createElement("div");
     this.#search.setAttribute("part", "search");
     this.#search.setAttribute("role", "search");
@@ -1053,6 +1082,7 @@ export class PplotMapElement extends BaseElement {
       this.#buildChrome(),
       this.#sequenceBox,
       this.#pathsBox,
+      this.#matrixBox,
       this.#tooltip,
       this.#mirror.live,
     );
@@ -1189,6 +1219,7 @@ export class PplotMapElement extends BaseElement {
     if (!this.#legend.hidden) this.#renderLegend();
     if (this.sequenceOpen) this.#renderSequence();
     if (this.#pathsNode !== null) this.#renderPaths(this.#pathsNode);
+    if (this.#matrixNode !== null) this.#renderMatrix(this.#matrixNode);
     this.#schedule();
   }
 
@@ -1335,6 +1366,46 @@ export class PplotMapElement extends BaseElement {
     this.#pathsPinned = null;
   }
 
+  /** True while the links inside a container are shown as a matrix. */
+  get matrixOpen(): boolean {
+    return !this.#matrixBox.hidden;
+  }
+
+  /**
+   * Shows the links between the children of a container as a matrix: the children as rows
+   * and columns, and the number of links in each square. Without an id: the container of
+   * the selected item, else of the item in the centre of the view; the nearest container
+   * whose children are linked with each other is used. Fires no event.
+   *
+   * @returns False when there is no such container.
+   */
+  showMatrix(id?: NodeId): boolean {
+    const scene = this.#scene;
+    if (!scene) return false;
+    const start =
+      id === undefined ? (this.#selected ?? this.#centreNode) : scene.index.ixById.get(id);
+    const container =
+      start === null || start === undefined
+        ? null
+        : matrixContainerOf(scene.index, scene.links, start);
+    if (container === null) return false;
+    return this.#renderMatrix(container);
+  }
+
+  /** The matrix that is shown as SVG text, with its colours, or null while none is shown. */
+  exportMatrix(): string | null {
+    const node = this.#idOf(this.#matrixNode);
+    if (!this.#map || node === null) return null;
+    return matrixSvg(this.#map, { node, theme: this.#theme });
+  }
+
+  /** Goes back from the matrix to the map. */
+  hideMatrix(): void {
+    this.#matrixBox.hidden = true;
+    this.#matrixBox.replaceChildren();
+    this.#matrixNode = null;
+  }
+
   /**
    * The question about links that is shown, or null: what a node reaches (the node, what
    * it leads to and what leads to it), or with `to` the path between two nodes.
@@ -1417,6 +1488,7 @@ export class PplotMapElement extends BaseElement {
       ...(this.outlineOpen ? { outline: true } : {}),
       ...(this.#pathsNode !== null ? { paths: this.#idOf(this.#pathsNode)! } : {}),
       ...(this.#reach !== null ? { reach: this.reach! } : {}),
+      ...(this.#matrixNode !== null ? { matrix: this.#idOf(this.#matrixNode)! } : {}),
       ...(this.#perspective !== null ? { perspective: this.#perspective } : {}),
     };
   }
@@ -1850,6 +1922,11 @@ export class PplotMapElement extends BaseElement {
     if (state.reach !== undefined && (state.reach === null || !this.showReach(state.reach))) {
       this.hideReach();
     }
+    if (typeof state.matrix === "string") {
+      if (!this.showMatrix(state.matrix)) this.hideMatrix();
+    } else if (state.matrix === null) {
+      this.hideMatrix();
+    }
     if (state.selected !== undefined) {
       this.#setSelected(
         state.selected === null ? null : (index.ixById.get(state.selected) ?? null),
@@ -2069,6 +2146,16 @@ export class PplotMapElement extends BaseElement {
       paths.title = "The lanes as columns of names, with the paths through each item (key L)";
       paths.addEventListener("click", () => {
         if (this.#renderPaths(ix)) this.#viewChangedByReader();
+      });
+    }
+    // A container whose children are linked has a third picture: the matrix of those links.
+    if (dependencyMatrix(index, scene.links, ix)) {
+      const matrix = this.#add(panel, "button", "Show as a matrix", "action") as HTMLButtonElement;
+      matrix.type = "button";
+      matrix.title =
+        "The items inside as rows and columns, with the number of links between each two (key X)";
+      matrix.addEventListener("click", () => {
+        if (this.#renderMatrix(ix)) this.#viewChangedByReader();
       });
     }
     // Two questions about the links of the node: what it reaches, and the path to another.
@@ -2669,6 +2756,9 @@ export class PplotMapElement extends BaseElement {
       perspective.paths === null ? undefined : scene.index.ixById.get(perspective.paths);
     if (paths === undefined || !this.#renderPaths(paths)) this.hidePaths();
     this.#setReach(perspective.reach ? this.#reachQuery(perspective.reach) : null);
+    const matrix =
+      perspective.matrix === null ? undefined : scene.index.ixById.get(perspective.matrix);
+    if (matrix === undefined || !this.#renderMatrix(matrix)) this.hideMatrix();
     this.#startNode =
       perspective.focus === null ? ROOT : (scene.index.ixById.get(perspective.focus) ?? ROOT);
     this.#markPerspective(perspective.id);
@@ -2854,6 +2944,7 @@ export class PplotMapElement extends BaseElement {
       return false;
     }
     this.hideSequence();
+    this.hideMatrix();
     const { index } = scene;
     const box = this.#pathsBox;
     // Another container starts without kept paths.
@@ -2916,8 +3007,20 @@ export class PplotMapElement extends BaseElement {
 
   /** Saves the paths view that is shown as an SVG file, named after its container. */
   #downloadPaths(): void {
-    const text = this.exportPaths();
-    const node = this.#pathsNode;
+    this.#saveSvg(this.exportPaths(), this.#pathsNode, "paths");
+  }
+
+  /** Saves the matrix that is shown as an SVG file, named after its container. */
+  #downloadMatrix(): void {
+    this.#saveSvg(this.exportMatrix(), this.#matrixNode, "matrix");
+  }
+
+  /**
+   * Gives the browser a picture to save as a file named after a node.
+   *
+   * @param fallback The name of the file when the node's name has no letter or digit.
+   */
+  #saveSvg(text: string | null, node: number | null, fallback: string): void {
     if (text === null || node === null || !this.#scene) return;
     // The name keeps letters, digits and dashes only: map text never reaches a path as is.
     const name = labelOf(this.#scene.index.nodes[node]!)
@@ -2925,10 +3028,96 @@ export class PplotMapElement extends BaseElement {
       .replace(/[^\p{L}\p{N}]+/gu, "-");
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
-    link.download = `${name.replace(/^-+|-+$/g, "") || "paths"}.svg`;
+    link.download = `${name.replace(/^-+|-+$/g, "") || fallback}.svg`;
     link.click();
     // The address is only needed for the click; free it once the browser has taken it.
     setTimeout(() => URL.revokeObjectURL(link.href), 0);
+  }
+
+  // ---- The matrix view ----------------------------------------------------------------
+
+  /** True while a picture covers the map: the sequence, the paths or the matrix. */
+  get #covered(): boolean {
+    return this.sequenceOpen || this.pathsOpen || this.matrixOpen;
+  }
+
+  #closeMatrixByReader(): void {
+    this.hideMatrix();
+    this.#viewChangedByReader();
+    this.#mirror.tree.focus();
+  }
+
+  /**
+   * Draws the matrix of a container. Returns false, and hides the view, when no link joins
+   * two of its children. The other pictures close: one picture covers the map.
+   */
+  #renderMatrix(container: number): boolean {
+    const scene = this.#scene;
+    const map = this.#map;
+    const model = scene && map ? dependencyMatrix(scene.index, scene.links, container) : null;
+    if (!scene || !map || !model) {
+      this.hideMatrix();
+      return false;
+    }
+    this.hideSequence();
+    this.hidePaths();
+    const { index } = scene;
+    const box = this.#matrixBox;
+    this.#matrixNode = container;
+    box.replaceChildren();
+    box.hidden = false;
+
+    const title = labelOf(index.nodes[container]!);
+    const bar = this.#add(box, "div", "", "bar");
+    this.#add(bar, "h2", title);
+    const download = this.#addChip(bar, "Download SVG", null, true, () => this.#downloadMatrix());
+    download.classList.add("download");
+    download.title = "Save this picture as an SVG file";
+    const back = this.#addChip(bar, "Back to the map", null, true, () =>
+      this.#closeMatrixByReader(),
+    );
+    back.classList.add("back");
+
+    const picture = buildMatrixView(
+      {
+        model,
+        title,
+        ...describeMatrix(index, scene.links, map.links ?? [], model),
+        onChooseItem: (item) => this.#leaveMatrixTo(model.items[item]!),
+        onChooseCell: (row, column) =>
+          this.#leaveMatrixToLink(container, model.items[row]!, model.items[column]!),
+      },
+      (name) => document.createElementNS(SVG_NS, name),
+    );
+    const scroller = this.#add(box, "div", "", "scroller");
+    scroller.append(picture);
+    const hint = `${matrixSummary(model)} A row leads to its columns, and an item comes before what it uses. Click a square to see its arrow on the map, or a name to see the item.`;
+    this.#add(box, "p", hint, "hint");
+    return true;
+  }
+
+  /** Leaves the matrix for an item on the map: selects it and flies there. */
+  #leaveMatrixTo(node: number): void {
+    this.hideMatrix();
+    const hadLink = this.#selectedLink !== null;
+    this.#placeCursor(node);
+    this.#setSelected(node);
+    if (hadLink) this.#emit("link-select", this.#linkDetail(null));
+    this.#emit("node-select", this.#nodeDetail(node));
+    this.#viewChangedByReader();
+    void this.#flyToNode(node, true);
+  }
+
+  /** Leaves the matrix for the arrow between two items: selects it and shows the container. */
+  #leaveMatrixToLink(container: number, from: number, to: number): void {
+    this.hideMatrix();
+    const hadNode = this.#selected !== null;
+    const pair = { from, to };
+    this.#selectLink(pair);
+    if (hadNode) this.#emit("node-select", this.#nodeDetail(null));
+    this.#emit("link-select", this.#linkDetail(pair));
+    this.#viewChangedByReader();
+    void this.#flyToNode(container, true);
   }
 
   #closeSequenceByReader(): void {
@@ -2954,8 +3143,9 @@ export class PplotMapElement extends BaseElement {
     const { sequence, overview } = scenario;
     const { index } = scene;
     const links = map.links ?? [];
-    // One picture covers the map: the paths view closes.
+    // One picture covers the map: the paths view and the matrix close.
     this.hidePaths();
+    this.hideMatrix();
     box.replaceChildren();
     box.hidden = false;
 
@@ -3260,11 +3450,12 @@ export class PplotMapElement extends BaseElement {
       const allowed: ReadonlyArray<HotkeyAction["kind"]> = [
         "sequence",
         "paths",
+        "matrix",
         "help",
         "perspective",
         "perspectives",
       ];
-      if ((this.sequenceOpen || this.pathsOpen) && !allowed.includes(action.kind)) return;
+      if (this.#covered && !allowed.includes(action.kind)) return;
       event.preventDefault();
       this.#runHotkey(action);
       return;
@@ -3273,8 +3464,7 @@ export class PplotMapElement extends BaseElement {
     // the tree: the focus moves there, and the key acts as if it was pressed there.
     const inTree = target instanceof Node && this.#mirror.tree.contains(target);
     const onButton = target instanceof HTMLButtonElement || target instanceof SVGElement;
-    const covered = this.sequenceOpen || this.pathsOpen;
-    if (inTree || onButton || covered || !CURSOR_KEYS.has(event.key)) return;
+    if (inTree || onButton || this.#covered || !CURSOR_KEYS.has(event.key)) return;
     if (event.key === " " || event.key === "Enter") return; // nothing is under a cursor yet
     if (event.key === "Escape") {
       // Escape clears the selection or goes up. It does not start the keyboard cursor.
@@ -3331,6 +3521,9 @@ export class PplotMapElement extends BaseElement {
     } else if (action.kind === "paths") {
       if (this.pathsOpen) this.#closePathsByReader();
       else if (this.showPaths()) this.#viewChangedByReader();
+    } else if (action.kind === "matrix") {
+      if (this.matrixOpen) this.#closeMatrixByReader();
+      else if (this.showMatrix()) this.#viewChangedByReader();
     } else if (action.kind === "reach" || action.kind === "path-to") {
       // The cursor, else the selection, else the item in the centre of the view.
       const item =
@@ -3781,6 +3974,7 @@ export class PplotMapElement extends BaseElement {
     this.#reachBar.render(null);
     this.hideSequence();
     this.hidePaths();
+    this.hideMatrix();
     this.#sequenceDepth = null;
     this.#perspective = null;
     this.#startNode = ROOT;

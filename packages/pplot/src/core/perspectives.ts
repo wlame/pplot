@@ -36,6 +36,8 @@ export interface Perspective {
   paths: NodeId | null;
   /** The question about the links of one node that the perspective asks, or null. */
   reach: ReachSpec | null;
+  /** The container whose children open as a matrix of their links, or null. */
+  matrix: NodeId | null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -113,6 +115,14 @@ export function readPerspectives(
         `The perspective "${id}" shows the paths of a node that does not exist. It is ignored.`,
       );
     }
+    let matrix: NodeId | null = null;
+    if (typeof def.matrix === "string" && hasNode(def.matrix)) {
+      matrix = def.matrix;
+    } else if (def.matrix !== undefined && def.matrix !== null) {
+      problems.push(
+        `The perspective "${id}" shows the matrix of a node that does not exist. It is ignored.`,
+      );
+    }
     const { reach, problem } = readReach(def.reach, hasNode);
     if (problem) problems.push(`The perspective "${id}": ${problem} It is ignored.`);
     let arrows: ArrowMode | null = null;
@@ -136,6 +146,7 @@ export function readPerspectives(
       arrows,
       paths,
       reach,
+      matrix,
     });
   });
   return { perspectives, problems };

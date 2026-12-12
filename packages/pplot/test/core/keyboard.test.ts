@@ -81,6 +81,7 @@ test("the keys of the view and of the panels", () => {
   expect(hotkeyAction("s", false)).toEqual({ kind: "sequence" });
   expect(hotkeyAction("l", false)).toEqual({ kind: "paths" });
   expect(hotkeyAction("a", false)).toEqual({ kind: "arrows" });
+  expect(hotkeyAction("x", false)).toEqual({ kind: "matrix" });
   expect(hotkeyAction("i", false)).toEqual({ kind: "reach" });
   expect(hotkeyAction("t", false)).toEqual({ kind: "path-to" });
   expect(hotkeyAction("[", false)).toEqual({ kind: "process", direction: -1 });
@@ -91,7 +92,7 @@ test("the keys of the view and of the panels", () => {
 test("a letter is the same hotkey with Shift or Caps Lock, and other keys are none", () => {
   expect(hotkeyAction("F", true)).toEqual({ kind: "into" });
   expect(hotkeyAction("M", false)).toEqual({ kind: "map-key" });
-  expect(hotkeyAction("x", false)).toBeNull();
+  expect(hotkeyAction("z", false)).toBeNull();
   expect(hotkeyAction("Enter", false)).toBeNull();
   expect(hotkeyAction("Tab", false)).toBeNull();
   expect(hotkeyAction("F5", false)).toBeNull();

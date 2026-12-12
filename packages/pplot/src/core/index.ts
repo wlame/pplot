@@ -15,6 +15,7 @@ export * from "./keyboard";
 export * from "./kinds";
 export * from "./link-kinds";
 export * from "./links";
+export * from "./matrix";
 export * from "./minimap";
 export * from "./outline";
 export * from "./paths";

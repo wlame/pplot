@@ -1087,7 +1087,7 @@ test("keys with a modifier, and keys that mean nothing, are left to the page", a
   const el = await ready();
   treeOf(el).focus();
   expect(press(el, "ArrowDown", { ctrlKey: true }).defaultPrevented).toBe(false);
-  expect(press(el, "x").defaultPrevented).toBe(false);
+  expect(press(el, "z").defaultPrevented).toBe(false);
   expect(press(el, "Tab").defaultPrevented).toBe(false);
   expect(focusedItem(el)!.textContent).toBe("a, group, 2 items inside");
 });
@@ -3219,4 +3219,141 @@ test("a perspective asks its question, and one without a question ends it", asyn
   el.data = chainMap();
   expect(el.reach).toBeNull();
   expect(reachBarOf(el).hidden).toBe(true);
+});
+
+// ---- The matrix view --------------------------------------------------------------
+
+/** A shop of three parts that are linked with each other, and a client outside it. */
+function matrixMap(): CompiledMap {
+  return {
+    version: 1,
+    nodes: [
+      n("s", { label: "Shop" }),
+      n("s/web"),
+      n("s/api"),
+      n("s/api/routes"),
+      n("s/api/model"),
+      n("s/worker"),
+      n("client"),
+    ],
+    links: [
+      { from: "s/web", to: "s/api" },
+      { from: "s/api", to: "s/worker" },
+      { from: "s/worker", to: "s/api/model" },
+      { from: "s/api/routes", to: "s/api/model" },
+      { from: "client", to: "s/web" },
+    ],
+    perspectives: [
+      { id: "grid", label: "As a matrix", matrix: "s" },
+      { id: "map", label: "The map" },
+    ],
+  };
+}
+
+const matrixOf = (el: PplotMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=matrix]")!;
+const matrixCell = (el: PplotMapElement, title: string) =>
+  [...matrixOf(el).querySelectorAll<SVGGElement>("g.cell.filled")].find((g) =>
+    g.querySelector("title")!.textContent!.startsWith(title),
+  )!;
+
+test("the panel of a container with linked children opens its matrix, and the view goes back", async () => {
+  const el = await ready(matrixMap());
+  const views = listen("view-change");
+  // A card without children does not offer the matrix.
+  el.select("client");
+  expect(panelAction(el, "Show as a matrix")).toBeUndefined();
+  el.select("s");
+  expect(el.matrixOpen).toBe(false);
+  panelAction(el, "Show as a matrix").click();
+  expect(el.matrixOpen).toBe(true);
+  expect(matrixOf(el).querySelector("h2")!.textContent).toBe("Shop");
+  expect(
+    [...matrixOf(el).querySelectorAll("text.name.row")].map((name) => name.textContent),
+  ).toEqual(["web", "api", "worker", "outside"]);
+  expect(matrixOf(el).querySelector(".hint")!.textContent).toContain(
+    "3 items, 3 links between them. 1 group of items leads to each other",
+  );
+  await nextFrame();
+  expect(views.at(-1)!.detail.view.matrix).toBe("s");
+  // The picture as a file.
+  expect(el.exportMatrix()).toContain("<svg");
+  matrixOf(el).querySelector<HTMLButtonElement>("button.back")!.click();
+  expect(el.matrixOpen).toBe(false);
+  expect(el.getViewState()!.matrix).toBeUndefined();
+  expect(el.exportMatrix()).toBeNull();
+});
+
+test("the key X opens the matrix of the container around the selection, and only one picture is open", async () => {
+  // On a map without links the key does nothing.
+  const plain = await ready({ version: 1, nodes: [n("x"), n("x/y"), n("x/z")] });
+  hotkey(plain, "x");
+  expect(plain.matrixOpen).toBe(false);
+  const el = await ready({
+    ...matrixMap(),
+    nodes: [
+      n("s", { label: "Shop", layout: { lanes: ["Front", "Back"] } }),
+      n("s/web", { lane: "Front" }),
+      n("s/api", { lane: "Back" }),
+      n("s/api/routes"),
+      n("s/api/model"),
+      n("s/worker", { lane: "Back" }),
+      n("client"),
+    ],
+  });
+  // Inside the api, the nearest container with linked children is the api itself.
+  el.select("s/api/model");
+  hotkey(el, "x");
+  expect(matrixOf(el).querySelector("h2")!.textContent).toBe("api");
+  hotkey(el, "X");
+  expect(el.matrixOpen).toBe(false);
+  el.select("s/worker");
+  hotkey(el, "x");
+  expect(matrixOf(el).querySelector("h2")!.textContent).toBe("Shop");
+  // The paths view takes the place of the matrix, and the matrix the place of the paths.
+  expect(el.showPaths("s")).toBe(true);
+  expect(el.matrixOpen).toBe(false);
+  expect(el.showMatrix("s")).toBe(true);
+  expect(el.pathsOpen).toBe(false);
+  // While the picture covers the map, the keys of the map do nothing; Escape closes it.
+  const before = el.getViewState();
+  hotkey(el, "+");
+  expect(el.getViewState()).toEqual(before);
+  matrixOf(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(el.matrixOpen).toBe(false);
+  expect(el.showMatrix("client")).toBe(false);
+  expect(el.showMatrix("nowhere")).toBe(false);
+});
+
+test("a square of the matrix leads to its arrow on the map, and a name to its item", async () => {
+  const el = await ready(matrixMap());
+  const links = listen("link-select");
+  const nodes = listen("node-select");
+  el.showMatrix("s");
+  matrixCell(el, "web to api").dispatchEvent(new Event("click"));
+  expect(el.matrixOpen).toBe(false);
+  expect(links.at(-1)!.detail).toMatchObject({ from: "s/web", to: "s/api" });
+  el.showMatrix("s");
+  matrixOf(el).querySelectorAll("text.name.row")[2]!.dispatchEvent(new Event("click"));
+  expect(el.matrixOpen).toBe(false);
+  expect(el.selected).toBe("s/worker");
+  expect(nodes.at(-1)!.detail.id).toBe("s/worker");
+});
+
+test("a perspective and a saved view open the matrix", async () => {
+  const el = await ready(matrixMap());
+  choose(el, "grid");
+  expect(el.matrixOpen).toBe(true);
+  const saved = JSON.parse(JSON.stringify(el.getViewState()));
+  expect(saved.matrix).toBe("s");
+  choose(el, "map");
+  expect(el.matrixOpen).toBe(false);
+  el.setViewState(saved);
+  expect(el.matrixOpen).toBe(true);
+  el.setViewState({ ...saved, matrix: null });
+  expect(el.matrixOpen).toBe(false);
+  // New data closes the picture.
+  el.showMatrix("s");
+  el.data = matrixMap();
+  expect(el.matrixOpen).toBe(false);
 });

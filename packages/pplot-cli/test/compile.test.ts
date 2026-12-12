@@ -654,11 +654,25 @@ nodes:
 perspectives:
   - { id: stages, paths: pipeline }
   - { id: odd, paths: [pipeline] }
+  - { id: grid, matrix: pipeline }
+  - { id: odd-grid, matrix: 5 }
 `;
   const result = compileMap("root.yaml", memory({ "root.yaml": root, "flow.yaml": flow }));
-  expect(result.map!.perspectives!.map((p) => p.paths)).toEqual(["shop/pipeline", undefined]);
+  expect(result.map!.perspectives!.map((p) => p.paths)).toEqual([
+    "shop/pipeline",
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  expect(result.map!.perspectives!.map((p) => p.matrix)).toEqual([
+    undefined,
+    undefined,
+    "shop/pipeline",
+    undefined,
+  ]);
   expect(result.problems.map((p) => p.message)).toEqual([
     'Field "paths" of the perspective "odd" must be the id of a container with lanes. It is ignored.',
+    'Field "matrix" of the perspective "odd-grid" must be the id of a container. It is ignored.',
   ]);
 });
 

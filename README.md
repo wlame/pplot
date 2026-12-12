@@ -65,6 +65,10 @@ The same demo is published as a static site on GitHub Pages
   pipeline). Click a process to see it alone, Shift-click to add another; `[` and `]` step
   through them and `A` changes the mode. The selected item always keeps its own arrows. A
   map can start with `arrows: processes`, so a busy system opens as its structure.
+- A container whose children are linked with each other has a third picture, the matrix:
+  the children as rows and columns, with the number of links in each square, in the order
+  of use. A framed square is part of a cycle. Open it with "Show as a matrix" in the
+  detail panel or with `X`; a click on a square goes to that arrow on the map.
 - Two questions need no preparation by the author. Select an item and press "Show what it
   reaches" (or `I`): the item, everything its links lead to and everything that leads to
   it stay bright, through any number of links, and a bar sets the direction and the
@@ -106,7 +110,7 @@ the current item). Press "?" on the map for the list of keys. Besides the keys f
 in the table below, there are hotkeys: Shift with an arrow key moves the view, `F` flies
 into the item, `U` or Backspace goes up, `M` opens the map key, `O` the outline, `P` goes to the menu of
 perspectives, `1` to `9` switch to a perspective, `S` shows the scenario as a sequence, `L` shows
-the lanes of a container as paths, `I` shows what the item reaches, `T` finds a path to another item, `A` changes which arrows are drawn, and `[` and `]` choose the previous or next process.
+the lanes of a container as paths, `X` shows the links inside a container as a matrix, `I` shows what the item reaches, `T` finds a path to another item, `A` changes which arrows are drawn, and `[` and `]` choose the previous or next process.
 
 | Key          | Action                                                      |
 | ------------ | ----------------------------------------------------------- |
@@ -480,7 +484,7 @@ The panels can also be styled as parts: `pplot-map::part(toolbar)`, `::part(pane
 `::part(legend)`, `::part(outline)`, `::part(search)`, `::part(perspectives)`, `::part(processes)`, `::part(reach)`,
 `::part(breadcrumbs)`,
 `::part(minimap)`, `::part(help)`, `::part(controls)`, `::part(tooltip)`,
-`::part(sequence)`, `::part(paths)`.
+`::part(sequence)`, `::part(paths)`, `::part(matrix)`.
 
 ## Perspectives
 
@@ -561,6 +565,7 @@ nodes: [...], links: [...] }`. In that form every node carries its full `id` and
 | `showSequence()` / `hideSequence()`                                  | Shows the scenario in focus as a sequence diagram; goes back to the map.               |
 | `exportSequence()`                                                   | The sequence of the scenario in focus as SVG text, with its colours; null without one. |
 | `showPaths(id?)` / `hidePaths()`, `pathsOpen`, `exportPaths()`       | Shows the lanes of a container as paths; goes back; the picture as SVG text.           |
+| `showMatrix(id?)` / `hideMatrix()`, `matrixOpen`, `exportMatrix()`   | Shows the links inside a container as a matrix; goes back; the picture as SVG text.    |
 | `showReach(reach)` / `hideReach()`, `reach`                          | Asks what a node reaches, or for the path to another node; ends it; the question.      |
 | `showPerspective(id)`, `perspective`, `perspectives`                 | Switches to a perspective of the map; the one in use; all of them.                     |
 | `find(text, limit?)`                                                 | Returns the ids of items whose label or id contains the text, best matches first.      |
