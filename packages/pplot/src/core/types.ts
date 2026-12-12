@@ -6,6 +6,7 @@
  */
 import type { ArrowMode } from "./arrows";
 import type { ConfigOverrides } from "./config";
+import type { ReachDirection } from "./reach";
 
 /**
  * Full id of a node: the local ids from the top of the tree, joined by "/".
@@ -207,6 +208,22 @@ export interface PerspectiveDef {
   arrows?: ArrowMode;
   /** A container with lanes: the perspective opens its lanes as paths. */
   paths?: NodeId;
+  /** A question about the links of one node: what it reaches, or the path to another node. */
+  reach?: ReachDef;
+}
+
+/**
+ * A question about the links of one node, as it is written (see `core/reach.ts`). Without
+ * `to`: what the node leads to and what leads to it. With `to`: the path between the two.
+ */
+export interface ReachDef {
+  node: NodeId;
+  /** Which way to follow the links. Default "both". Not used with `to`. */
+  direction?: ReachDirection;
+  /** The largest number of links from the node. Without it, any number. Not used with `to`. */
+  depth?: number;
+  /** A second node: the question is then the path between the two nodes. */
+  to?: NodeId;
 }
 
 /** Shape of the small mark drawn next to a card's label. */

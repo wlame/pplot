@@ -126,6 +126,17 @@ complete map in the docs against the source schema.
   `viewer/process-bar.ts` is the toolbar part `processes`; the chosen processes are the
   tags in focus, the same state as the map key. `MapFilters`, the saved view and
   perspectives carry `arrows`; the map's own default is the top-level `arrows` field.
+- **Reach is a question that needs no tag.** `core/reach.ts` answers "what does this node
+  lead to and what leads to it" (`answerReach`: two breadth-first walks, `walkDown` and its
+  exact mirror `walkUp`) and "how does this get to that" (`pathBetween`). An end of a link
+  counts for its node and everything inside it, never for the containers around it. The
+  answer is a set of nodes and links in the shape of the tag marks (`marksOfReach`), so
+  the element only swaps the marks (`#marks`: the question, else the tags): dimming,
+  `LinkGroup.marked`, step numbers and the arrow mode work as for a scenario. A question
+  draws its arrows in the mode `none` too. `viewer/reach-bar.ts` is the toolbar part
+  `reach`. While the reader chooses the other end of a path (`#pathFrom`), the next chosen
+  node goes to `#takePathEnd` and is not selected. `ViewState.reach` and a perspective's
+  `reach` carry the question as a `ReachDef`.
 - **Perspectives are presets, not modes.** `core/perspectives.ts` reads the `perspectives`
   of a map into checked records. Using one sets the same state a reader can set by hand:
   the filters, the sequence, and the node the view starts on. The element only remembers

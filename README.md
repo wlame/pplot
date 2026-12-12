@@ -65,6 +65,11 @@ The same demo is published as a static site on GitHub Pages
   pipeline). Click a process to see it alone, Shift-click to add another; `[` and `]` step
   through them and `A` changes the mode. The selected item always keeps its own arrows. A
   map can start with `arrows: processes`, so a busy system opens as its structure.
+- Two questions need no preparation by the author. Select an item and press "Show what it
+  reaches" (or `I`): the item, everything its links lead to and everything that leads to
+  it stay bright, through any number of links, and a bar sets the direction and the
+  distance. Press "Find a path to…" (or `T`) and choose a second item: the shortest chain
+  of links between the two is shown with numbered arrows.
 - A container with lanes has a second picture, the paths view: its lanes as columns of
   plain names with curved lines between them, no boxes. Point at a name to see every path
   through it; click to keep them shown; double-click to go to the item on the map. Open it
@@ -101,7 +106,7 @@ the current item). Press "?" on the map for the list of keys. Besides the keys f
 in the table below, there are hotkeys: Shift with an arrow key moves the view, `F` flies
 into the item, `U` or Backspace goes up, `M` opens the map key, `O` the outline, `P` goes to the menu of
 perspectives, `1` to `9` switch to a perspective, `S` shows the scenario as a sequence, `L` shows
-the lanes of a container as paths, `A` changes which arrows are drawn, and `[` and `]` choose the previous or next process.
+the lanes of a container as paths, `I` shows what the item reaches, `T` finds a path to another item, `A` changes which arrows are drawn, and `[` and `]` choose the previous or next process.
 
 | Key          | Action                                                      |
 | ------------ | ----------------------------------------------------------- |
@@ -472,7 +477,7 @@ full width, and the map key moves above the buttons. A label that names an off-s
 of an arrow slides along the edge of the view until no control covers it.
 
 The panels can also be styled as parts: `pplot-map::part(toolbar)`, `::part(panel)`,
-`::part(legend)`, `::part(outline)`, `::part(search)`, `::part(perspectives)`, `::part(processes)`,
+`::part(legend)`, `::part(outline)`, `::part(search)`, `::part(perspectives)`, `::part(processes)`, `::part(reach)`,
 `::part(breadcrumbs)`,
 `::part(minimap)`, `::part(help)`, `::part(controls)`, `::part(tooltip)`,
 `::part(sequence)`, `::part(paths)`.
@@ -556,6 +561,7 @@ nodes: [...], links: [...] }`. In that form every node carries its full `id` and
 | `showSequence()` / `hideSequence()`                                  | Shows the scenario in focus as a sequence diagram; goes back to the map.               |
 | `exportSequence()`                                                   | The sequence of the scenario in focus as SVG text, with its colours; null without one. |
 | `showPaths(id?)` / `hidePaths()`, `pathsOpen`, `exportPaths()`       | Shows the lanes of a container as paths; goes back; the picture as SVG text.           |
+| `showReach(reach)` / `hideReach()`, `reach`                          | Asks what a node reaches, or for the path to another node; ends it; the question.      |
 | `showPerspective(id)`, `perspective`, `perspectives`                 | Switches to a perspective of the map; the one in use; all of them.                     |
 | `find(text, limit?)`                                                 | Returns the ids of items whose label or id contains the text, best matches first.      |
 | `no-animation`                                                       | Attribute. Camera moves are instant.                                                   |

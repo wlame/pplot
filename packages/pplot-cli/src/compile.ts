@@ -36,6 +36,9 @@ import {
   ARROW_MODES,
   type ArrowMode,
   isArrowMode,
+  isReachDirection,
+  REACH_DIRECTIONS,
+  type ReachDef,
 } from "../../pplot/src/core/index";
 import { sourceFieldNames } from "./schema";
 
@@ -509,6 +512,36 @@ export function compileMap(
         file,
         "bad-field",
         `Field "paths" of the perspective "${id}" must be the id of a container with lanes. It is ignored.`,
+      );
+    }
+    // A question about the links of one node: its node references are resolved like `focus`.
+    if (isObject(source.reach) && typeof source.reach.node === "string") {
+      const written = source.reach;
+      const reach: ReachDef = { node: resolveRef(written.node as string, mount) };
+      if (typeof written.to === "string") reach.to = resolveRef(written.to, mount);
+      if (isReachDirection(written.direction)) reach.direction = written.direction;
+      else if (written.direction !== undefined && written.direction !== null) {
+        warning(
+          file,
+          "bad-field",
+          `Field "direction" of "reach" of the perspective "${id}" must be one of: ${REACH_DIRECTIONS.join(", ")}. Both ways are used.`,
+        );
+      }
+      if (typeof written.depth === "number" && written.depth >= 1) {
+        reach.depth = Math.floor(written.depth);
+      } else if (written.depth !== undefined && written.depth !== null) {
+        warning(
+          file,
+          "bad-field",
+          `Field "depth" of "reach" of the perspective "${id}" must be a whole number from 1. Any distance is used.`,
+        );
+      }
+      def.reach = reach;
+    } else if (source.reach !== undefined && source.reach !== null) {
+      warning(
+        file,
+        "bad-field",
+        `Field "reach" of the perspective "${id}" must be written as { node: <id> }. It is ignored.`,
       );
     }
     // The conditions in focus are written as `when`, like the field of a link.

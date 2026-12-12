@@ -91,7 +91,7 @@
       // This page shows how a host keeps the view in the URL. The element never touches the
       // URL itself: it reports changes with events, and the page decides what to store.
       //
-      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&when=<condition>&seq=1&outline=1&paths=<node>&p=<perspective>&theme=<theme>
+      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&when=<condition>&seq=1&outline=1&paths=<node>&reach=<node>,<direction>,<depth>&path=<node>,<node>&p=<perspective>&theme=<theme>
       //
       // Reload, Back and a pasted link all rebuild the same view.
 
@@ -173,11 +173,26 @@
                 outline: params.get("outline") === "1",
                 // The container whose lanes are shown as paths, or null for the map.
                 paths: params.get("paths") || null,
+                // The question about links: what a node reaches, or the path between two.
+                reach: reachOf(params),
                 // The perspective in use. It is only a name here: the filters above say what is shown.
                 perspective: params.get("p") || undefined,
               }
             : null;
         return { file, view, perspective: params.get("p"), theme: params.get("theme") };
+      }
+
+      /**
+       * The question about links in the URL: `reach=<node>,<direction>,<depth>` for what a
+       * node reaches, or `path=<node>,<node>` for the path between two. Null for none.
+       * Node ids hold no comma, so a comma separates the parts.
+       */
+      function reachOf(params) {
+        const [from, to] = (params.get("path") ?? "").split(",");
+        if (from && to) return { node: from, to };
+        const [node, direction, depth] = (params.get("reach") ?? "").split(",");
+        if (!node) return null;
+        return { node, direction: direction || undefined, depth: Number(depth) || undefined };
       }
 
       /** Builds the URL for a map file and an optional view. */
@@ -195,6 +210,11 @@
           if (view.sequence) params.set("seq", "1");
           if (view.outline) params.set("outline", "1");
           if (view.paths) params.set("paths", view.paths);
+          if (view.reach?.to) params.set("path", `${view.reach.node},${view.reach.to}`);
+          else if (view.reach) {
+            const { node, direction, depth } = view.reach;
+            params.set("reach", [node, direction ?? (depth ? "both" : ""), depth ?? ""].filter(Boolean).join(","));
+          }
           if (view.perspective) params.set("p", view.perspective);
         }
         return `${location.pathname}?${params}`;

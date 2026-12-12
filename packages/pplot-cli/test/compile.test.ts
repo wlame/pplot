@@ -662,6 +662,36 @@ perspectives:
   ]);
 });
 
+test("a perspective can ask for the reach of a node; its references follow the mount", () => {
+  const root = `
+pplot: 1
+include: [{ file: flow.yaml, under: shop }]
+nodes: [{ id: shop }]
+`;
+  const flow = `
+pplot: 1
+nodes: [{ id: web }, { id: bank }]
+links: [{ from: web, to: bank }]
+perspectives:
+  - { id: impact, reach: { node: bank, direction: upstream, depth: 2.9 } }
+  - { id: way, reach: { node: web, to: bank } }
+  - { id: odd, reach: { node: web, direction: sideways, depth: none } }
+  - { id: text, reach: web }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root, "flow.yaml": flow }));
+  expect(result.map!.perspectives!.map((p) => p.reach)).toEqual([
+    { node: "shop/bank", direction: "upstream", depth: 2 },
+    { node: "shop/web", to: "shop/bank" },
+    { node: "shop/web" },
+    undefined,
+  ]);
+  expect(result.problems.map((p) => p.message)).toEqual([
+    'Field "direction" of "reach" of the perspective "odd" must be one of: both, downstream, upstream. Both ways are used.',
+    'Field "depth" of "reach" of the perspective "odd" must be a whole number from 1. Any distance is used.',
+    'Field "reach" of the perspective "text" must be written as { node: <id> }. It is ignored.',
+  ]);
+});
+
 test("the arrow mode is read from the root file and from perspectives", () => {
   const root = `
 pplot: 1

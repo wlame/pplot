@@ -46,6 +46,20 @@ perspectives:
     description: The links that are used when an order is large (a condition).
     when: [total > 1000]
     focus: shop
+  - id: reach
+    label: 4. What a change touches
+    description: >-
+      Everything that leads to the table of order lines, through any number of links. The
+      rest is dimmed. Select a card and press I to ask this for any item.
+    reach: { node: shop/db/order_lines, direction: upstream }
+    focus: shop
+  - id: path
+    label: 4. A path between two items
+    description: >-
+      The shortest chain of links from the web page to the mail service, with numbered
+      arrows. Select a card, press T, then choose the other item.
+    reach: { node: shop/web, to: shop/mail }
+    focus: shop
   - id: states
     label: 5. A state machine
     description: States, events, conditions and actions.

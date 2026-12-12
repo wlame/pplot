@@ -1816,9 +1816,11 @@ const pathButton = (el: PplotMapElement, name: string) =>
 test("the panel of a container with lanes opens its paths view, and the view goes back to the map", async () => {
   const el = await ready(lanesMap());
   const views = listen("view-change");
-  // A node without lanes offers nothing.
+  const actions = () =>
+    [...panelOf(el).querySelectorAll<HTMLButtonElement>("button.action")].map((b) => b.textContent);
+  // A node without lanes does not offer the paths.
   el.select("plain");
-  expect(panelOf(el).querySelector("button.action")).toBeNull();
+  expect(actions()).not.toContain("Show as paths");
   el.select("t");
   const open = panelOf(el).querySelector<HTMLButtonElement>("button.action")!;
   expect(open.textContent).toBe("Show as paths");
@@ -2753,6 +2755,7 @@ test("the controls share one layer: the toolbar holds search, perspectives and b
     "search",
     "perspectives",
     "processes",
+    "reach",
     "breadcrumbs",
   ]);
   const layer = toolbar.parentElement!;
@@ -3017,4 +3020,203 @@ test("an arrow whose middle is in the centre of the view keeps its right angles,
   expect(pill).toBeDefined();
   expect(pill!.args[1] as number).toBeGreaterThanOrEqual(0);
   expect(pill!.args[1] as number).toBeLessThanOrEqual(1000);
+});
+
+// ---- Reach: what an item leads to, and the path between two items ---------------------
+
+/** Five cards in a row: a to b to c to d, and e that also leads to c. */
+function chainMap(): CompiledMap {
+  return {
+    version: 1,
+    nodes: [n("a"), n("b"), n("c"), n("d"), n("e")],
+    links: [
+      { from: "a", to: "b" },
+      { from: "b", to: "c" },
+      { from: "c", to: "d" },
+      { from: "e", to: "c" },
+    ],
+    perspectives: [
+      { id: "impact", label: "What needs c", reach: { node: "c", direction: "upstream" } },
+      { id: "way", label: "From a to d", reach: { node: "a", to: "d" } },
+      { id: "map", label: "The map" },
+    ],
+  };
+}
+
+const reachBarOf = (el: PplotMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=reach]")!;
+const reachText = (el: PplotMapElement, part: string) =>
+  reachBarOf(el).querySelector<HTMLElement>(`.${part}`)!.textContent;
+const panelAction = (el: PplotMapElement, text: string) =>
+  [...panelOf(el).querySelectorAll<HTMLButtonElement>("button.action")].find(
+    (button) => button.textContent === text,
+  )!;
+/** Chooses an entry of a menu of the reach bar the way a reader does. */
+function chooseReach(el: PplotMapElement, menu: number, value: string) {
+  const select = reachBarOf(el).querySelectorAll("select")[menu]!;
+  select.value = value;
+  select.dispatchEvent(new Event("change"));
+}
+
+test("the panel asks what an item reaches, and the bar narrows the question", async () => {
+  const el = await ready(chainMap());
+  const views = listen("view-change");
+  expect(reachBarOf(el).hidden).toBe(true);
+  el.select("b");
+  const ask = panelAction(el, "Show what it reaches");
+  expect(ask.getAttribute("aria-pressed")).toBe("false");
+  ask.click();
+  // b leads to c and d, and a leads to b. The card e only shares c with them.
+  expect(el.reach).toEqual({ node: "b" });
+  expect(reachBarOf(el).hidden).toBe(false);
+  expect(reachText(el, "what")).toBe("b");
+  expect(reachText(el, "count")).toBe("3 items, 3 links");
+  expect(ask.getAttribute("aria-pressed")).toBe("true");
+  await nextFrame();
+  expect(views.at(-1)!.detail.view.reach).toEqual({ node: "b" });
+
+  chooseReach(el, 0, "downstream");
+  expect(el.reach).toEqual({ node: "b", direction: "downstream" });
+  expect(reachText(el, "count")).toBe("2 items, 2 links");
+  chooseReach(el, 1, "1");
+  expect(el.reach).toEqual({ node: "b", direction: "downstream", depth: 1 });
+  expect(reachText(el, "count")).toBe("1 item, 1 link");
+  chooseReach(el, 0, "upstream");
+  chooseReach(el, 1, "0");
+  expect(reachText(el, "count")).toBe("1 item, 1 link");
+
+  // The question is part of a saved view.
+  const saved = JSON.parse(JSON.stringify(el.getViewState()));
+  expect(saved.reach).toEqual({ node: "b", direction: "upstream" });
+  const other = await ready(chainMap());
+  other.setViewState(saved);
+  expect(other.reach).toEqual({ node: "b", direction: "upstream" });
+  other.setViewState({ ...saved, reach: null });
+  expect(other.reach).toBeNull();
+
+  // The same button ends the question, and so does the button of the bar.
+  ask.click();
+  expect(el.reach).toBeNull();
+  expect(reachBarOf(el).hidden).toBe(true);
+  expect(ask.getAttribute("aria-pressed")).toBe("false");
+  ask.click();
+  reachBarOf(el).querySelector("button")!.click();
+  expect(el.reach).toBeNull();
+});
+
+test("the arrows of a question are drawn when no arrows are, and the rest stays away", async () => {
+  const el = await ready(chainMap());
+  expect(await curveCount(el)).toBe(4);
+  el.setFilters({ arrows: "none" });
+  expect(await curveCount(el)).toBe(0);
+  expect(el.showReach({ node: "d", direction: "upstream" })).toBe(true);
+  // Everything leads to d.
+  expect(await curveCount(el)).toBe(4);
+  expect(el.showReach({ node: "e" })).toBe(true);
+  expect(await curveCount(el)).toBe(2);
+  el.hideReach();
+  expect(await curveCount(el)).toBe(0);
+  // A node that the map does not have is no question.
+  expect(el.showReach({ node: "nowhere" })).toBe(false);
+  expect(el.showReach({ node: "a", to: "nowhere" })).toBe(false);
+  expect(el.reach).toBeNull();
+});
+
+test("the key I asks for the selected item, and Escape ends the question before the selection", async () => {
+  const el = await ready(chainMap());
+  el.select("c");
+  hotkey(el, "i");
+  expect(el.reach).toEqual({ node: "c" });
+  expect(reachText(el, "count")).toBe("4 items, 4 links");
+  hotkey(el, "Escape");
+  expect(el.reach).toBeNull();
+  expect(el.selected).toBe("c");
+  hotkey(el, "Escape");
+  expect(el.selected).toBeNull();
+  // The key asks again for the same item to end the question.
+  el.select("a");
+  hotkey(el, "I");
+  hotkey(el, "I");
+  expect(el.reach).toBeNull();
+  // A map without links has nothing to ask.
+  const plain = await ready({ version: 1, nodes: [n("x"), n("y")] });
+  plain.select("x");
+  expect(panelOf(plain).querySelector("button.action")).toBeNull();
+  hotkey(plain, "i");
+  expect(plain.reach).toBeNull();
+});
+
+test("a path: the panel starts it, the next chosen item is its other end", async () => {
+  const el = await ready();
+  el.select("a/c");
+  panelAction(el, "Find a path to…").click();
+  expect(reachBarOf(el).hidden).toBe(false);
+  expect(reachText(el, "what")).toBe(
+    "Path from c: choose the item at the other end, on the map or in the search. Esc cancels.",
+  );
+  expect(el.reach).toBeNull();
+  // A click on a card is now the choice of the end, not a selection.
+  click(el, ...centreOf("e"));
+  expect(el.selected).toBe("a/c");
+  expect(el.reach).toEqual({ node: "a/c", to: "e" });
+  expect(reachText(el, "what")).toBe("Path from c to e: 1 link.");
+  expect(reachBarOf(el).querySelector("select")!.hidden).toBe(true);
+  // The next click selects again.
+  await nextFrame();
+  click(el, ...centreOf("e"));
+  expect(el.selected).toBe("e");
+  hotkey(el, "Escape");
+  expect(el.reach).toBeNull();
+});
+
+test("a path can be chosen in the search, runs either way, and says when there is none", async () => {
+  const el = await ready(chainMap());
+  el.select("a");
+  hotkey(el, "t");
+  const input = el.shadowRoot!.querySelector<HTMLInputElement>("[part=search] input")!;
+  input.value = "d";
+  input.dispatchEvent(new Event("input"));
+  el.shadowRoot!.querySelector<HTMLButtonElement>("[part=search] button")!.click();
+  expect(el.reach).toEqual({ node: "a", to: "d" });
+  expect(el.selected).toBe("a");
+  expect(reachText(el, "what")).toBe("Path from a to d: 3 links.");
+  // The arrows of the path carry their numbers.
+  await nextFrame();
+  const texts = () =>
+    contextOf(el)
+      .calls.filter((c) => c.op === "fillText")
+      .map((c) => String(c.args[0]));
+  expect(texts()).toEqual(expect.arrayContaining(["1", "2", "3"]));
+
+  // Against the links: the path is told the way it runs.
+  expect(el.showReach({ node: "d", to: "e" })).toBe(true);
+  expect(reachText(el, "what")).toBe("Path from e to d: 2 links.");
+  // No way between the two in either direction.
+  expect(el.showReach({ node: "a", to: "e" })).toBe(true);
+  expect(reachText(el, "what")).toBe("No path between a and e.");
+  expect(el.getViewState()!.reach).toEqual({ node: "a", to: "e" });
+
+  // Escape while choosing ends only the choosing.
+  hotkey(el, "t");
+  expect(reachText(el, "what")).toContain("choose the item at the other end");
+  hotkey(el, "Escape");
+  expect(reachText(el, "what")).toBe("No path between a and e.");
+  hotkey(el, "Escape");
+  expect(el.reach).toBeNull();
+});
+
+test("a perspective asks its question, and one without a question ends it", async () => {
+  const el = await ready(chainMap());
+  choose(el, "impact");
+  expect(el.reach).toEqual({ node: "c", direction: "upstream" });
+  expect(reachText(el, "count")).toBe("3 items, 3 links");
+  choose(el, "way");
+  expect(el.reach).toEqual({ node: "a", to: "d" });
+  choose(el, "map");
+  expect(el.reach).toBeNull();
+  // New data ends the question.
+  el.showReach({ node: "a" });
+  el.data = chainMap();
+  expect(el.reach).toBeNull();
+  expect(reachBarOf(el).hidden).toBe(true);
 });

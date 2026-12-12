@@ -26,6 +26,7 @@ import {
   SURFACES,
   TONES,
   ARROW_MODES,
+  REACH_DIRECTIONS,
 } from "../../pplot/src/core/index";
 
 /** A JSON Schema, as plain data. Only the keywords listed in `SCHEMA_KEYWORDS` are used. */
@@ -223,6 +224,23 @@ const perspectiveFields = {
   arrows: choice(
     ARROW_MODES,
     "Which arrows to draw: all, processes (only those of the scenarios in focus) or none.",
+  ),
+  reach: record(
+    "A question about the links of one node. Without `to`: the node, what it leads to and what leads to it stay bright. With `to`: the shortest path between the two nodes, with numbered arrows.",
+    {
+      node: text("The node of the question."),
+      direction: choice(
+        REACH_DIRECTIONS,
+        "Which way to follow the links: both (the default), downstream (what the node leads to) or upstream (what leads to the node).",
+      ),
+      depth: {
+        type: "integer",
+        minimum: 1,
+        description: "The largest number of links from the node. Without it, any number.",
+      },
+      to: text("A second node: the perspective then shows the path between the two nodes."),
+    },
+    ["node"],
   ),
 };
 

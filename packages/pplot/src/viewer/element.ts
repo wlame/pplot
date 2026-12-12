@@ -72,6 +72,14 @@ import {
   processesOf,
 } from "../core/arrows";
 import { hiddenKindsOf, type Perspective, readPerspectives } from "../core/perspectives";
+import {
+  answerReach,
+  marksOfReach,
+  type ReachAnswer,
+  type ReachQuery,
+  type ReachSpec,
+  readReach,
+} from "../core/reach";
 import { scenarioSequence } from "../core/sequence";
 import { ownerOf, STATUS_LABELS, statusOf } from "../core/status";
 import { buildTagTree, isChosen, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
@@ -83,6 +91,7 @@ import type {
   MarkShape,
   NodeId,
   Problem,
+  ReachDef,
   ResolvedKind,
 } from "../core/types";
 import { validateMap } from "../core/validate";
@@ -92,6 +101,7 @@ import { OutlineView } from "./outline-view";
 import { pathsSvg } from "./paths-export";
 import { buildPathsView, describePaths, pathsCss } from "./paths-view";
 import { ProcessBar } from "./process-bar";
+import { ReachBar, type ReachBarState, reachSummary } from "./reach-bar";
 import { type Ctx2D, createRenderCaches, drawFrame } from "./render";
 import { sequenceSvg } from "./sequence-export";
 import { buildSequenceView, describeSequence, SVG_NS, sequenceCss } from "./sequence-view";
@@ -184,6 +194,11 @@ export interface ViewState {
   outline?: boolean;
   /** The container whose lanes are shown as paths, while that view is open. Null closes it. */
   paths?: NodeId | null;
+  /**
+   * The question about links that is shown: what a node reaches, or the path between two
+   * nodes. Null ends it.
+   */
+  reach?: ReachDef | null;
   /** The id of the perspective that is in use, if one is. */
   perspective?: string;
 }
@@ -349,7 +364,7 @@ ${themeCss()}
   grid-area: toolbar; align-self: start; min-inline-size: 0;
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap);
 }
-[part="search"], [part="perspectives"], [part="processes"], [part="breadcrumbs"] ol, [part="breadcrumbs"] .crumb-menu,
+[part="search"], [part="perspectives"], [part="processes"], [part="reach"], [part="breadcrumbs"] ol, [part="breadcrumbs"] .crumb-menu,
 [part="panel"], [part="legend"], [part="help"], [part="minimap"], [part="controls"] { pointer-events: auto; }
 :host([hidden]) { display: none; }
 canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; touch-action: none; cursor: grab; outline: none; }
@@ -376,7 +391,7 @@ canvas.over-node { cursor: pointer; }
   box-shadow: var(--_shadow);
 }
 [part="perspectives"] select:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
-[part="processes"] {
+[part="processes"], [part="reach"] {
   flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; box-sizing: border-box;
   display: flex; align-items: center; gap: 6px; padding: 3px 4px;
   border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface);
@@ -384,11 +399,11 @@ canvas.over-node { cursor: pointer; }
 }
 [part="processes"][hidden], [part="processes"] [hidden] { display: none; }
 :host([processes="none"]) [part="processes"] { display: none; }
-[part="processes"] select {
+[part="processes"] select, [part="reach"] select {
   font: inherit; color: var(--_text); padding: 2px 4px; border: none; border-radius: var(--_radius);
   background: transparent;
 }
-[part="processes"] select:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
+[part="processes"] select:focus-visible, [part="reach"] select:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 /* Many processes scroll sideways, so the toolbar keeps its height. */
 [part="processes"] .list { display: flex; gap: 4px; min-inline-size: 0; overflow-x: auto; scrollbar-width: thin; }
 [part="processes"] .list button {
@@ -399,6 +414,17 @@ canvas.over-node { cursor: pointer; }
 [part="processes"] .list button:hover { background: var(--_hover); }
 [part="processes"] .list button:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 [part="processes"] .hint { color: var(--_text-muted); white-space: nowrap; padding-inline-end: 4px; }
+/* The question about links: the item, the direction, the distance, the size of the answer. */
+[part="reach"] { border-color: var(--_accent); }
+[part="reach"][hidden], [part="reach"] [hidden] { display: none; }
+[part="reach"] .what { min-inline-size: 0; padding-inline-start: 4px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[part="reach"] .count { color: var(--_text-muted); white-space: nowrap; }
+[part="reach"] button {
+  all: unset; box-sizing: border-box; flex: none; padding: 2px 8px; border: 1px solid var(--_border);
+  border-radius: 999px; cursor: pointer; white-space: nowrap;
+}
+[part="reach"] button:hover { background: var(--_hover); }
+[part="reach"] button:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 :host([search="none"]) [part="search"] { display: none; }
 [part="search"] input {
   box-sizing: border-box; inline-size: 100%; padding: 6px 10px; border: 1px solid var(--_border);
@@ -561,6 +587,8 @@ ${pathsCss('[part="paths"] svg', {
   border: 1px solid var(--_border); border-radius: 999px; cursor: pointer; background: var(--_hover);
 }
 [part="panel"] button.action:hover { border-color: var(--_accent); }
+[part="panel"] button.action[aria-pressed="true"] { border-color: var(--_accent); background: var(--_accent-soft); }
+[part="panel"] button.action + button.action { margin-inline-start: 4px; }
 [part="panel"] button.action:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 ${sequenceCss('[part="sequence"] svg', {
   surface: "var(--_surface)",
@@ -763,6 +791,19 @@ export class PplotMapElement extends BaseElement {
   #arrows: ArrowMode = "all";
   /** The menu of arrow modes and the buttons of the processes, in the toolbar. */
   #processBar: ProcessBar;
+  /** The bar of the question about links (see `core/reach.ts`), in the toolbar. */
+  #reachBar: ReachBar;
+  /** The question about links that is in force, or null. */
+  #reach: ReachQuery | null = null;
+  /**
+   * The answer to the question, in the form of the marks: the nodes and the links that stay
+   * bright. A new object after every change, like the marks of the tags.
+   */
+  #reachShown: { answer: ReachAnswer; nodes: number[]; links: LinkMarks } | null = null;
+  /** The node from which the reader is choosing the other end of a path, or null. */
+  #pathFrom: number | null = null;
+  /** The button of the panel that asks what the selected node reaches, while it is shown. */
+  #reachButton: HTMLButtonElement | null = null;
   /**
    * The links that the arrow mode lets through (see `drawnLinks`), and what it was worked
    * out for. It changes only with the mode, the marks and the selection, not every frame.
@@ -987,6 +1028,11 @@ export class PplotMapElement extends BaseElement {
     this.#processBar = new ProcessBar({
       setMode: (mode) => this.#setArrowsByReader(mode),
       choose: (tag, adding) => this.#chooseProcess(tag, adding),
+    });
+    this.#reachBar = new ReachBar({
+      setDirection: (direction) => this.#changeReachByReader({ direction }),
+      setDepth: (depth) => this.#changeReachByReader({ depth }),
+      close: () => this.#closeReachByReader(),
     });
     this.#searchInput.addEventListener("input", () => this.#renderSearch());
     this.#searchInput.addEventListener("keydown", (event) => {
@@ -1289,6 +1335,43 @@ export class PplotMapElement extends BaseElement {
     this.#pathsPinned = null;
   }
 
+  /**
+   * The question about links that is shown, or null: what a node reaches (the node, what
+   * it leads to and what leads to it), or with `to` the path between two nodes.
+   */
+  get reach(): ReachDef | null {
+    const query = this.#reach;
+    const node = query ? this.#idOf(query.node) : null;
+    if (!query || node === null) return null;
+    if (query.to !== null) return { node, to: this.#idOf(query.to)! };
+    return {
+      node,
+      ...(query.direction !== "both" ? { direction: query.direction } : {}),
+      ...(query.depth > 0 ? { depth: query.depth } : {}),
+    };
+  }
+
+  /**
+   * Asks a question about the links of a node. The answer stays bright on the map and the
+   * rest is dimmed; a path has its arrows numbered. Fires no event.
+   *
+   * @returns False when the question names a node that the map does not have.
+   */
+  showReach(reach: ReachDef): boolean {
+    const scene = this.#scene;
+    if (!scene) return false;
+    const { reach: spec } = readReach(reach, (id) => scene.index.ixById.has(id));
+    const query = spec ? this.#reachQuery(spec) : null;
+    if (!query) return false;
+    this.#setReach(query);
+    return true;
+  }
+
+  /** Ends the question about links. */
+  hideReach(): void {
+    this.#setReach(null);
+  }
+
   /** The current filters: hidden link kinds and the tags in focus. */
   getFilters(): MapFilters {
     return {
@@ -1333,6 +1416,7 @@ export class PplotMapElement extends BaseElement {
       ...(this.sequenceOpen ? { sequence: true } : {}),
       ...(this.outlineOpen ? { outline: true } : {}),
       ...(this.#pathsNode !== null ? { paths: this.#idOf(this.#pathsNode)! } : {}),
+      ...(this.#reach !== null ? { reach: this.reach! } : {}),
       ...(this.#perspective !== null ? { perspective: this.#perspective } : {}),
     };
   }
@@ -1618,6 +1702,7 @@ export class PplotMapElement extends BaseElement {
       this.#search,
       this.#perspectiveBox,
       this.#processBar.element,
+      this.#reachBar.element,
       this.#crumbs,
     );
     toolbar.removeAttribute("class");
@@ -1761,6 +1846,9 @@ export class PplotMapElement extends BaseElement {
       if (!this.showPaths(state.paths)) this.hidePaths();
     } else if (state.paths === null) {
       this.hidePaths();
+    }
+    if (state.reach !== undefined && (state.reach === null || !this.showReach(state.reach))) {
+      this.hideReach();
     }
     if (state.selected !== undefined) {
       this.#setSelected(
@@ -1933,6 +2021,7 @@ export class PplotMapElement extends BaseElement {
   #renderPanel(): void {
     const panel = this.#panel;
     panel.replaceChildren();
+    this.#reachButton = null;
     const scene = this.#scene;
     const ix = this.#selected;
     if (scene && this.#selectedLink) {
@@ -1981,6 +2070,23 @@ export class PplotMapElement extends BaseElement {
       paths.addEventListener("click", () => {
         if (this.#renderPaths(ix)) this.#viewChangedByReader();
       });
+    }
+    // Two questions about the links of the node: what it reaches, and the path to another.
+    if (scene.links.count > 0) {
+      const reach = this.#add(panel, "button", "Show what it reaches", "action");
+      this.#reachButton = reach as HTMLButtonElement;
+      this.#reachButton.type = "button";
+      reach.title =
+        "What this item leads to and what leads to it, through any number of links (key I)";
+      reach.setAttribute(
+        "aria-pressed",
+        String(this.#reach?.node === ix && this.#reach.to === null),
+      );
+      reach.addEventListener("click", () => this.#toggleReachByReader(ix));
+      const path = this.#add(panel, "button", "Find a path to…", "action") as HTMLButtonElement;
+      path.type = "button";
+      path.title = "The shortest chain of links between this item and another one (key T)";
+      path.addEventListener("click", () => this.#startPathByReader(ix));
     }
     // A copy and its original lead to each other (C4: a container and where it runs).
     const original =
@@ -2178,6 +2284,11 @@ export class PplotMapElement extends BaseElement {
       if (parent !== ROOT) this.#add(button, "div", scene.index.nodes[parent]!.id, "where");
       // Choosing a result is a reader action: it selects the item, flies to it and fires events.
       button.addEventListener("click", () => {
+        if (this.#takePathEnd(ix)) {
+          this.#searchInput.value = "";
+          this.#renderSearch();
+          return;
+        }
         const hadLink = this.#selectedLink !== null;
         this.#placeCursor(ix);
         this.#setSelected(ix);
@@ -2278,25 +2389,165 @@ export class PplotMapElement extends BaseElement {
    * the tags or conditions, so comparing them by identity is enough.
    */
   #drawnLinks(scene: Scene): Uint8Array | null {
-    const marks = this.#tagMarks?.links ?? null;
+    const marks = this.#marks?.links ?? null;
+    // The arrows of a question are drawn in every mode: without them it has no answer.
+    const mode = this.#reachShown && this.#arrows === "none" ? "processes" : this.#arrows;
     const cached = this.#drawn;
     if (
       cached &&
-      cached.mode === this.#arrows &&
+      cached.mode === mode &&
       cached.marks === marks &&
       cached.selected === this.#selected
     ) {
       return cached.links;
     }
-    const links = drawnLinks(
-      scene.index,
-      scene.links,
-      this.#arrows,
-      marks?.flags ?? null,
-      this.#selected,
-    );
-    this.#drawn = { mode: this.#arrows, marks, selected: this.#selected, links };
+    const links = drawnLinks(scene.index, scene.links, mode, marks?.flags ?? null, this.#selected);
+    this.#drawn = { mode, marks, selected: this.#selected, links };
     return links;
+  }
+
+  // ---- Reach: what a node leads to, and the path between two nodes -----------------
+
+  /** What decides which nodes and arrows are bright: the question about links, else the tags. */
+  get #marks(): { nodes: number[]; links: LinkMarks | null } | null {
+    return this.#reachShown ?? this.#tagMarks;
+  }
+
+  /** A checked question with node ids as a question with node indexes. */
+  #reachQuery(spec: ReachSpec): ReachQuery | null {
+    const ixById = this.#scene?.index.ixById;
+    const node = ixById?.get(spec.node);
+    const to = spec.to === null ? null : ixById?.get(spec.to);
+    if (node === undefined || to === undefined) return null;
+    return { node, direction: spec.direction, depth: spec.depth, to };
+  }
+
+  /** Puts a question about links into force, or ends it with null. Fires no event. */
+  #setReach(query: ReachQuery | null): void {
+    const scene = this.#scene;
+    this.#pathFrom = null;
+    this.#reach = scene ? query : null;
+    this.#reachShown = null;
+    if (scene && query) {
+      const answer = answerReach(scene.index, scene.links, query);
+      this.#reachShown = {
+        answer,
+        nodes: answer.nodes,
+        links: marksOfReach(scene.links, this.#map?.links?.length ?? 0, answer),
+      };
+    }
+    this.#renderReachBar();
+    this.#schedule();
+  }
+
+  /** What the reach bar shows now, or null when there is no question. */
+  #reachBarState(): ReachBarState | null {
+    const scene = this.#scene;
+    if (!scene) return null;
+    const label = (node: number) => labelOf(scene.index.nodes[node]!);
+    if (this.#pathFrom !== null) return { kind: "picking", label: label(this.#pathFrom) };
+    const query = this.#reach;
+    const answer = this.#reachShown?.answer;
+    if (!query || !answer) return null;
+    if (query.to !== null) {
+      return {
+        kind: "path",
+        label: label(query.node),
+        toLabel: label(query.to),
+        links: answer.linkCount,
+        found: answer.found,
+        reversed: answer.reversed,
+      };
+    }
+    return {
+      kind: "reach",
+      label: label(query.node),
+      direction: query.direction,
+      depth: query.depth,
+      items: answer.nodes.length - 1,
+      links: answer.linkCount,
+    };
+  }
+
+  /** Draws the reach bar, and the state of the panel's button for the selected node. */
+  #renderReachBar(): void {
+    this.#reachBar.render(this.#reachBarState());
+    const asked = this.#reach !== null && this.#reach.to === null;
+    this.#reachButton?.setAttribute(
+      "aria-pressed",
+      String(asked && this.#reach?.node === this.#selected),
+    );
+  }
+
+  /** The reader changed the question: says the answer and tells the page. */
+  #reachChangedByReader(): void {
+    const state = this.#reachBarState();
+    if (state) this.#mirror.announce(reachSummary(state));
+    this.#viewChangedByReader();
+  }
+
+  /**
+   * The reader asked what a node reaches: with the button of the panel, or the key I.
+   * Asking again for the same node ends the question.
+   */
+  #toggleReachByReader(node: number): void {
+    const current = this.#reach;
+    if (current && current.node === node && current.to === null) {
+      this.#closeReachByReader();
+      return;
+    }
+    this.#setReach({ node, direction: "both", depth: 0, to: null });
+    this.#reachChangedByReader();
+  }
+
+  /** The reader chose another direction or distance in the reach bar. */
+  #changeReachByReader(change: Partial<Pick<ReachQuery, "direction" | "depth">>): void {
+    if (!this.#reach) return;
+    this.#setReach({ ...this.#reach, ...change });
+    this.#reachChangedByReader();
+  }
+
+  /** The reader ended the question, or stopped choosing the end of a path. */
+  #closeReachByReader(): void {
+    if (this.#pathFrom !== null && this.#reach !== null) {
+      // Only the choosing ends: the question that was shown before stays.
+      this.#pathFrom = null;
+      this.#renderReachBar();
+      return;
+    }
+    if (this.#reach === null && this.#pathFrom === null) return;
+    this.#setReach(null);
+    this.#mirror.announce("Back to the whole map.");
+    this.#viewChangedByReader();
+  }
+
+  /**
+   * The reader wants a path from a node: with the button of the panel, or the key T. The
+   * next item the reader chooses, on the map or in the search, is the other end.
+   */
+  #startPathByReader(node: number): void {
+    this.#pathFrom = node;
+    this.#renderReachBar();
+    const state = this.#reachBarState();
+    if (state) this.#mirror.announce(reachSummary(state));
+  }
+
+  /**
+   * While the reader is choosing the other end of a path: takes the node as that end, and
+   * moves the view to where both ends are.
+   *
+   * @returns True when the choice was used, so that the node is not also selected.
+   */
+  #takePathEnd(node: number | null): boolean {
+    const scene = this.#scene;
+    const from = this.#pathFrom;
+    if (!scene || from === null || node === null) return false;
+    // The start itself is no end: the reader goes on choosing.
+    if (node === from) return true;
+    this.#setReach({ node: from, direction: "both", depth: 0, to: node });
+    this.#reachChangedByReader();
+    void this.#flyToNode(lowestCommonAncestor(scene.index, from, node), true);
+    return true;
   }
 
   /** The reader chose an arrow mode: from the menu, or with the key A. */
@@ -2417,6 +2668,7 @@ export class PplotMapElement extends BaseElement {
     const paths =
       perspective.paths === null ? undefined : scene.index.ixById.get(perspective.paths);
     if (paths === undefined || !this.#renderPaths(paths)) this.hidePaths();
+    this.#setReach(perspective.reach ? this.#reachQuery(perspective.reach) : null);
     this.#startNode =
       perspective.focus === null ? ROOT : (scene.index.ixById.get(perspective.focus) ?? ROOT);
     this.#markPerspective(perspective.id);
@@ -2958,7 +3210,7 @@ export class PplotMapElement extends BaseElement {
       void this.#flyToNode(scene.index.parent[action.to]!, true);
     } else if (action.kind === "select") {
       const node = this.#cursor;
-      if (node === null) return;
+      if (node === null || this.#takePathEnd(node)) return;
       const hadLink = this.#selectedLink !== null;
       if (node === this.#selected && !hadLink) return;
       this.#setSelected(node);
@@ -2968,6 +3220,11 @@ export class PplotMapElement extends BaseElement {
         `${labelOf(scene.index.nodes[node]!)} selected. Details are in the panel.`,
       );
     } else if (action.kind === "clear") {
+      // Escape first ends the question about links, then clears the selection.
+      if (this.#reach !== null || this.#pathFrom !== null) {
+        this.#closeReachByReader();
+        return;
+      }
       const hadLink = this.#selectedLink !== null;
       const hadNode = this.#selected !== null;
       if (!hadLink && !hadNode) {
@@ -3074,6 +3331,13 @@ export class PplotMapElement extends BaseElement {
     } else if (action.kind === "paths") {
       if (this.pathsOpen) this.#closePathsByReader();
       else if (this.showPaths()) this.#viewChangedByReader();
+    } else if (action.kind === "reach" || action.kind === "path-to") {
+      // The cursor, else the selection, else the item in the centre of the view.
+      const item =
+        (this.#keyboardActive ? this.#cursor : null) ?? this.#selected ?? this.#centreNode;
+      if (item === null || scene.links.count === 0) return;
+      if (action.kind === "reach") this.#toggleReachByReader(item);
+      else this.#startPathByReader(item);
     } else if (action.kind === "arrows") {
       if (scene.links.count > 0) this.#setArrowsByReader(nextArrowMode(this.#arrows));
     } else if (action.kind === "process") {
@@ -3380,6 +3644,7 @@ export class PplotMapElement extends BaseElement {
       return;
     }
     const { node, arrow } = this.#thingAt(px, py);
+    if (this.#takePathEnd(node)) return;
     const group = arrow === null ? undefined : this.#scene?.groups.get(arrow);
     if (group) {
       const pair = { from: group.from, to: group.to };
@@ -3510,6 +3775,10 @@ export class PplotMapElement extends BaseElement {
     this.#tagMarks = null;
     this.#arrows = "all";
     this.#drawn = null;
+    this.#reach = null;
+    this.#reachShown = null;
+    this.#pathFrom = null;
+    this.#reachBar.render(null);
     this.hideSequence();
     this.hidePaths();
     this.#sequenceDepth = null;
@@ -3579,23 +3848,20 @@ export class PplotMapElement extends BaseElement {
     groupLinks(scene.index, scene.links, scene.placements, scene.groups, {
       hiddenKinds: this.#hiddenKindFlags,
       drawn: this.#drawnLinks(scene),
-      marks: this.#tagMarks?.links,
+      marks: this.#marks?.links,
     });
-    // The focus is, in this order: the hovered node, the selected arrow, the selected node.
-    const focus = this.#hovered ?? (this.#selectedLink ? null : this.#selected);
+    // The focus is, in this order: the hovered node, the selected arrow, the question about
+    // links, the selected node, the tags and conditions.
+    const marks = this.#marks;
+    const focus = this.#hovered ?? (this.#selectedLink || this.#reachShown ? null : this.#selected);
     const pair = this.#selectedLink;
     const emphasis =
       focus !== null
         ? emphasisFor(scene.index, scene.groups, focus)
         : pair
           ? emphasisForPair(scene.index, scene.groups, pair.from, pair.to)
-          : this.#tagMarks !== null
-            ? emphasisForNodes(
-                scene.index,
-                scene.groups,
-                this.#tagMarks.nodes,
-                this.#tagMarks.links !== null,
-              )
+          : marks !== null
+            ? emphasisForNodes(scene.index, scene.groups, marks.nodes, marks.links !== null)
             : null;
     const frame = {
       index: this.#scene.index,

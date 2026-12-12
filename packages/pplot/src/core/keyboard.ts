@@ -34,6 +34,10 @@ export type HotkeyAction =
   | { kind: "sequence" }
   /** Show the lanes of a container as paths, or go back to the map. */
   | { kind: "paths" }
+  /** Show what the item leads to and what leads to it, or go back. */
+  | { kind: "reach" }
+  /** Start to choose the other end of a path from the item. */
+  | { kind: "path-to" }
   /** Switch to the next arrow mode: all arrows, processes only, no arrows. */
   | { kind: "arrows" }
   /** Choose the previous (-1) or next (1) process alone. */
@@ -82,6 +86,8 @@ export const HOTKEYS: readonly HotkeyRule[] = [
   ),
   { keys: ["s"], action: { kind: "sequence" } },
   { keys: ["l"], action: { kind: "paths" } },
+  { keys: ["i"], action: { kind: "reach" } },
+  { keys: ["t"], action: { kind: "path-to" } },
   { keys: ["a"], action: { kind: "arrows" } },
   { keys: ["["], action: { kind: "process", direction: -1 } },
   { keys: ["]"], action: { kind: "process", direction: 1 } },
@@ -97,7 +103,7 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: "Enter", does: "Select the item" },
   { keys: "F", does: "Fly into the item" },
   { keys: "U or Backspace", does: "Go up one level" },
-  { keys: "Esc", does: "Clear the selection, or go up one level" },
+  { keys: "Esc", does: "End a reach or a path, clear the selection, or go up one level" },
   { keys: "/", does: "Search" },
   { keys: "M", does: "Open or close the map key" },
   { keys: "O", does: "Open or close the outline of the whole map" },
@@ -105,6 +111,8 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: "1 to 9", does: "Switch to that perspective" },
   { keys: "S", does: "Show the scenario as a sequence, or go back" },
   { keys: "L", does: "Show the lanes of a container as paths, or go back" },
+  { keys: "I", does: "Show what the item leads to and what leads to it, or go back" },
+  { keys: "T", does: "Find a path from the item: then choose the item at the other end" },
   { keys: "A", does: "Draw all arrows, only those of the chosen processes, or none" },
   { keys: "[  ]", does: "Choose the previous or the next process" },
   { keys: "?", does: "Show or hide this list" },

@@ -21,6 +21,7 @@ test("a perspective is read with its defaults", () => {
       sequence: false,
       arrows: null,
       paths: null,
+      reach: null,
     },
   ]);
   expect(readPerspectives(undefined, hasNode)).toEqual({ perspectives: [], problems: [] });
@@ -109,4 +110,34 @@ test("a map reports its unusable perspectives as warnings and stays usable", () 
   });
   expect(result.ok).toBe(true);
   expect(result.problems.map((p) => p.code)).toEqual(["bad-perspective", "bad-perspective"]);
+});
+
+test("a perspective can ask what a node reaches, or for the path to another node", () => {
+  const { perspectives, problems } = readPerspectives(
+    [
+      { id: "impact", reach: { node: "shop/api", direction: "upstream", depth: 2 } },
+      { id: "way", reach: { node: "shop/api", to: "shop" } },
+      { id: "plain", reach: { node: "shop" } },
+      { id: "gone", reach: { node: "nowhere" } },
+      { id: "no-end", reach: { node: "shop", to: "nowhere" } },
+      { id: "odd", reach: { node: "shop", direction: "sideways" } },
+      { id: "text", reach: "shop" },
+    ],
+    hasNode,
+  );
+  expect(perspectives.map((perspective) => perspective.reach)).toEqual([
+    { node: "shop/api", direction: "upstream", depth: 2, to: null },
+    { node: "shop/api", direction: "both", depth: 0, to: "shop" },
+    { node: "shop", direction: "both", depth: 0, to: null },
+    null,
+    null,
+    null,
+    null,
+  ]);
+  expect(problems).toEqual([
+    'The perspective "gone": "reach" names a node that does not exist. It is ignored.',
+    'The perspective "no-end": "reach" names a second node ("to") that does not exist. It is ignored.',
+    'The perspective "odd": "direction" of "reach" must be one of: both, downstream, upstream. It is ignored.',
+    'The perspective "text": "reach" must be written as { node: <id> }. It is ignored.',
+  ]);
 });

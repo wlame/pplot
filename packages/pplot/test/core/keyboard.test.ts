@@ -81,6 +81,8 @@ test("the keys of the view and of the panels", () => {
   expect(hotkeyAction("s", false)).toEqual({ kind: "sequence" });
   expect(hotkeyAction("l", false)).toEqual({ kind: "paths" });
   expect(hotkeyAction("a", false)).toEqual({ kind: "arrows" });
+  expect(hotkeyAction("i", false)).toEqual({ kind: "reach" });
+  expect(hotkeyAction("t", false)).toEqual({ kind: "path-to" });
   expect(hotkeyAction("[", false)).toEqual({ kind: "process", direction: -1 });
   expect(hotkeyAction("]", false)).toEqual({ kind: "process", direction: 1 });
   expect(hotkeyAction("?", true)).toEqual({ kind: "help" });

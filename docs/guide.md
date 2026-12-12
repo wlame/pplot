@@ -626,6 +626,57 @@ Rules:
   of the selected item. Leave it without a tag when it is structure, not a step of a flow.
 - Never put a tag that marks a set of nodes (`team/…`) on a link: it would become a process.
 
+### What an item reaches, and the path between two items
+
+A process shows the links that the author named. Two more questions need no tag, because
+the viewer answers them from the links themselves:
+
+- **What does this item reach?** The reader selects an item and presses "Show what it
+  reaches" in the detail panel, or the key `I`. The item stays bright, with everything its
+  links lead to and everything whose links lead to it, through any number of links. The
+  rest of the map is dimmed. It answers "what does a change here touch" and "what does
+  this need".
+- **How does this get to that?** The reader presses "Find a path to…" (key `T`), and then
+  chooses the other item: a click on the map, the Enter key on the cursor, or a result of
+  the search. The shortest chain of links between the two stays bright, with numbered
+  arrows. When the links only lead the other way, the path is shown that way; when there
+  is none, the bar says so.
+
+While a question is shown, a bar in the toolbar names it. For a reach, the bar has a menu
+for the direction (both ways, what the item leads to, what leads to it) and one for the
+distance (any, or up to 1 to 9 links), and says how many items and links the answer holds.
+"Clear" or Esc ends the question. The arrows of the answer are drawn in every arrow mode,
+so a map that starts with `arrows: none` still answers.
+
+How the links are followed: an end of a link counts for the node it names and for
+everything inside that node. A link to a service leads to every part of the service. A
+link to one part of a service leads to that part only, not to the other parts.
+
+A perspective asks a question with `reach`:
+
+```yaml
+perspectives:
+  - id: needs-orders-table
+    label: What needs the orders table
+    reach: { node: shop/db/orders, direction: upstream } # both (default), upstream, downstream
+  - id: near-api
+    label: The API and its neighbours
+    reach: { node: shop/api, depth: 1 } # at most this many links away
+  - id: page-to-bank
+    label: From the page to the bank
+    reach: { node: shop/web, to: bank } # with `to`: the path between the two
+```
+
+Rules:
+
+- Write the links at the level you know. A link to a container says "something in here";
+  the reach then goes on from all of its parts, which is the honest answer.
+- Give the direction of a link its real meaning (who calls, where data goes). The reach
+  and the path follow the direction; a link written backwards gives a wrong answer.
+- Use a `reach` perspective for a question that readers ask often about one item ("what
+  breaks when the orders table changes"). Use a scenario when the order of the steps
+  matters and the author knows it.
+
 ### Perspectives
 
 A perspective is a prepared way to look at the map, with a name. The reader picks it from
@@ -668,6 +719,9 @@ perspectives:
 - `sequence: true` opens the scenario of the `tags` as a sequence.
 - `paths: <node>` opens the lanes of that container as paths (section 8, "Lanes as paths").
   The reference follows the mount point, like `focus`.
+- `reach: { node, direction, depth, to }` asks what a node reaches, or with `to` shows the
+  path between two nodes (section 7, "What an item reaches"). The references follow the
+  mount point, like `focus`.
 - `when` lists conditions to put in focus, exactly as if the reader picked them in the map
   key. Give each important case of a flow its perspective.
 - `arrows` sets which arrows are drawn: `all`, `processes` or `none`. Without it, the
@@ -1009,27 +1063,29 @@ spacing, text size, shadow) comes from the same CSS variables as the colours; se
 
 Keys work after a click on the map or after the Tab key. "?" shows the list on the map.
 
-| Keys             | Action                                                          |
-| ---------------- | --------------------------------------------------------------- |
-| Shift + arrows   | Move the view                                                   |
-| `+` `-`          | Zoom in and out                                                 |
-| `0`              | Show the whole map                                              |
-| Arrows           | Go to the next item; Right goes into a container, Left goes out |
-| Home, End        | Go to the first or the last item of the same level              |
-| Enter, Space     | Select the item                                                 |
-| `F`              | Fly into the item                                               |
-| `U` or Backspace | Go up one level                                                 |
-| Esc              | Clear the selection, or go up one level                         |
-| `/`              | Search                                                          |
-| `M`              | Open or close the map key                                       |
-| `O`              | Open or close the outline of the whole map                      |
-| `P`              | Go to the menu of perspectives                                  |
-| `1` to `9`       | Switch to that perspective                                      |
-| `S`              | Show the scenario as a sequence, or go back                     |
-| `L`              | Show the lanes of a container as paths, or go back              |
-| `A`              | Draw all arrows, only those of the chosen processes, or none    |
-| `[` `]`          | Choose the previous or the next process                         |
-| `?`              | Show or hide the list of keys                                   |
+| Keys             | Action                                                           |
+| ---------------- | ---------------------------------------------------------------- |
+| Shift + arrows   | Move the view                                                    |
+| `+` `-`          | Zoom in and out                                                  |
+| `0`              | Show the whole map                                               |
+| Arrows           | Go to the next item; Right goes into a container, Left goes out  |
+| Home, End        | Go to the first or the last item of the same level               |
+| Enter, Space     | Select the item                                                  |
+| `F`              | Fly into the item                                                |
+| `U` or Backspace | Go up one level                                                  |
+| Esc              | End a reach or a path, clear the selection, or go up one level   |
+| `/`              | Search                                                           |
+| `M`              | Open or close the map key                                        |
+| `O`              | Open or close the outline of the whole map                       |
+| `P`              | Go to the menu of perspectives                                   |
+| `1` to `9`       | Switch to that perspective                                       |
+| `S`              | Show the scenario as a sequence, or go back                      |
+| `L`              | Show the lanes of a container as paths, or go back               |
+| `I`              | Show what the item leads to and what leads to it, or go back     |
+| `T`              | Find a path from the item: then choose the item at the other end |
+| `A`              | Draw all arrows, only those of the chosen processes, or none     |
+| `[` `]`          | Choose the previous or the next process                          |
+| `?`              | Show or hide the list of keys                                    |
 
 The digits follow the order of `perspectives:` in the map file: put the perspectives that
 readers need most in the first places.
@@ -1050,28 +1106,30 @@ readers need most in the first places.
 | `breadcrumbs="none"`        | Hides the breadcrumb line.                                                 |
 | `minimap="none"`            | Hides the minimap.                                                         |
 
-| Property or method                  | Meaning                                                           |
-| ----------------------------------- | ----------------------------------------------------------------- |
-| `data`                              | The compiled map as an object. Set it to show a map.              |
-| `config`                            | Settings of the host page (section 9).                            |
-| `getConfig()`                       | All settings in force.                                            |
-| `status`                            | `empty`, `loading`, `ready` or `error`.                           |
-| `selected`                          | The id of the selected node, or null.                             |
-| `fit()`, `zoomBy(factor)`, `up()`   | Camera moves.                                                     |
-| `flyTo(id)`, `select(id)`           | Go to a node; select a node.                                      |
-| `find(text)`                        | The ids of the nodes whose name matches.                          |
-| `getViewState()`, `setViewState(v)` | The view as plain data: position, selection, filters, tags.       |
-| `getFilters()`, `setFilters(f)`     | `{ hiddenKinds, tags, conditions, arrows: "processes" }`.         |
-| `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map.  |
-| `showPaths(id?)`, `hidePaths()`     | Shows the lanes of a container as paths; goes back to the map.    |
-| `pathsOpen`, `exportPaths()`        | True while the paths are shown; the picture as SVG text, or null. |
-| `showOutline()`, `hideOutline()`    | Opens or closes the outline; `outlineOpen` says which.            |
-| `exportSequence()`                  | The sequence of the scenario in focus as SVG text, or null.       |
-| `sequenceOpen`                      | True while the sequence is shown.                                 |
-| `location`                          | The id of the item in the centre of the view, or null.            |
-| `perspectives`, `perspective`       | The perspectives of the map; the id of the one in use, or null.   |
-| `showPerspective(id)`               | Switches to a perspective: filters, sequence and start view.      |
-| `refreshTheme()`, `getTheme()`      | Reads the CSS variables again; returns the colours in force.      |
+| Property or method                  | Meaning                                                                    |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| `data`                              | The compiled map as an object. Set it to show a map.                       |
+| `config`                            | Settings of the host page (section 9).                                     |
+| `getConfig()`                       | All settings in force.                                                     |
+| `status`                            | `empty`, `loading`, `ready` or `error`.                                    |
+| `selected`                          | The id of the selected node, or null.                                      |
+| `fit()`, `zoomBy(factor)`, `up()`   | Camera moves.                                                              |
+| `flyTo(id)`, `select(id)`           | Go to a node; select a node.                                               |
+| `find(text)`                        | The ids of the nodes whose name matches.                                   |
+| `getViewState()`, `setViewState(v)` | The view as plain data: position, selection, filters, tags.                |
+| `getFilters()`, `setFilters(f)`     | `{ hiddenKinds, tags, conditions, arrows: "processes" }`.                  |
+| `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map.           |
+| `showPaths(id?)`, `hidePaths()`     | Shows the lanes of a container as paths; goes back to the map.             |
+| `pathsOpen`, `exportPaths()`        | True while the paths are shown; the picture as SVG text, or null.          |
+| `showReach(reach)`, `hideReach()`   | Asks what a node reaches, or for a path: `{ node, direction, depth, to }`. |
+| `reach`                             | The question that is shown, or null.                                       |
+| `showOutline()`, `hideOutline()`    | Opens or closes the outline; `outlineOpen` says which.                     |
+| `exportSequence()`                  | The sequence of the scenario in focus as SVG text, or null.                |
+| `sequenceOpen`                      | True while the sequence is shown.                                          |
+| `location`                          | The id of the item in the centre of the view, or null.                     |
+| `perspectives`, `perspective`       | The perspectives of the map; the id of the one in use, or null.            |
+| `showPerspective(id)`               | Switches to a perspective: filters, sequence and start view.               |
+| `refreshTheme()`, `getTheme()`      | Reads the CSS variables again; returns the colours in force.               |
 
 Colours are CSS variables of the host page (`--pplot-accent`, `--pplot-background` and
 others; the README lists all). They belong to the page that shows the map, not to the map
@@ -1091,14 +1149,14 @@ carries its data in `event.detail`:
 | `data-error`         | `{ problems }`: why the map cannot be shown, each with `code` and `message`. |
 
 The parts of the element can be styled from the page with `::part(...)`: `toolbar`,
-`search`, `perspectives`, `processes`, `breadcrumbs`, `panel`, `legend`, `outline`, `help`, `minimap`, `controls`,
+`search`, `perspectives`, `processes`, `reach`, `breadcrumbs`, `panel`, `legend`, `outline`, `help`, `minimap`, `controls`,
 `tooltip`, `sequence`, `paths`, `status`.
 
 **Linking to a view.** The element never touches the page's address. A page keeps the view
 in its URL by listening to `view-change`, `node-select` and `filter-change`, writing
 `getViewState()` into the address, and calling `setViewState()` on load. The demo page
 (`demo/index.html`) does this: `?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&tags=
-<tag>&seq=1&paths=<container>&p=<perspective>&arrows=processes`. With it, documentation can link straight to a scenario
+<tag>&seq=1&paths=<container>&reach=<node>,upstream&path=<node>,<node>&p=<perspective>&arrows=processes`. With it, documentation can link straight to a scenario
 (`&tags=scenario/checkout&seq=1`) or a perspective (`&p=data`).
 
 ## 11. How to build a map from an existing system

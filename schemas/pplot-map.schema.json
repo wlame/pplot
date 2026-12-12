@@ -899,6 +899,32 @@
           "enum": ["all", "processes", "none"],
           "description": "Which arrows to draw: all, processes (only those of the scenarios in focus) or none."
         },
+        "reach": {
+          "type": "object",
+          "description": "A question about the links of one node. Without `to`: the node, what it leads to and what leads to it stay bright. With `to`: the shortest path between the two nodes, with numbered arrows.",
+          "properties": {
+            "node": {
+              "type": "string",
+              "description": "The node of the question."
+            },
+            "direction": {
+              "type": "string",
+              "enum": ["both", "downstream", "upstream"],
+              "description": "Which way to follow the links: both (the default), downstream (what the node leads to) or upstream (what leads to the node)."
+            },
+            "depth": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The largest number of links from the node. Without it, any number."
+            },
+            "to": {
+              "type": "string",
+              "description": "A second node: the perspective then shows the path between the two nodes."
+            }
+          },
+          "required": ["node"],
+          "additionalProperties": false
+        },
         "hiddenKinds": {
           "type": "array",
           "items": {

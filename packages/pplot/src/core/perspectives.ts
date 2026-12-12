@@ -8,6 +8,7 @@
  * tree and its layout stay the same.
  */
 import { ARROW_MODES, type ArrowMode, isArrowMode } from "./arrows";
+import { type ReachSpec, readReach } from "./reach";
 import { normalizeTag } from "./tags";
 import type { NodeId, PerspectiveDef } from "./types";
 
@@ -33,6 +34,8 @@ export interface Perspective {
   arrows: ArrowMode | null;
   /** The container whose lanes open as paths, or null. */
   paths: NodeId | null;
+  /** The question about the links of one node that the perspective asks, or null. */
+  reach: ReachSpec | null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -110,6 +113,8 @@ export function readPerspectives(
         `The perspective "${id}" shows the paths of a node that does not exist. It is ignored.`,
       );
     }
+    const { reach, problem } = readReach(def.reach, hasNode);
+    if (problem) problems.push(`The perspective "${id}": ${problem} It is ignored.`);
     let arrows: ArrowMode | null = null;
     if (isArrowMode(def.arrows)) {
       arrows = def.arrows;
@@ -130,6 +135,7 @@ export function readPerspectives(
       sequence: def.sequence === true,
       arrows,
       paths,
+      reach,
     });
   });
   return { perspectives, problems };
