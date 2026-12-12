@@ -225,6 +225,10 @@ const perspectiveFields = {
     ARROW_MODES,
     "Which arrows to draw: all, processes (only those of the scenarios in focus) or none.",
   ),
+  rules: listOf(
+    { type: "string" },
+    "The rules in focus, by id: the links that break one of them stay bright, and the rest is dimmed.",
+  ),
   matrix: text(
     "A container whose children are linked with each other: the perspective opens the matrix of those links (children as rows and columns, the number of links in each square).",
   ),
@@ -245,6 +249,54 @@ const perspectiveFields = {
     },
     ["node"],
   ),
+};
+
+/** A text, or a list of texts of which one must hold. */
+const textOrTexts = (description: string): Schema => ({
+  anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
+  description,
+});
+
+const selector = record(
+  "Which nodes a rule speaks about. Every field that is given must hold. A field holds for a node when the node, or a container around it, has the value.",
+  {
+    kind: textOrTexts("The kind of the node, as written on it. A list: one of these kinds."),
+    tag: textOrTexts("A tag of the node. A tag also stands for the tags below it."),
+    id: textOrTexts("A node: the selector holds for that node and for everything inside it."),
+    not: ref("selector"),
+  },
+);
+
+const rule: Schema = {
+  ...record(
+    "Something the links of the map must not do. A rule has exactly one of deny, layers and cycles. The links that break it are reported and shown in the map key.",
+    {
+      id: { type: "string", pattern: ID_SEGMENT, description: "The name of the rule." },
+      description: text("One sentence that says what must hold. It is shown with every break."),
+      severity: choice(
+        ["warning", "error"],
+        "warning (the default): a break is reported. error: the command line also ends with exit code 1.",
+      ),
+      deny: record(
+        "No link may go from the nodes of `from` to the nodes of `to`. Without `from` or `to`: any node.",
+        {
+          from: ref("selector"),
+          to: ref("selector"),
+          link: textOrTexts("Only links of these kinds are forbidden."),
+        },
+      ),
+      layers: listOf(
+        ref("selector"),
+        "The layers from the top. No link may go from a layer to a layer written before it. Nodes in no layer are not checked.",
+      ),
+      cycles: text(
+        "A container: its children must not lead to each other in a circle, directly or through other children.",
+      ),
+      within: text("Only the links with both ends inside this node are checked."),
+    },
+    ["id"],
+  ),
+  anyOf: [{ required: ["deny"] }, { required: ["layers"] }, { required: ["cycles"] }],
 };
 
 // ---- The source format -------------------------------------------------------------
@@ -472,6 +524,10 @@ export function sourceSchema(): Schema {
         include: listOf(include, "Other files of the map."),
         tags: listOf(ref("tag"), "Declared tags and scenarios."),
         perspectives: listOf(ref("perspective"), "Perspectives, in the order of the menu."),
+        rules: listOf(
+          ref("rule"),
+          "What the links must not do. Node references follow the mount point.",
+        ),
         config: configSchema(),
       },
       ["pplot"],
@@ -483,6 +539,8 @@ export function sourceSchema(): Schema {
       block,
       tag,
       perspective,
+      rule,
+      selector,
       kind,
       linkKind,
     },
@@ -658,17 +716,21 @@ export function mapSchema(): Schema {
         ),
         tags: listOf(ref("tag"), "Declared tags, in display order."),
         perspectives: listOf(ref("perspective"), "Perspectives, in the order of the menu."),
+        rules: listOf(ref("rule"), "What the links must not do."),
         config: configSchema(),
       },
       ["version", "nodes"],
     ),
-    $defs: { node, link, tag, perspective, kind, linkKind },
+    $defs: { node, link, tag, perspective, rule, selector, kind, linkKind },
   };
 }
 
 /** The fields a source file may have at each place. The compiler warns about any other. */
 export function sourceFieldNames(): Readonly<
-  Record<"file" | "node" | "link" | "block" | "tag" | "perspective", ReadonlySet<string>>
+  Record<
+    "file" | "node" | "link" | "block" | "tag" | "perspective" | "rule" | "selector",
+    ReadonlySet<string>
+  >
 > {
   const schema = sourceSchema();
   const defs = schema.$defs as Record<string, Schema>;
@@ -680,5 +742,7 @@ export function sourceFieldNames(): Readonly<
     block: names(defs.block!),
     tag: names(defs.tag!),
     perspective: names(defs.perspective!),
+    rule: names(defs.rule!),
+    selector: names(defs.selector!),
   };
 }

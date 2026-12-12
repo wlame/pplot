@@ -46,6 +46,10 @@ just pplot sequence path/to/pplot.yaml --tag=scenario/checkout --out=out/checkou
 ```
 
 ```bash
+just pplot check path/to/pplot.yaml
+```
+
+```bash
 just pplot config
 ```
 
@@ -53,6 +57,9 @@ just pplot config
 - `--html=<file>` writes one self-contained page with the viewer and the map inside. It
   needs no server: open it from disk or send it. `just html <root.yaml> [<page.html>]` is
   the short form (default: `out/<folder of the root file>.html`).
+- `pplot check` checks the files, the references and the rules of the map (section 7,
+  "Rules"), and writes nothing. It ends with exit code 1 when the map has errors or a rule
+  with `severity: error` is broken: run it in CI.
 - `--config=<file>` gives a YAML file of viewer settings (section 9).
 - `--no-layout` leaves the stored layout out; the viewer then computes it when loading.
 - `pplot sequence` draws the sequence of one scenario as an SVG file, the same picture as
@@ -677,6 +684,89 @@ Rules:
   breaks when the orders table changes"). Use a scenario when the order of the steps
   matters and the author knows it.
 
+### Rules: what the links must not do
+
+A map says what a system is. A rule says what it must stay. The compiler checks every
+link against the rules of the map, and the viewer shows the links that break them.
+
+```yaml
+rules:
+  - id: orders-own-their-tables
+    description: Only the order service touches the orders tables.
+    deny:
+      from: { not: { id: shop/order-service } }
+      to: { id: shop/db/orders }
+  - id: no-direct-bank
+    description: Services reach the bank through the payment service only.
+    deny:
+      from: { kind: service, not: { id: shop/payments } }
+      to: { kind: external, tag: bank }
+      link: [calls] # only links of these kinds; without it, every kind
+  - id: layers
+    description: A layer uses only the layers below it.
+    layers: # from the top; a link to a layer written before is a break
+      - { tag: layer/web }
+      - { tag: layer/domain }
+      - { tag: layer/storage }
+    within: shop/order-service # only links with both ends inside this node
+  - id: no-cycles
+    description: The services do not lead to each other in a circle.
+    cycles: shop # the children of this container
+    severity: error # the command line fails when it is broken
+```
+
+A rule has an `id`, a `description` (one sentence that says what must hold; it is shown
+with every break), and exactly one of:
+
+- `deny: { from, to, link }`: no link goes from the nodes of `from` to the nodes of `to`.
+  Without `from` or `to`, every node counts. `link` limits the rule to some link kinds.
+- `layers: [...]`: the layers from the top. A link from a layer to a layer written before
+  it breaks the rule. Nodes in no layer are not checked.
+- `cycles: <container>`: the children of the container do not lead to each other in a
+  circle, directly or through other children. These are the framed squares of the matrix
+  (section 8).
+
+`within: <node>` limits any rule to the links with both ends inside that node.
+
+`from`, `to` and each layer are **selectors**: `{ kind, tag, id, not }`.
+
+- `kind` is the kind written on the node. `tag` is a tag of the node; a tag also stands
+  for the tags below it. `id` is a node. Each takes one value or a list, of which one must
+  hold.
+- A field holds for a node when the node, **or a container around it**, has the value. A
+  class inside a service is "of kind service", carries the tags of the service, and lies
+  inside its `id`.
+- Every field that is given must hold. `not: <selector>` holds for the nodes that the
+  inner selector does not hold for.
+- In an included file, an `id`, `within` and `cycles` follow the mount point, like the ends
+  of a link.
+
+What happens with a broken rule:
+
+- The compiler reports it as the warning `rule-broken`, with the link and the description
+  of the rule. A cycle is one warning that names its members. The map is still written,
+  so that the break can be seen.
+- With `severity: error`, `pplot compile` and `pplot check` end with exit code 1. With the
+  default `severity: warning`, the exit code stays 0.
+- The map key of the viewer lists the rules under "Rules", each with the number of links
+  that break it. Choosing a rule keeps those links bright and dims the rest, like a
+  condition. A rule that holds is listed and cannot be chosen.
+- The detail panel of an arrow says which rule its link breaks.
+- A perspective puts rules in focus with `rules: [<id>, ...]`.
+
+Rules:
+
+- Write a rule only for something the team has decided: a boundary, an ownership, a layer
+  order. A rule is a statement about the system, not a filter for the reader.
+- Give every rule a `description` in plain words. It is the text a person reads when the
+  check fails.
+- Start a new rule as a warning. Make it `severity: error` when no link breaks it, so that
+  the next break fails the check.
+- A broken rule on a map is a finding. Fix the system, or write the exception into the
+  rule with `not`. Do not leave the link out of the map: the map must stay true.
+- Tags for layers (`layer/web`) go on nodes only. A tag on a link makes a process (see
+  "Processes and the arrows on the map").
+
 ### Perspectives
 
 A perspective is a prepared way to look at the map, with a name. The reader picks it from
@@ -719,6 +809,8 @@ perspectives:
 - `sequence: true` opens the scenario of the `tags` as a sequence.
 - `paths: <node>` opens the lanes of that container as paths (section 8, "Lanes as paths").
   The reference follows the mount point, like `focus`.
+- `rules` lists rules by id to put in focus: the links that break one of them stay bright
+  (section 7, "Rules").
 - `matrix: <node>` opens the matrix of the links between the children of that container
   (section 8, "The links of a container as a matrix"). The reference follows the mount
   point, like `focus`.
@@ -1160,7 +1252,7 @@ readers need most in the first places.
 | `flyTo(id)`, `select(id)`           | Go to a node; select a node.                                               |
 | `find(text)`                        | The ids of the nodes whose name matches.                                   |
 | `getViewState()`, `setViewState(v)` | The view as plain data: position, selection, filters, tags.                |
-| `getFilters()`, `setFilters(f)`     | `{ hiddenKinds, tags, conditions, arrows: "processes" }`.                  |
+| `getFilters()`, `setFilters(f)`     | `{ hiddenKinds, tags, conditions, rules, arrows: "processes" }`.           |
 | `showSequence()`, `hideSequence()`  | Shows the scenario in focus as a sequence; goes back to the map.           |
 | `showPaths(id?)`, `hidePaths()`     | Shows the lanes of a container as paths; goes back to the map.             |
 | `pathsOpen`, `exportPaths()`        | True while the paths are shown; the picture as SVG text, or null.          |
@@ -1201,7 +1293,7 @@ The parts of the element can be styled from the page with `::part(...)`: `toolba
 in its URL by listening to `view-change`, `node-select` and `filter-change`, writing
 `getViewState()` into the address, and calling `setViewState()` on load. The demo page
 (`demo/index.html`) does this: `?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&tags=
-<tag>&seq=1&paths=<container>&matrix=<container>&reach=<node>,upstream&path=<node>,<node>&p=<perspective>&arrows=processes`. With it, documentation can link straight to a scenario
+<tag>&rules=<rule>&seq=1&paths=<container>&matrix=<container>&reach=<node>,upstream&path=<node>,<node>&p=<perspective>&arrows=processes`. With it, documentation can link straight to a scenario
 (`&tags=scenario/checkout&seq=1`) or a perspective (`&p=data`).
 
 ## 11. How to build a map from an existing system
@@ -1231,32 +1323,34 @@ kinds of systems, how to keep a map current, and instructions to give an agent),
 
 ## 12. Problems and their meaning
 
-| Code                                                       | Meaning and fix                                                                                                                        |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `bad-yaml`, `bad-file`                                     | The file is not YAML, or its top is not a mapping, or a section has the wrong type.                                                    |
-| `unsupported-format`                                       | The file does not start with `pplot: 1`.                                                                                               |
-| `missing-file`, `include-outside`                          | An included file does not exist, or lies outside the root folder.                                                                      |
-| `include-cycle`, `duplicate-include`                       | A file includes itself, or is included twice.                                                                                          |
-| `missing-mount`                                            | `under` names a node that does not exist.                                                                                              |
-| `bad-id`, `duplicate-id`                                   | An id has a character that is not allowed, or is used twice under one parent.                                                          |
-| `bad-node`, `bad-link`, `bad-tag`                          | A node, link or tag entry has the wrong form (for example no `id`, no `from`).                                                         |
-| `unknown-link-end`                                         | `from` or `to` names a node that does not exist. Check the mount point.                                                                |
-| `link-not-drawable`                                        | A link joins a node and its own ancestor. Remove it or aim it lower.                                                                   |
-| `unknown-kind`, `bad-kind`, `duplicate-kind`, `kind-cycle` | A kind is not declared, is malformed, is declared twice, or extends itself.                                                            |
-| `bad-field`, `bad-weight`                                  | A field has the wrong type. The field is ignored.                                                                                      |
-| `unknown-field`                                            | The format has no such field, most often a misspelling. The field is ignored.                                                          |
-| `duplicate-tag`                                            | A tag is declared twice. The first declaration is used.                                                                                |
-| `bad-config`                                               | A setting does not exist or is out of range. It is ignored.                                                                            |
-| `unknown-layout`, `bad-layout`                             | `layout.strategy` names a strategy that does not exist, or a strategy failed.                                                          |
-| `bad-include`, `too-many-files`                            | An include entry has no `file`, or more than 2000 files are included.                                                                  |
-| `bad-perspective`, `duplicate-perspective`                 | A perspective has no valid `id`, a wrong field or a missing `focus`, or is doubled.                                                    |
-| `bad-link-kind`                                            | A style in `linkKinds` has an unknown `line` or `head`. The default is used.                                                           |
-| `bad-instance`                                             | `instanceOf` names a node that does not exist, the node itself, or a node around or inside it.                                         |
-| `bad-arrows`                                               | `arrows` is not `all`, `processes` or `none`. All arrows are drawn.                                                                    |
-| `flow-backward`                                            | A link goes back, or stays within one stage, in a container with `flow: forward`.                                                      |
-| `bad-status`                                               | `status` is not `ok`, `warn`, `error` or `off`. No dot is drawn.                                                                       |
-| `bad-data`                                                 | A recursive YAML alias: the data refers to itself and cannot become JSON.                                                              |
-| `missing-parent`, `parent-cycle`, `id-path-mismatch`       | Compiled JSON written by hand: a `parentId` that does not exist, a loop of parents, or an id that does not start with its parent's id. |
+| Code                                                       | Meaning and fix                                                                                                                                                 |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bad-yaml`, `bad-file`                                     | The file is not YAML, or its top is not a mapping, or a section has the wrong type.                                                                             |
+| `unsupported-format`                                       | The file does not start with `pplot: 1`.                                                                                                                        |
+| `missing-file`, `include-outside`                          | An included file does not exist, or lies outside the root folder.                                                                                               |
+| `include-cycle`, `duplicate-include`                       | A file includes itself, or is included twice.                                                                                                                   |
+| `missing-mount`                                            | `under` names a node that does not exist.                                                                                                                       |
+| `bad-id`, `duplicate-id`                                   | An id has a character that is not allowed, or is used twice under one parent.                                                                                   |
+| `bad-node`, `bad-link`, `bad-tag`                          | A node, link or tag entry has the wrong form (for example no `id`, no `from`).                                                                                  |
+| `unknown-link-end`                                         | `from` or `to` names a node that does not exist. Check the mount point.                                                                                         |
+| `link-not-drawable`                                        | A link joins a node and its own ancestor. Remove it or aim it lower.                                                                                            |
+| `unknown-kind`, `bad-kind`, `duplicate-kind`, `kind-cycle` | A kind is not declared, is malformed, is declared twice, or extends itself.                                                                                     |
+| `bad-field`, `bad-weight`                                  | A field has the wrong type. The field is ignored.                                                                                                               |
+| `unknown-field`                                            | The format has no such field, most often a misspelling. The field is ignored.                                                                                   |
+| `duplicate-tag`                                            | A tag is declared twice. The first declaration is used.                                                                                                         |
+| `bad-config`                                               | A setting does not exist or is out of range. It is ignored.                                                                                                     |
+| `unknown-layout`, `bad-layout`                             | `layout.strategy` names a strategy that does not exist, or a strategy failed.                                                                                   |
+| `bad-include`, `too-many-files`                            | An include entry has no `file`, or more than 2000 files are included.                                                                                           |
+| `bad-perspective`, `duplicate-perspective`                 | A perspective has no valid `id`, a wrong field or a missing `focus`, or is doubled.                                                                             |
+| `bad-link-kind`                                            | A style in `linkKinds` has an unknown `line` or `head`. The default is used.                                                                                    |
+| `bad-instance`                                             | `instanceOf` names a node that does not exist, the node itself, or a node around or inside it.                                                                  |
+| `bad-arrows`                                               | `arrows` is not `all`, `processes` or `none`. All arrows are drawn.                                                                                             |
+| `flow-backward`                                            | A link goes back, or stays within one stage, in a container with `flow: forward`.                                                                               |
+| `bad-rule`                                                 | A rule has no valid `id`, or cannot be used: not exactly one of `deny`, `layers` and `cycles`, a wrong selector, or a node that does not exist. It is left out. |
+| `rule-broken`                                              | A link breaks a rule, or the children of a container lead to each other against a `cycles` rule. The message has the description of the rule.                   |
+| `bad-status`                                               | `status` is not `ok`, `warn`, `error` or `off`. No dot is drawn.                                                                                                |
+| `bad-data`                                                 | A recursive YAML alias: the data refers to itself and cannot become JSON.                                                                                       |
+| `missing-parent`, `parent-cycle`, `id-path-mismatch`       | Compiled JSON written by hand: a `parentId` that does not exist, a loop of parents, or an id that does not start with its parent's id.                          |
 
 ## 13. Checklist before you deliver
 

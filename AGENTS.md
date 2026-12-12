@@ -126,6 +126,19 @@ complete map in the docs against the source schema.
   `viewer/process-bar.ts` is the toolbar part `processes`; the chosen processes are the
   tags in focus, the same state as the map key. `MapFilters`, the saved view and
   perspectives carry `arrows`; the map's own default is the top-level `arrows` field.
+- **Rules are data in the map, checked in one place.** `core/rules.ts` reads `rules`
+  (`readRules`: `deny`, `layers` or `cycles`, with selectors `kind`, `tag`, `id`, `not`
+  that hold for a node or a container around it) and finds the links that break them
+  (`checkRules`, on the plain lists, like `flowProblems`; `cycles` reuses the groups of
+  the matrix). `validateMap` reports each break as the warning `rule-broken`, never as an
+  error, so the map stays usable and the reader can see the break. The compiler counts the
+  breaks of rules with `severity: error` (`CompileResult.brokenRequired`); `pplot compile`
+  still writes the map and exits with 1, and `pplot check` does the same without writing.
+  In the element the rules are one more filter (`MapFilters.rules`, `#rules`): the map key
+  lists them with their counts, a chosen rule marks its links like a condition
+  (`marksOfRules`), and the panel of an arrow names the rules its links break
+  (`scene.brokenBy`). A sample may break a rule on purpose, never one with
+  `severity: error`.
 - **The matrix is a third picture, of any container with linked children.**
   `core/matrix.ts` (`dependencyMatrix`) counts the links between the direct children of a
   container (raised to the children, like the paths), orders the children by use (the

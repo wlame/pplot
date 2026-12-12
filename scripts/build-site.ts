@@ -63,7 +63,9 @@ export async function buildSite(outDir: string, root = process.cwd()): Promise<S
       report.failed.push(`${entry.id}:\n${formatProblems(problems)}`);
       continue;
     }
-    if (problems.length > 0) report.warnings.push(`${entry.id}:\n${formatProblems(problems)}`);
+    // A link that breaks a rule is what a sample shows on purpose, not a fault of its file.
+    const faults = problems.filter((problem) => problem.code !== "rule-broken");
+    if (faults.length > 0) report.warnings.push(`${entry.id}:\n${formatProblems(faults)}`);
     await writeFile(resolve(out, entry.file), JSON.stringify(map));
     report.maps++;
   }

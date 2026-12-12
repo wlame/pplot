@@ -202,6 +202,8 @@ export interface PerspectiveDef {
   focus?: NodeId;
   /** The conditions in focus (see `MapLink.when`). */
   conditions?: string[];
+  /** The rules in focus, by id: the links that break them stay bright. */
+  rules?: string[];
   /** True to open the scenario in focus as a sequence. */
   sequence?: boolean;
   /** Which arrows to draw (see `ArrowMode`). Without it, the map's own mode is used. */
@@ -226,6 +228,42 @@ export interface ReachDef {
   depth?: number;
   /** A second node: the question is then the path between the two nodes. */
   to?: NodeId;
+}
+
+/**
+ * Which nodes a rule speaks about, as it is written. Every field that is given must hold.
+ * A field holds for a node when the node, or a container around it, has the value; a list
+ * holds when one of its values does.
+ */
+export interface RuleSelector {
+  /** The kind of the node, as written on it. */
+  kind?: string | string[];
+  /** A tag of the node. A tag also stands for the tags below it. */
+  tag?: string | string[];
+  /** A node: it holds for that node and for everything inside it. */
+  id?: NodeId | NodeId[];
+  /** The nodes that the inner selector does not hold for. */
+  not?: RuleSelector;
+}
+
+/**
+ * A rule as it is written in a map: something the links must not do. It has exactly one of
+ * `deny`, `layers` and `cycles`. See `core/rules.ts`.
+ */
+export interface RuleDef {
+  id: string;
+  /** One sentence that says what must hold. */
+  description?: string;
+  /** "error": the command line fails when the rule is broken. Default "warning". */
+  severity?: "warning" | "error";
+  /** No link may go from the nodes of `from` to the nodes of `to`. `link` names link kinds. */
+  deny?: { from?: RuleSelector; to?: RuleSelector; link?: string | string[] };
+  /** Layers from the top: no link may go from a layer to a layer written before it. */
+  layers?: RuleSelector[];
+  /** A container: its children must not lead to each other in a circle. */
+  cycles?: NodeId;
+  /** Only the links with both ends inside this node are checked. */
+  within?: NodeId;
 }
 
 /** Shape of the small mark drawn next to a card's label. */
@@ -315,6 +353,11 @@ export interface CompiledMap {
   /** Named ways to look at the map, in the order of the menu. */
   perspectives?: PerspectiveDef[];
   /**
+   * What the links of the map must not do (see `core/rules.ts`). The links that break a
+   * rule are reported, and the viewer can show them.
+   */
+  rules?: RuleDef[];
+  /**
    * Which arrows the map starts with: "all" (the default), "processes" (only those of the
    * chosen processes) or "none". The reader can change it.
    */
@@ -347,6 +390,8 @@ export type ProblemCode =
   | "unknown-layout"
   | "bad-config"
   | "bad-perspective"
+  | "bad-rule"
+  | "rule-broken"
   | "load-failed";
 
 /** One finding about a map. An "error" makes the map unusable; a "warning" does not. */
@@ -358,6 +403,8 @@ export interface Problem {
   nodeId?: NodeId;
   /** Position of the link in the `links` list. */
   linkIndex?: number;
+  /** For "rule-broken": the id of the rule. */
+  ruleId?: string;
 }
 
 /**

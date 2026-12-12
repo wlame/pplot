@@ -9,6 +9,7 @@ import { resolveKinds } from "./kinds";
 import { flowProblems } from "./layout/lanes";
 import { readLinkKinds } from "./link-kinds";
 import { readPerspectives } from "./perspectives";
+import { checkRules, readRules } from "./rules";
 import { STATUS_LABELS, statusOf } from "./status";
 import type { CompiledMap, KindDef, MapLink, MapNode, Problem, ValidationResult } from "./types";
 
@@ -199,6 +200,45 @@ export function validateMap(input: unknown): ValidationResult {
   const perspectives = readPerspectives(input.perspectives, (id) => firstIndexById.has(id));
   for (const message of perspectives.problems) {
     problems.push({ severity: "warning", code: "bad-perspective", message });
+  }
+
+  // Rules that cannot be used are reported and left out. A link that breaks a rule is a
+  // warning here, whatever the severity of the rule: the map is usable, and the reader
+  // wants to see the break. The check walks the tree, so it needs a sound one.
+  const { rules, problems: ruleProblems } = readRules(input.rules, (id) => firstIndexById.has(id));
+  for (const message of ruleProblems) {
+    problems.push({ severity: "warning", code: "bad-rule", message });
+  }
+  if (rules.length > 0 && !problems.some((problem) => problem.severity === "error")) {
+    const report = checkRules(nodes, links, rules);
+    rules.forEach((rule, position) => {
+      const about = rule.description === "" ? "" : `: ${rule.description}`;
+      const name = `${rule.required ? "required " : ""}rule "${rule.id}"${about}`;
+      // A cycle is one finding, however many links it has.
+      if (rule.check.kind === "cycles") {
+        for (const cycle of report.cycles.filter((found) => found.rule === position)) {
+          const members = cycle.members.map((id) => `"${id}"`).join(", ");
+          problems.push({
+            severity: "warning",
+            code: "rule-broken",
+            message: `The children ${members} of "${cycle.container}" lead to each other in a circle. This breaks the ${name}`,
+            nodeId: cycle.container,
+            ruleId: rule.id,
+          });
+        }
+        return;
+      }
+      for (const linkIndex of report.broken[position]!) {
+        const link = links[linkIndex]!;
+        problems.push({
+          severity: "warning",
+          code: "rule-broken",
+          message: `Link ${linkIndex} from "${link.from}" to "${link.to}" breaks the ${name}`,
+          linkIndex,
+          ruleId: rule.id,
+        });
+      }
+    });
   }
 
   // An arrow mode that does not exist: the viewer draws all arrows.

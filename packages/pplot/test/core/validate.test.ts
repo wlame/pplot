@@ -126,3 +126,66 @@ test("hostile input does not throw or hang", () => {
   expect(validateMap(big).ok).toBe(true);
   expect(performance.now() - started).toBeLessThan(2000);
 });
+
+test("a link that breaks a rule is a warning with the rule, and the map stays usable", () => {
+  const result = validateMap({
+    version: 1,
+    nodes: [
+      { id: "shop" },
+      { id: "shop/web", parentId: "shop", kind: "service" },
+      { id: "shop/api", parentId: "shop", kind: "service" },
+      { id: "shop/db", parentId: "shop", kind: "database" },
+    ],
+    links: [
+      { from: "shop/web", to: "shop/api" },
+      { from: "shop/api", to: "shop/web" },
+      { from: "shop/web", to: "shop/db" },
+    ],
+    rules: [
+      {
+        id: "api-owns-db",
+        description: "Only the api uses the database.",
+        deny: { from: { not: { id: "shop/api" } }, to: { kind: "database" } },
+      },
+      { id: "no-cycles", cycles: "shop", severity: "error" },
+      { id: "holds", deny: { link: "writes" } },
+      { id: "odd", deny: {} },
+    ],
+  });
+  expect(result.ok).toBe(true);
+  expect(result.problems).toEqual([
+    {
+      severity: "warning",
+      code: "bad-rule",
+      message:
+        'The rule "odd" cannot be used: "deny" needs "from", "to" or "link". It is left out.',
+    },
+    {
+      severity: "warning",
+      code: "rule-broken",
+      message:
+        'Link 2 from "shop/web" to "shop/db" breaks the rule "api-owns-db": Only the api uses the database.',
+      linkIndex: 2,
+      ruleId: "api-owns-db",
+    },
+    {
+      severity: "warning",
+      code: "rule-broken",
+      message:
+        'The children "shop/web", "shop/api" of "shop" lead to each other in a circle. This breaks the required rule "no-cycles"',
+      nodeId: "shop",
+      ruleId: "no-cycles",
+    },
+  ]);
+});
+
+test("the rules are not checked on a map whose tree is broken", () => {
+  const result = validateMap({
+    version: 1,
+    nodes: [{ id: "a" }, { id: "a/b", parentId: "gone" }],
+    links: [{ from: "a", to: "a/b", kind: "calls" }],
+    rules: [{ id: "no-calls", deny: { link: "calls" } }],
+  });
+  expect(result.ok).toBe(false);
+  expect(result.problems.some((problem) => problem.code === "rule-broken")).toBe(false);
+});

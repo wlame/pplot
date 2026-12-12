@@ -706,6 +706,84 @@ perspectives:
   ]);
 });
 
+test("the node references of a rule follow the mount, and its breaks are counted", () => {
+  const root = `
+pplot: 1
+include: [{ file: shop.yaml, under: shop }]
+nodes: [{ id: shop }, { id: bank, kind: external }]
+rules:
+  - { id: no-cycles, cycles: shop, severity: error }
+`;
+  const shop = `
+pplot: 1
+nodes: [{ id: web }, { id: api }, { id: db, kind: database }]
+links:
+  - { from: web, to: api }
+  - { from: api, to: web }
+  - { from: web, to: db }
+  - { from: api, to: /bank }
+rules:
+  - id: api-owns-db
+    deny: { from: { not: { id: api } }, to: { id: [db, /bank], colour: red } }
+  - id: layers
+    layers: [{ id: web }, { id: api }]
+    within: /shop
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root, "shop.yaml": shop }));
+  // The unknown field of a selector passes through; the validation ignores it.
+  expect(result.map!.rules as unknown).toEqual([
+    { id: "no-cycles", cycles: "shop", severity: "error" },
+    {
+      id: "api-owns-db",
+      deny: { from: { not: { id: "shop/api" } }, to: { id: ["shop/db", "bank"], colour: "red" } },
+    },
+    { id: "layers", layers: [{ id: "shop/web" }, { id: "shop/api" }], within: "shop" },
+  ]);
+  expect(result.problems.map((p) => `${p.code}: ${p.message}`)).toEqual([
+    'unknown-field: A selector of the rule "api-owns-db" has an unknown field "colour". It is ignored.',
+    'rule-broken: The children "shop/web", "shop/api" of "shop" lead to each other in a circle. This breaks the required rule "no-cycles"',
+    'rule-broken: Link 2 from "shop/web" to "shop/db" breaks the rule "api-owns-db"',
+    'rule-broken: Link 1 from "shop/api" to "shop/web" breaks the rule "layers"',
+  ]);
+  expect(result.brokenRequired).toBe(1);
+
+  // A rule without a usable id is an error of the file: nothing is compiled.
+  const bad = compileMap(
+    "root.yaml",
+    memory({ "root.yaml": "pplot: 1\nnodes: [{ id: a }]\nrules: [{ id: 5 }]\n" }),
+  );
+  expect(bad.map).toBeNull();
+  expect(bad.problems.map((p) => `${p.severity} ${p.code}`)).toEqual(["error bad-rule"]);
+  const notList = compileMap(
+    "root.yaml",
+    memory({ "root.yaml": "pplot: 1\nnodes: [{ id: a }]\nrules: { id: x }\n" }),
+  );
+  expect(notList.problems.map((p) => p.message)).toEqual(['"rules" in root.yaml must be a list.']);
+});
+
+test("a broken rule is a warning with its file; a required one is counted", () => {
+  const root = `
+pplot: 1
+nodes:
+  - id: shop
+    children: [{ id: web }, { id: api }, { id: db, kind: database }]
+links:
+  - { from: shop/web, to: shop/api }
+  - { from: shop/api, to: shop/web }
+  - { from: shop/web, to: shop/db }
+rules:
+  - { id: no-cycles, cycles: shop, severity: error }
+  - { id: api-owns-db, deny: { from: { not: { id: shop/api } }, to: { kind: database } } }
+`;
+  const result = compileMap("root.yaml", memory({ "root.yaml": root }));
+  expect(result.map).not.toBeNull();
+  expect(result.brokenRequired).toBe(1);
+  expect(result.problems.map((p) => `${p.severity} ${p.code} ${p.file}`)).toEqual([
+    "warning rule-broken root.yaml",
+    "warning rule-broken root.yaml",
+  ]);
+});
+
 test("the arrow mode is read from the root file and from perspectives", () => {
   const root = `
 pplot: 1

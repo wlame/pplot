@@ -63,7 +63,10 @@ export const EXIT_USAGE = 2;
 /** The exit codes, for the help texts. */
 export const EXIT_CODES: ReadonlyArray<readonly [number, string]> = [
   [EXIT_OK, "success"],
-  [EXIT_MAP_ERRORS, "the map has errors, or a sequence was asked for a tag without numbered links"],
+  [
+    EXIT_MAP_ERRORS,
+    'the map has errors, a rule with "severity: error" is broken, or a sequence was asked for a tag without numbered links',
+  ],
   [EXIT_USAGE, "wrong usage: an unknown command or option, a missing or malformed value"],
 ];
 
@@ -104,6 +107,7 @@ export const COMMANDS: readonly CommandSpec[] = [
     notes: [
       "At least one of --out and --html is required.",
       "An error stops the compilation (exit code 1); a warning does not, but the value it names is ignored. Deliver a map with no warnings.",
+      'A link that breaks a rule is a warning, and the map is written, so that the break can be seen in the viewer. When the rule has "severity: error", the exit code is 1 all the same.',
     ],
     examples: [
       {
@@ -129,6 +133,31 @@ export const COMMANDS: readonly CommandSpec[] = [
     ],
     check: (_positional, flags) =>
       flags.get("out") || flags.get("html") ? null : "Give --out=<file> or --html=<file>.",
+  },
+  {
+    name: "check",
+    summary: "Check a map and write nothing: the files, the references, and the rules of the map.",
+    positional: [ROOT],
+    options: [CONFIG_OPTION],
+    output:
+      "Problems on standard error, one per line with the file and a code. Then on standard output one line per rule with the number of links that break it, and one line of counts.",
+    sideEffects: "none",
+    notes: [
+      'Exit code 1 when the map has errors, or when a rule with "severity: error" is broken. A broken rule with the default severity is a warning, and the exit code stays 0.',
+      "Run it in CI after every change of the map, to keep the system as its rules say.",
+    ],
+    examples: [
+      {
+        args: ["check", "map/pplot.yaml"],
+        correct: true,
+        note: "Check the map and its rules.",
+      },
+      {
+        args: ["check", "map/pplot.yaml", "--out=out/map.json"],
+        correct: false,
+        note: "check writes nothing: use compile to write the map.",
+      },
+    ],
   },
   {
     name: "sequence",
@@ -450,6 +479,8 @@ const FORMAT_PARTS: ReadonlyArray<readonly [title: string, def: string | null]> 
   ["A block of steps (an entry of `steps`)", "block"],
   ["A tag declaration (`tags`)", "tag"],
   ["A perspective (`perspectives`)", "perspective"],
+  ["A rule (`rules`)", "rule"],
+  ["A selector of a rule (`from`, `to`, `not`, and each entry of `layers`)", "selector"],
   ["A kind (`kinds`)", "kind"],
   ["The look of a link kind (`linkKinds`)", "linkKind"],
 ];

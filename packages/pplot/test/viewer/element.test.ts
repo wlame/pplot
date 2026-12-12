@@ -1358,14 +1358,20 @@ test("switching a link kind off removes its arrows and fires filter-change and v
   expect(chip(el, "calls").getAttribute("aria-pressed")).toBe("false");
   expect(await curveCount(el)).toBe(2);
   expect(filterEvents.map((e) => e.detail)).toEqual([
-    { hiddenKinds: ["calls"], tags: [], conditions: [], arrows: "all" },
+    { hiddenKinds: ["calls"], tags: [], conditions: [], arrows: "all", rules: [] },
   ]);
   expect(viewEvents.length).toBeGreaterThan(0);
   expect(el.getViewState()!.hiddenKinds).toEqual(["calls"]);
   chip(el, "other").click(); // links without a kind
   expect(await curveCount(el)).toBe(1);
   chip(el, "Show everything").click();
-  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [], conditions: [], arrows: "all" });
+  expect(el.getFilters()).toEqual({
+    hiddenKinds: [],
+    tags: [],
+    conditions: [],
+    arrows: "all",
+    rules: [],
+  });
   expect(await curveCount(el)).toBe(4);
 });
 
@@ -1399,6 +1405,7 @@ test("setFilters ignores unknown kinds and tags and fires no event", async () =>
     tags: [],
     conditions: [],
     arrows: "all",
+    rules: [],
   });
   el.setFilters({ tags: ["core"] });
   expect(el.getFilters()).toEqual({
@@ -1406,6 +1413,7 @@ test("setFilters ignores unknown kinds and tags and fires no event", async () =>
     tags: ["core"],
     conditions: [],
     arrows: "all",
+    rules: [],
   });
   expect(events).toHaveLength(0);
 });
@@ -1423,9 +1431,16 @@ test("filters are part of a saved view and are reset by a new map", async () => 
     tags: ["core"],
     conditions: [],
     arrows: "all",
+    rules: [],
   });
   el.data = shopMap();
-  expect(el.getFilters()).toEqual({ hiddenKinds: [], tags: [], conditions: [], arrows: "all" });
+  expect(el.getFilters()).toEqual({
+    hiddenKinds: [],
+    tags: [],
+    conditions: [],
+    arrows: "all",
+    rules: [],
+  });
   expect(legendOf(el).hidden).toBe(true);
 });
 
@@ -1460,7 +1475,7 @@ test("conditions are listed in the map key, and picking one keeps its links brig
   const changes = listen("filter-change");
   chip(el, "total > 1000").click();
   expect(changes.map((e) => e.detail)).toEqual([
-    { hiddenKinds: [], tags: [], conditions: ["total > 1000"], arrows: "all" },
+    { hiddenKinds: [], tags: [], conditions: ["total > 1000"], arrows: "all", rules: [] },
   ]);
   expect(el.getViewState()!.conditions).toEqual(["total > 1000"]);
   // The marked arrow shows its caption with the condition; the other one shows nothing.
@@ -1963,6 +1978,7 @@ test("the process bar lists the processes, and chooses one alone or more with Sh
     tags: ["process/checkout"],
     conditions: [],
     arrows: "all",
+    rules: [],
   });
   processButton(el, "Refund").dispatchEvent(
     new MouseEvent("click", { bubbles: true, shiftKey: true }),
@@ -2101,6 +2117,7 @@ test("choosing a perspective sets its filters, its sequence and its start, and t
     tags: [],
     conditions: [],
     arrows: "all",
+    rules: [],
   });
   expect(el.sequenceOpen).toBe(false);
   expect(el.getViewState()!.w).toBeLessThan(0.9); // the view moved in to "api"
@@ -3356,4 +3373,120 @@ test("a perspective and a saved view open the matrix", async () => {
   el.showMatrix("s");
   el.data = matrixMap();
   expect(el.matrixOpen).toBe(false);
+});
+
+// ---- Rules ------------------------------------------------------------------------
+
+/** Three services and a database, with two rules that links break and one that holds. */
+function rulesMap(): CompiledMap {
+  return {
+    version: 1,
+    nodes: [
+      n("web", { kind: "service" }),
+      n("api", { kind: "service" }),
+      n("jobs", { kind: "service" }),
+      n("db", { kind: "database" }),
+    ],
+    links: [
+      { from: "web", to: "api", kind: "calls" },
+      { from: "api", to: "db", kind: "writes" },
+      { from: "web", to: "db", kind: "reads" },
+      { from: "jobs", to: "db", kind: "writes" },
+    ],
+    rules: [
+      {
+        id: "api-owns-db",
+        description: "Only the api uses the database.",
+        deny: { from: { not: { id: "api" } }, to: { kind: "database" } },
+      },
+      { id: "no-reads", deny: { link: "reads" } },
+      { id: "no-deletes", deny: { link: "deletes" } },
+      { id: "odd", deny: {} },
+    ],
+    perspectives: [
+      { id: "breaks", label: "What breaks the rules", rules: ["api-owns-db"] },
+      { id: "map", label: "The map" },
+    ],
+  };
+}
+
+const ruleChips = (el: PplotMapElement) =>
+  [...legendOf(el).querySelectorAll<HTMLButtonElement>("button.chip")].filter(
+    (button) => button.classList.contains("broken") || button.classList.contains("holds"),
+  );
+
+test("the map key lists the rules with the number of links that break each", async () => {
+  const el = await ready(rulesMap());
+  const filters = listen("filter-change");
+  openLegend(el);
+  // The rule that cannot be used is left out.
+  expect(ruleChips(el).map((button) => button.textContent)).toEqual([
+    "api-owns-db2",
+    "no-reads1",
+    "no-deletes0",
+  ]);
+  const [owns, , holds] = ruleChips(el);
+  expect(owns!.title).toBe("Only the api uses the database. Broken by 2 link(s).");
+  expect(holds!.disabled).toBe(true);
+  expect(holds!.title).toBe("No link breaks it.");
+  // Choosing a rule marks its links: with processes only, just those arrows are drawn.
+  el.setFilters({ arrows: "processes" });
+  expect(await curveCount(el)).toBe(0);
+  ruleChips(el)[0]!.click();
+  expect(el.getFilters().rules).toEqual(["api-owns-db"]);
+  expect(filters.at(-1)!.detail.rules).toEqual(["api-owns-db"]);
+  expect(ruleChips(el)[0]!.getAttribute("aria-pressed")).toBe("true");
+  expect(await curveCount(el)).toBe(2);
+  ruleChips(el)[1]!.click();
+  expect(el.getFilters().rules).toEqual(["api-owns-db", "no-reads"]);
+  expect(await curveCount(el)).toBe(2);
+  // The chosen rules are part of a saved view.
+  const saved = JSON.parse(JSON.stringify(el.getViewState()));
+  expect(saved.rules).toEqual(["api-owns-db", "no-reads"]);
+  chip(el, "Show everything").click();
+  expect(el.getFilters().rules).toEqual([]);
+  el.setViewState(saved);
+  expect(el.getFilters().rules).toEqual(["api-owns-db", "no-reads"]);
+});
+
+test("only a rule that some link breaks can be in focus, and other filters keep the rules", async () => {
+  const el = await ready(rulesMap());
+  el.setFilters({ rules: ["no-deletes", "gone", "no-reads"] });
+  expect(el.getFilters().rules).toEqual(["no-reads"]);
+  el.setFilters({ tags: [] });
+  expect(el.getFilters().rules).toEqual(["no-reads"]);
+  el.setFilters({ rules: [] });
+  expect(el.getFilters().rules).toEqual([]);
+  // A map without rules has no section for them.
+  const plain = await ready(filterMap());
+  openLegend(plain);
+  expect([...legendOf(plain).querySelectorAll("h3")].map((h) => h.textContent)).not.toContain(
+    "Rules",
+  );
+});
+
+test("the panel of an arrow says which rule its link breaks", async () => {
+  // Only the link from the web page to the database, so that the map has one arrow.
+  const map = rulesMap();
+  map.links = [map.links![2]!];
+  const el = await ready(map);
+  const [x, y] = await arrowPoint(el);
+  click(el, x, y);
+  const lines = [...panelOf(el).querySelectorAll(".broken")].map((line) => line.textContent);
+  expect(lines).toEqual([
+    "Breaks the rule: Only the api uses the database.",
+    "Breaks the rule: no-reads",
+  ]);
+});
+
+test("a perspective puts rules in focus, and one without rules clears them", async () => {
+  const el = await ready(rulesMap());
+  choose(el, "breaks");
+  expect(el.getFilters().rules).toEqual(["api-owns-db"]);
+  choose(el, "map");
+  expect(el.getFilters().rules).toEqual([]);
+  // New data forgets the rules in focus.
+  el.setFilters({ rules: ["no-reads"] });
+  el.data = rulesMap();
+  expect(el.getFilters().rules).toEqual([]);
 });

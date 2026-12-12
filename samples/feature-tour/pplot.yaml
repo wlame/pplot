@@ -66,6 +66,13 @@ perspectives:
       The parts of the shop as rows and columns, with the number of links between each two.
       Select a container and press X to see this for any container.
     matrix: shop
+  - id: rules
+    label: 4. What breaks the rules
+    description: >-
+      The map has two rules. One link breaks the first: the stock service reads a table
+      that only the API may use. The map key lists the rules.
+    rules: [api-owns-database]
+    focus: shop
   - id: states
     label: 5. A state machine
     description: States, events, conditions and actions.
@@ -78,6 +85,15 @@ perspectives:
     label: Structure only
     description: No arrows. Select a card to see its own.
     arrows: none
+rules:
+  - id: api-owns-database
+    description: Only the API uses the orders database.
+    deny:
+      from: { not: { id: shop/api } }
+      to: { id: shop/db }
+  - id: no-cycles
+    description: The parts of the shop do not lead to each other in a circle.
+    cycles: shop
 tags:
   - id: process
     label: Processes

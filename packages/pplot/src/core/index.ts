@@ -29,6 +29,7 @@ export * from "./layout/strategy";
 export * from "./route";
 export * from "./perspectives";
 export * from "./reach";
+export * from "./rules";
 export * from "./search";
 export * from "./sequence";
 export * from "./status";

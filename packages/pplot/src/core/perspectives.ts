@@ -22,6 +22,8 @@ export interface Perspective {
   tags: string[];
   /** The conditions in focus (see `MapLink.when`). */
   conditions: string[];
+  /** The rules in focus, by id: the links that break them stay bright. */
+  rules: string[];
   /** Link kinds to switch off. "" stands for links without a kind. Null when `onlyKinds` is used. */
   hiddenKinds: string[] | null;
   /** The only link kinds to show; all others are switched off. Null when not given. */
@@ -86,7 +88,8 @@ export function readPerspectives(
       problems.push(`"tags" of the perspective "${id}" must be a list. It is ignored.`);
     }
     const conditions = (texts(def.conditions) ?? []).map((text) => text.trim()).filter(Boolean);
-    for (const field of ["conditions", "hiddenKinds", "onlyKinds"] as const) {
+    const rules = (texts(def.rules) ?? []).map((text) => text.trim()).filter(Boolean);
+    for (const field of ["conditions", "rules", "hiddenKinds", "onlyKinds"] as const) {
       if (def[field] !== undefined && !Array.isArray(def[field])) {
         problems.push(`"${field}" of the perspective "${id}" must be a list. It is ignored.`);
       }
@@ -139,6 +142,7 @@ export function readPerspectives(
       description: typeof def.description === "string" ? def.description : "",
       tags,
       conditions,
+      rules,
       hiddenKinds: onlyKinds ? null : (hiddenKinds ?? []),
       onlyKinds,
       focus,

@@ -82,7 +82,10 @@ test("every sample map in samples/ compiles without errors or warnings", () => {
   expect(names.length).toBeGreaterThan(0);
   for (const name of names) {
     const result = compileMap("pplot.yaml", folderHost(`samples/${name}`));
-    expect(result.problems).toEqual([]);
+    // A broken rule is a finding about the system that the sample shows, not a fault of
+    // the file. A sample never breaks a rule with "severity: error".
+    expect(result.problems.filter((problem) => problem.code !== "rule-broken")).toEqual([]);
+    expect(result.brokenRequired).toBe(0);
     expect(result.map!.nodes.length).toBeGreaterThan(0);
   }
 });
@@ -188,4 +191,92 @@ test("sequence names the scenarios when the tag has no steps, and checks its opt
   }
   // An option of the other command is not accepted.
   expect((await run("sequence", join(dir, "scenario.yaml"), "--tag=pay", "--html=x")).code).toBe(2);
+});
+
+// ---- Rules ------------------------------------------------------------------------
+
+/** A map of two services that call each other, with the rules given. */
+function writeRules(name: string, rules: string): string {
+  const file = join(dir, name);
+  writeFileSync(
+    file,
+    `pplot: 1
+nodes:
+  - { id: web, kind: service }
+  - { id: api, kind: service }
+  - { id: db, kind: database }
+links:
+  - { from: web, to: api, kind: calls }
+  - { from: api, to: web, kind: calls }
+  - { from: web, to: db, kind: reads }
+rules:
+${rules}`,
+  );
+  return file;
+}
+
+test("check reports every rule, writes nothing, and passes while only warnings are broken", async () => {
+  const file = writeRules(
+    "warned.yaml",
+    `  - { id: api-owns-db, description: Only the api reads the database., deny: { from: { not: { id: api } }, to: { id: db } } }
+  - { id: no-writes, deny: { link: writes } }
+`,
+  );
+  const result = await run("check", file);
+  expect(result.code).toBe(0);
+  expect(result.out).toBe(
+    [
+      "rule api-owns-db: broken by 1 link(s)",
+      "rule no-writes: holds",
+      "Checked 1 file(s): 3 nodes, 3 links, 2 rule(s), 1 broken.",
+    ].join("\n"),
+  );
+  expect(result.err).toBe(
+    'warning: warned.yaml: Link 2 from "web" to "db" breaks the rule "api-owns-db": Only the api reads the database. [rule-broken]',
+  );
+});
+
+test("a broken rule with severity error makes check and compile exit with 1; compile still writes the map", async () => {
+  const file = join(dir, "required.yaml");
+  writeFileSync(
+    file,
+    `pplot: 1
+nodes:
+  - id: root
+    children: [{ id: web }, { id: api }, { id: db }]
+links:
+  - { from: root/web, to: root/api }
+  - { from: root/api, to: root/web }
+  - { from: root/web, to: root/db }
+rules:
+  - { id: no-cycles, cycles: root, severity: error }
+`,
+  );
+  const checked = await run("check", file);
+  expect(checked.code).toBe(1);
+  expect(checked.out).toContain("rule no-cycles (required): broken by 2 link(s)");
+  expect(checked.err).toContain(
+    'The children "root/web", "root/api" of "root" lead to each other in a circle. This breaks the required rule "no-cycles" [rule-broken]',
+  );
+  expect(checked.err).toContain('1 finding(s) break a rule with "severity: error".');
+  const target = join(dir, "required.json");
+  const compiled = await run("compile", file, `--out=${target}`);
+  expect(compiled.code).toBe(1);
+  expect(JSON.parse(readFileSync(target, "utf8")).rules).toEqual([
+    { id: "no-cycles", cycles: "root", severity: "error" },
+  ]);
+});
+
+test("check takes no --out, and a rule that cannot be used is a warning", async () => {
+  expect((await run("check", join(dir, "pplot.yaml"), "--out=x.json")).code).toBe(2);
+  const file = writeRules("unusable.yaml", "  - { id: odd, deny: {}, colour: red }\n");
+  const result = await run("check", file);
+  expect(result.code).toBe(0);
+  expect(result.err).toContain(
+    'The rule "odd" has an unknown field "colour". It is ignored. [unknown-field]',
+  );
+  expect(result.err).toContain(
+    'The rule "odd" cannot be used: "deny" needs "from", "to" or "link". It is left out. [bad-rule]',
+  );
+  expect(result.out).toContain("0 rule(s), 0 broken.");
 });

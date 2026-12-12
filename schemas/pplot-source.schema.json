@@ -87,6 +87,13 @@
       },
       "description": "Perspectives, in the order of the menu."
     },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rule"
+      },
+      "description": "What the links must not do. Node references follow the mount point."
+    },
     "config": {
       "type": "object",
       "description": "Settings of the viewer that this map changes. Anything left out keeps its default.",
@@ -960,6 +967,13 @@
           "enum": ["all", "processes", "none"],
           "description": "Which arrows to draw: all, processes (only those of the scenarios in focus) or none."
         },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The rules in focus, by id: the links that break one of them stay bright, and the rest is dimmed."
+        },
         "matrix": {
           "type": "string",
           "description": "A container whose children are linked with each other: the perspective opens the matrix of those links (children as rows and columns, the number of links in each square)."
@@ -1013,6 +1027,133 @@
         }
       },
       "required": ["id"],
+      "additionalProperties": false
+    },
+    "rule": {
+      "type": "object",
+      "description": "Something the links of the map must not do. A rule has exactly one of deny, layers and cycles. The links that break it are reported and shown in the map key.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+$",
+          "description": "The name of the rule."
+        },
+        "description": {
+          "type": "string",
+          "description": "One sentence that says what must hold. It is shown with every break."
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["warning", "error"],
+          "description": "warning (the default): a break is reported. error: the command line also ends with exit code 1."
+        },
+        "deny": {
+          "type": "object",
+          "description": "No link may go from the nodes of `from` to the nodes of `to`. Without `from` or `to`: any node.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/selector"
+            },
+            "to": {
+              "$ref": "#/$defs/selector"
+            },
+            "link": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Only links of these kinds are forbidden."
+            }
+          },
+          "additionalProperties": false
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/selector"
+          },
+          "description": "The layers from the top. No link may go from a layer to a layer written before it. Nodes in no layer are not checked."
+        },
+        "cycles": {
+          "type": "string",
+          "description": "A container: its children must not lead to each other in a circle, directly or through other children."
+        },
+        "within": {
+          "type": "string",
+          "description": "Only the links with both ends inside this node are checked."
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": ["deny"]
+        },
+        {
+          "required": ["layers"]
+        },
+        {
+          "required": ["cycles"]
+        }
+      ]
+    },
+    "selector": {
+      "type": "object",
+      "description": "Which nodes a rule speaks about. Every field that is given must hold. A field holds for a node when the node, or a container around it, has the value.",
+      "properties": {
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "The kind of the node, as written on it. A list: one of these kinds."
+        },
+        "tag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "A tag of the node. A tag also stands for the tags below it."
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "A node: the selector holds for that node and for everything inside it."
+        },
+        "not": {
+          "$ref": "#/$defs/selector"
+        }
+      },
       "additionalProperties": false
     },
     "kind": {

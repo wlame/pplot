@@ -81,6 +81,14 @@ import {
   type ReachSpec,
   readReach,
 } from "../core/reach";
+import {
+  checkRules,
+  marksOfRules,
+  type Rule,
+  type RuleReport,
+  readRules,
+  ruleText,
+} from "../core/rules";
 import { scenarioSequence } from "../core/sequence";
 import { ownerOf, STATUS_LABELS, statusOf } from "../core/status";
 import { buildTagTree, isChosen, marksOfTags, normalizeTag, type TagTree } from "../core/tags";
@@ -163,10 +171,19 @@ export interface MapFilters {
    * the selected item) or "none" (only those of the selected item).
    */
   arrows: ArrowMode;
+  /**
+   * The rules in focus, by id (see `rules` of a map). The links that break one of them
+   * stay bright, with their ends; everything else is dimmed.
+   */
+  rules: string[];
 }
 
 /** Filters as the element applies them: without `arrows`, the arrow mode stays as it is. */
-type FilterChange = Omit<MapFilters, "arrows"> & { arrows?: ArrowMode | undefined };
+type FilterChange = Omit<MapFilters, "arrows" | "rules"> & {
+  arrows?: ArrowMode | undefined;
+  /** Without it, the rules in focus stay as they are. */
+  rules?: readonly string[] | undefined;
+};
 
 /**
  * A saved view: small, plain data that a page can keep in its URL.
@@ -189,6 +206,8 @@ export interface ViewState {
   tags?: string[];
   /** The conditions in focus: the links without one of them are dimmed. */
   conditions?: string[];
+  /** The rules in focus, by id: the links that break none of them are dimmed. */
+  rules?: string[];
   /** Which arrows are drawn, when it is not the map's own mode. */
   arrows?: ArrowMode;
   /** True while the scenario in focus is shown as a sequence, not on the map. */
@@ -232,6 +251,11 @@ interface Scene {
   tagTree: TagTree;
   /** The conditions of the map's links, in the order of first use. */
   conditions: ConditionInfo[];
+  /** The rules of the map that can be used, and the links that break them. */
+  rules: Rule[];
+  ruleReport: RuleReport;
+  /** For every link that breaks a rule (by its place in the map's list): those rules. */
+  brokenBy: Map<number, Rule[]>;
   /** The look of the arrows of link kinds that have a style. */
   linkStyles: Map<string, LinkStyle>;
   /** For every node that has running copies (`instanceOf`), the copies. */
@@ -690,6 +714,8 @@ ${sequenceCss('[part="sequence"] svg', {
 [part="panel"] li button:hover { background: var(--_hover); }
 [part="panel"] li button:focus-visible { outline: 2px solid var(--_focus); }
 [part="panel"] .note { color: var(--_text-muted); font-size: var(--text-small); }
+[part="panel"] .broken { margin-block: 2px; padding-inline-start: 6px; border-inline-start: 3px solid var(--_status-error); }
+[part="legend"] .chip.broken .count { color: var(--_status-error); font-weight: 600; }
 [part="controls"] button {
   all: unset; box-sizing: border-box; inline-size: 32px; block-size: 32px; display: grid; place-items: center;
   font: 16px/1 var(--_font); color: var(--_text); cursor: pointer;
@@ -706,6 +732,24 @@ ${sequenceCss('[part="sequence"] svg', {
  */
 const BaseElement: typeof HTMLElement =
   globalThis.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
+
+/** The rules of a map that can be used, what breaks them, and the rules per broken link. */
+function rulesOf(
+  map: CompiledMap,
+  index: MapIndex,
+): { rules: Rule[]; ruleReport: RuleReport; brokenBy: Map<number, Rule[]> } {
+  const { rules } = readRules(map.rules, (id) => index.ixById.has(id));
+  const ruleReport = checkRules(map.nodes, map.links ?? [], rules);
+  const brokenBy = new Map<number, Rule[]>();
+  rules.forEach((rule, position) => {
+    for (const linkIndex of ruleReport.broken[position]!) {
+      const list = brokenBy.get(linkIndex);
+      if (list) list.push(rule);
+      else brokenBy.set(linkIndex, [rule]);
+    }
+  });
+  return { rules, ruleReport, brokenBy };
+}
 
 /**
  * A zoomable map of nested cards.
@@ -804,6 +848,8 @@ export class PplotMapElement extends BaseElement {
   #tags = new Set<string>();
   /** The conditions in focus. */
   #conditions = new Set<string>();
+  /** The rules in focus, by id. Only rules that some link breaks can be in focus. */
+  #rules = new Set<string>();
   /** What the tags and the conditions in focus mark in the map. Null while none is in focus. */
   #tagMarks: { nodes: number[]; links: LinkMarks | null } | null = null;
   /** Which arrows are drawn. */
@@ -1450,6 +1496,7 @@ export class PplotMapElement extends BaseElement {
       tags: [...this.#tags].sort(),
       conditions: [...this.#conditions].sort(),
       arrows: this.#arrows,
+      rules: [...this.#rules].sort(),
     };
   }
 
@@ -1467,6 +1514,7 @@ export class PplotMapElement extends BaseElement {
       tags: Array.isArray(filters.tags) ? filters.tags : [...this.#tags],
       conditions: Array.isArray(filters.conditions) ? filters.conditions : [...this.#conditions],
       arrows: filters.arrows,
+      rules: Array.isArray(filters.rules) ? filters.rules : undefined,
     });
   }
 
@@ -1483,6 +1531,7 @@ export class PplotMapElement extends BaseElement {
       ...(this.#hiddenKinds.size > 0 ? { hiddenKinds: [...this.#hiddenKinds].sort() } : {}),
       ...(this.#tags.size > 0 ? { tags: [...this.#tags].sort() } : {}),
       ...(this.#conditions.size > 0 ? { conditions: [...this.#conditions].sort() } : {}),
+      ...(this.#rules.size > 0 ? { rules: [...this.#rules].sort() } : {}),
       ...(this.#arrows !== this.#scene.arrows ? { arrows: this.#arrows } : {}),
       ...(this.sequenceOpen ? { sequence: true } : {}),
       ...(this.outlineOpen ? { outline: true } : {}),
@@ -1633,6 +1682,7 @@ export class PplotMapElement extends BaseElement {
       groups: new Map(),
       tagTree,
       conditions: conditionsOf(result.map.links ?? []),
+      ...rulesOf(result.map, index),
       linkStyles: readLinkKinds(result.map.linkKinds).styles,
       crossing: crossingCounts(index, links),
       instances: instancesOf(index),
@@ -1891,14 +1941,16 @@ export class PplotMapElement extends BaseElement {
       state.hiddenKinds !== undefined ||
       state.tags !== undefined ||
       state.conditions !== undefined ||
+      state.rules !== undefined ||
       state.arrows !== undefined;
     if (hasFilters) {
       this.#applyFilters({
         hiddenKinds: Array.isArray(state.hiddenKinds) ? state.hiddenKinds : [...this.#hiddenKinds],
         tags: Array.isArray(state.tags) ? state.tags : [...this.#tags],
         conditions: Array.isArray(state.conditions) ? state.conditions : [...this.#conditions],
-        // A saved view without a mode has the map's own mode.
+        // A saved view without a mode has the map's own mode, and no rules in focus.
         arrows: state.arrows ?? this.#scene?.arrows,
+        rules: Array.isArray(state.rules) ? state.rules : [],
       });
     }
     if (typeof state.perspective === "string") {
@@ -2265,6 +2317,10 @@ export class PplotMapElement extends BaseElement {
       if (link.fromEnd !== undefined || link.toEnd !== undefined) {
         this.#add(panel, "div", `Ends: ${link.fromEnd ?? "–"} to ${link.toEnd ?? "–"}`, "kind");
       }
+      // A link that breaks a rule says so, with the words of the rule.
+      for (const rule of scene.brokenBy.get(scene.links.original[i]!) ?? []) {
+        this.#add(panel, "div", `Breaks the rule: ${ruleText(rule)}`, "broken");
+      }
       if (link.description) this.#add(panel, "p", link.description);
       if (link.async === true) this.#add(panel, "div", "The caller does not wait.", "kind");
       if (typeof link.returns === "string" && link.returns !== "") {
@@ -2429,21 +2485,38 @@ export class PplotMapElement extends BaseElement {
     this.#conditions = new Set(
       filters.conditions.filter((text) => typeof text === "string" && known.has(text)),
     );
+    // Only rules that the map has and that some link breaks can be in focus.
+    if (filters.rules !== undefined) {
+      const broken = new Set(
+        scene?.rules
+          .filter((_, position) => scene.ruleReport.broken[position]!.length > 0)
+          .map((rule) => rule.id),
+      );
+      this.#rules = new Set(filters.rules.filter((id) => broken.has(id)));
+    }
     this.#tagMarks = null;
-    if (scene && this.#map && (tags.size > 0 || this.#conditions.size > 0)) {
-      // Tags and conditions mark together: a link is marked by either, and so are its ends.
+    if (
+      scene &&
+      this.#map &&
+      (tags.size > 0 || this.#conditions.size > 0 || this.#rules.size > 0)
+    ) {
+      // Tags, conditions and rules mark together: a link is marked by any of them, and so
+      // are its ends.
       const source = this.#map.links ?? [];
       const byTags =
         tags.size > 0 ? marksOfTags(scene.index, this.#map, tags) : { nodes: [], links: null };
       const byConditions = marksOfConditions(scene.index, source, this.#conditions);
-      const flags = byTags.links || byConditions.links ? new Uint8Array(source.length) : null;
+      const byRules = marksOfRules(scene.index, source, scene.rules, scene.ruleReport, this.#rules);
+      const flags =
+        byTags.links || byConditions.links || byRules.links ? new Uint8Array(source.length) : null;
       if (flags) {
         for (let i = 0; i < flags.length; i++) {
-          flags[i] = (byTags.links?.[i] ?? 0) | (byConditions.links?.[i] ?? 0);
+          flags[i] =
+            (byTags.links?.[i] ?? 0) | (byConditions.links?.[i] ?? 0) | (byRules.links?.[i] ?? 0);
         }
       }
       this.#tagMarks = {
-        nodes: [...new Set([...byTags.nodes, ...byConditions.nodes])],
+        nodes: [...new Set([...byTags.nodes, ...byConditions.nodes, ...byRules.nodes])],
         links: flags && {
           flags,
           steps: Float64Array.from(source, (link) =>
@@ -2749,6 +2822,7 @@ export class PplotMapElement extends BaseElement {
       tags: perspective.tags,
       conditions: perspective.conditions,
       arrows: perspective.arrows ?? scene.arrows,
+      rules: perspective.rules,
     });
     if (perspective.sequence) this.#renderSequence();
     else this.hideSequence();
@@ -3330,6 +3404,46 @@ export class PplotMapElement extends BaseElement {
       this.#add(legend, "div", "Pick conditions to see the links that need them.", "note");
     }
 
+    // Rules: what the links must not do. Picking one keeps the links that break it bright.
+    if (scene.rules.length > 0) {
+      this.#add(legend, "h3", "Rules");
+      const chips = this.#add(legend, "div", "", "chips");
+      chips.setAttribute("role", "group");
+      chips.setAttribute("aria-label", "Rules");
+      scene.rules.forEach((rule, position) => {
+        const count = scene.ruleReport.broken[position]!.length;
+        const chosen = this.#rules.has(rule.id);
+        const button = this.#addChip(chips, rule.id, count, chosen, () => {
+          const next = new Set(this.#rules);
+          if (chosen) next.delete(rule.id);
+          else next.add(rule.id);
+          this.#filterByReader({
+            hiddenKinds: [...this.#hiddenKinds],
+            tags: [...this.#tags],
+            conditions: [...this.#conditions],
+            rules: [...next],
+          });
+        });
+        button.classList.add("tag", count > 0 ? "broken" : "holds");
+        const about = rule.description === "" ? "" : `${rule.description} `;
+        button.title =
+          count > 0 ? `${about}Broken by ${count} link(s).` : `${about}No link breaks it.`;
+        // A rule that holds has nothing to show.
+        button.disabled = count === 0;
+      });
+      const total = scene.rules.filter(
+        (_, position) => scene.ruleReport.broken[position]!.length > 0,
+      ).length;
+      this.#add(
+        legend,
+        "div",
+        total === 0
+          ? "No link breaks a rule."
+          : "Pick a rule to see the links that break it. The number counts those links.",
+        "note",
+      );
+    }
+
     // The key: which mark stands for which kind, for the kinds this map uses.
     const used = new Map<string, ResolvedKind>();
     scene.index.nodes.forEach((node, ix) => {
@@ -3344,9 +3458,14 @@ export class PplotMapElement extends BaseElement {
       mark.style.color = this.#theme.tones[kind.tone];
       row.append(kind.name);
     }
-    if (this.#hiddenKinds.size > 0 || this.#tags.size > 0 || this.#conditions.size > 0) {
+    if (
+      this.#hiddenKinds.size > 0 ||
+      this.#tags.size > 0 ||
+      this.#conditions.size > 0 ||
+      this.#rules.size > 0
+    ) {
       const reset = this.#addChip(legend, "Show everything", null, true, () => {
-        this.#filterByReader({ hiddenKinds: [], tags: [], conditions: [] });
+        this.#filterByReader({ hiddenKinds: [], tags: [], conditions: [], rules: [] });
       });
       reset.style.marginBlockStart = "8px";
     }
@@ -3965,6 +4084,7 @@ export class PplotMapElement extends BaseElement {
     this.#hiddenKindFlags = undefined;
     this.#tags = new Set();
     this.#conditions = new Set();
+    this.#rules = new Set();
     this.#tagMarks = null;
     this.#arrows = "all";
     this.#drawn = null;

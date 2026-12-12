@@ -15,8 +15,10 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve, sep } from "node:path";
 import {
   type CompiledMap,
+  checkRules,
   describeConfig,
   normalizeTag,
+  readRules,
   resolveConfig,
 } from "../../pplot/src/core/index";
 import { sequenceSvg } from "../../pplot/src/viewer/sequence-export";
@@ -112,7 +114,7 @@ function compileRoot(
   rootFile: string,
   flags: ReadonlyMap<string, string>,
   printError: (text: string) => void,
-): { map: CompiledMap; files: number } | number {
+): { map: CompiledMap; files: number; brokenRequired: number } | number {
   const rootPath = resolve(rootFile);
   const host = folderHost(dirname(rootPath));
   // Settings from a separate file. The file is read as it is given, not inside the map's folder.
@@ -138,7 +140,47 @@ function compileRoot(
     );
     return EXIT_MAP_ERRORS;
   }
-  return { map: result.map, files: result.files.length };
+  return { map: result.map, files: result.files.length, brokenRequired: result.brokenRequired };
+}
+
+/**
+ * Says that rules with `severity: error` are broken, and gives the exit code for it.
+ * Returns the exit code for success when none is broken.
+ */
+function requiredRulesCode(broken: number, printError: (text: string) => void): number {
+  if (broken === 0) return EXIT_OK;
+  printError(
+    `${broken} finding(s) break a rule with "severity: error". Open the map and choose the rule in the map key to see them.`,
+  );
+  return EXIT_MAP_ERRORS;
+}
+
+/** `pplot check`: checks the map and its rules, and writes nothing. */
+async function runCheck(
+  rootFile: string,
+  flags: ReadonlyMap<string, string>,
+  print: (text: string) => void,
+  printError: (text: string) => void,
+): Promise<number> {
+  // The layout is not needed for a check.
+  const compiled = compileRoot(rootFile, new Map([...flags, ["no-layout", ""]]), printError);
+  if (typeof compiled === "number") return compiled;
+  const { map } = compiled;
+  const ids = new Set(map.nodes.map((node) => node.id));
+  const { rules } = readRules(map.rules, (id) => ids.has(id));
+  const report = checkRules(map.nodes, map.links ?? [], rules);
+  let broken = 0;
+  rules.forEach((rule, position) => {
+    const count = report.broken[position]!.length;
+    if (count > 0) broken++;
+    const result = count === 0 ? "holds" : `broken by ${count} link(s)`;
+    print(`rule ${rule.id}${rule.required ? " (required)" : ""}: ${result}`);
+  });
+  print(
+    `Checked ${compiled.files} file(s): ${map.nodes.length} nodes, ${map.links?.length ?? 0} links, ` +
+      `${rules.length} rule(s), ${broken} broken.`,
+  );
+  return requiredRulesCode(compiled.brokenRequired, printError);
 }
 
 /** `pplot compile`: writes the map as JSON, as an HTML page, or both. */
@@ -167,7 +209,7 @@ async function runCompile(
       (out ? ` Wrote ${out}.` : "") +
       (html ? ` Wrote ${html}.` : ""),
   );
-  return EXIT_OK;
+  return requiredRulesCode(compiled.brokenRequired, printError);
 }
 
 /** The tags that mark numbered links: the scenarios a picture can be made of. */
@@ -236,6 +278,8 @@ type Runner = (
 const RUNNERS: Readonly<Record<string, Runner>> = {
   compile: (positional, flags, print, printError) =>
     runCompile(positional[0]!, flags, print, printError),
+  check: (positional, flags, print, printError) =>
+    runCheck(positional[0]!, flags, print, printError),
   sequence: (positional, flags, print, printError) =>
     runSequence(positional[0]!, flags, print, printError),
   schema: (positional, flags, print, printError) =>

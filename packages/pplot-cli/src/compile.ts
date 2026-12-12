@@ -39,6 +39,7 @@ import {
   isReachDirection,
   REACH_DIRECTIONS,
   type ReachDef,
+  type RuleDef,
 } from "../../pplot/src/core/index";
 import { sourceFieldNames } from "./schema";
 
@@ -69,6 +70,11 @@ export interface CompileResult {
   /** The compiled map, or null when there were errors. */
   map: CompiledMap | null;
   problems: SourceProblem[];
+  /**
+   * How many findings break a rule with `severity: error`. They are warnings in `problems`
+   * and the map is still compiled, so that the breaks can be seen; the command line fails.
+   */
+  brokenRequired: number;
   /** The source files that were read, in reading order. */
   files: string[];
 }
@@ -190,6 +196,7 @@ export function compileMap(
   let arrows: ArrowMode | undefined;
   /** The perspectives in the order they were written. */
   const perspectives: PerspectiveDef[] = [];
+  const rules: RuleDef[] = [];
   /** Declared tags by full id, in the order they were first declared. */
   const declaredTags = new Map<string, TagDef>();
   /** The `config` of the root file, as written. It is checked when the map is validated. */
@@ -460,6 +467,47 @@ export function compileMap(
    * Adds a perspective. In the source, link kinds are written as `hide` or `only`, and
    * `focus` is a node reference that follows the mount point of its file.
    */
+  /**
+   * Reads one rule. Its node references follow the mount point of the file, like the ends
+   * of a link. What the rule checks is read by the validation, which reports a rule that
+   * cannot be used.
+   */
+  function addRule(source: unknown, mount: string, file: string): void {
+    if (!isObject(source) || typeof source.id !== "string" || !ID_SEGMENT.test(source.id)) {
+      error(
+        file,
+        "bad-rule",
+        `A rule in ${file} needs an "id" of letters, digits, "_", "." and "-".`,
+      );
+      return;
+    }
+    const id = source.id;
+    warnUnknown(file, "rule", source, `The rule "${id}"`);
+    const ref = (value: unknown): unknown =>
+      typeof value === "string" ? resolveRef(value, mount) : value;
+    /** A selector with its node references resolved. Other values pass as they are. */
+    const selector = (written: unknown): unknown => {
+      if (!isObject(written)) return written;
+      warnUnknown(file, "selector", written, `A selector of the rule "${id}"`);
+      const copy: Record<string, unknown> = { ...written };
+      if (Array.isArray(copy.id)) copy.id = copy.id.map(ref);
+      else if (copy.id !== undefined) copy.id = ref(copy.id);
+      if (copy.not !== undefined) copy.not = selector(copy.not);
+      return copy;
+    };
+    const def: Record<string, unknown> = { ...source };
+    if (isObject(source.deny)) {
+      const deny: Record<string, unknown> = { ...source.deny };
+      if (deny.from !== undefined) deny.from = selector(deny.from);
+      if (deny.to !== undefined) deny.to = selector(deny.to);
+      def.deny = deny;
+    }
+    if (Array.isArray(source.layers)) def.layers = source.layers.map(selector);
+    if (source.cycles !== undefined) def.cycles = ref(source.cycles);
+    if (source.within !== undefined) def.within = ref(source.within);
+    rules.push(def as unknown as RuleDef);
+  }
+
   function addPerspective(source: unknown, mount: string, file: string): void {
     if (!isObject(source) || typeof source.id !== "string" || !ID_SEGMENT.test(source.id)) {
       error(
@@ -565,6 +613,17 @@ export function compileMap(
         file,
         "bad-field",
         `Field "when" of the perspective "${id}" must be a list of conditions. It is ignored.`,
+      );
+    }
+    // The rules in focus, by id.
+    if (Array.isArray(source.rules)) {
+      const chosen = source.rules.filter((entry) => typeof entry === "string" && entry !== "");
+      if (chosen.length > 0) def.rules = chosen as string[];
+    } else if (source.rules !== undefined && source.rules !== null) {
+      warning(
+        file,
+        "bad-field",
+        `Field "rules" of the perspective "${id}" must be a list of rule ids. It is ignored.`,
       );
     }
     if (source.sequence === true) def.sequence = true;
@@ -832,6 +891,12 @@ export function compileMap(
       error(path, "bad-file", `"perspectives" in ${path} must be a list.`);
     }
 
+    if (Array.isArray(document.rules)) {
+      for (const rule of document.rules) addRule(rule, mount, path);
+    } else if (document.rules !== undefined && document.rules !== null) {
+      error(path, "bad-file", `"rules" in ${path} must be a list.`);
+    }
+
     // Tags are one tree for the whole map: a file's mount point does not change their ids.
     // The links written as steps of a tag do follow the mount point, like all links.
     if (Array.isArray(document.tags)) {
@@ -872,7 +937,7 @@ export function compileMap(
   const root = resolvePath("", rootFile);
   if (root === null) {
     error(rootFile, "missing-file", `The root file ${rootFile} is not inside the map's folder.`);
-    return { map: null, problems, files };
+    return { map: null, problems, files, brokenRequired: 0 };
   }
   loadFile(root, "", null);
 
@@ -908,6 +973,7 @@ export function compileMap(
   if (Object.keys(linkKinds).length > 0) draft.linkKinds = linkKinds;
   if (declaredTags.size > 0) draft.tags = [...declaredTags.values()];
   if (perspectives.length > 0) draft.perspectives = perspectives;
+  if (rules.length > 0) draft.rules = rules;
   // Settings: the root file's, then those given from outside. Unusable values are reported
   // here and left out of the result.
   for (const [source, given] of [
@@ -928,13 +994,20 @@ export function compileMap(
   // The same validation that the viewer runs. It catches unknown link ends, unknown kinds
   // and links that cannot be drawn. Its findings are attached to the source file when known.
   const validation = validateMap(draft);
+  const requiredRules = new Set(
+    rules.filter((rule) => rule.severity === "error").map((rule) => rule.id),
+  );
+  let brokenRequired = 0;
   for (const problem of validation.problems) {
     // A duplicate or malformed id was already reported above, with the file name.
     if (problem.code === "duplicate-id" || problem.code === "bad-id") continue;
     problems.push({ ...problem, file: fileOf(problem, nodeFile, linkFile) });
+    if (problem.code === "rule-broken" && requiredRules.has(problem.ruleId ?? "")) {
+      brokenRequired++;
+    }
   }
   if (problems.some((p) => p.severity === "error") || !validation.ok) {
-    return { map: null, problems, files };
+    return { map: null, problems, files, brokenRequired: 0 };
   }
 
   // YAML allows a value to refer to itself. Such data cannot be written as JSON.
@@ -947,7 +1020,7 @@ export function compileMap(
       message:
         "The map contains data that refers to itself (a recursive YAML alias). It cannot be written as JSON.",
     });
-    return { map: null, problems, files };
+    return { map: null, problems, files, brokenRequired: 0 };
   }
 
   if (options.layout !== false) {
@@ -962,7 +1035,7 @@ export function compileMap(
       problems.push({ ...problem, file: fileOf(problem, nodeFile, linkFile) });
     draft.layout = layoutToJson(index, layout);
   }
-  return { map: draft, problems, files };
+  return { map: draft, problems, files, brokenRequired };
 }
 
 function fileOf(

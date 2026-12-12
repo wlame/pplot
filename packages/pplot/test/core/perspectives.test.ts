@@ -15,6 +15,7 @@ test("a perspective is read with its defaults", () => {
       description: "",
       tags: [],
       conditions: [],
+      rules: [],
       hiddenKinds: [],
       onlyKinds: null,
       focus: null,
@@ -157,4 +158,19 @@ test("the matrix of a node that does not exist is reported and left out", () => 
   expect(problems).toEqual([
     'The perspective "gone" shows the matrix of a node that does not exist. It is ignored.',
   ]);
+});
+
+test("a perspective can put rules in focus, by their ids", () => {
+  const { perspectives, problems } = readPerspectives(
+    [
+      { id: "breaks", rules: [" own-table ", "", "no-cycles"] },
+      { id: "odd", rules: "own-table" },
+    ],
+    hasNode,
+  );
+  expect(perspectives.map((perspective) => perspective.rules)).toEqual([
+    ["own-table", "no-cycles"],
+    [],
+  ]);
+  expect(problems).toEqual(['"rules" of the perspective "odd" must be a list. It is ignored.']);
 });

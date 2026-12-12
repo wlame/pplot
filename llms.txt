@@ -24,6 +24,7 @@ Inside the pplot repository, the same commands run through `just`:
 
 - `just pplot compile <root.yaml> --out=<map.json>`: compile; prints problems, exit code 1 on errors.
 - `just html <root.yaml> [<page.html>]`: one self-contained page, no server needed.
+- `just pplot check <root.yaml>`: check the files, the references and the rules of the map; writes nothing.
 - `just pplot sequence <root.yaml> --tag=<scenario> --out=<file.svg>`: a scenario as a sequence diagram.
 - `just pplot schema source|map`: print a schema. `just pplot config`: print every viewer setting.
 - `just pplot docs index|guide|recipes|method`: print a document of this version (the image carries them).

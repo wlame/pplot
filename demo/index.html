@@ -91,7 +91,7 @@
       // This page shows how a host keeps the view in the URL. The element never touches the
       // URL itself: it reports changes with events, and the page decides what to store.
       //
-      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&when=<condition>&seq=1&outline=1&paths=<node>&matrix=<node>&reach=<node>,<direction>,<depth>&path=<node>,<node>&p=<perspective>&theme=<theme>
+      //   ?map=<file>&at=<node>&view=<x>,<y>,<w>&sel=<node>&hide=<kind>,<kind>&tags=<tag>,<tag>&when=<condition>&rules=<rule>,<rule>&seq=1&outline=1&paths=<node>&matrix=<node>&reach=<node>,<direction>,<depth>&path=<node>,<node>&p=<perspective>&theme=<theme>
       //
       // Reload, Back and a pasted link all rebuild the same view.
 
@@ -165,6 +165,8 @@
                 tags: params.has("tags") ? params.get("tags").split(",") : [],
                 // A condition may contain commas, so each one is its own parameter.
                 conditions: params.getAll("when"),
+                // The rules in focus: the links that break them stay bright.
+                rules: params.has("rules") ? params.get("rules").split(",") : [],
                 // Which arrows are drawn. Without it, the map's own mode.
                 arrows: params.get("arrows") || undefined,
                 // True while a scenario is shown as a sequence.
@@ -208,6 +210,7 @@
           if (view.hiddenKinds && view.hiddenKinds.length > 0) params.set("hide", view.hiddenKinds.join(","));
           if (view.tags && view.tags.length > 0) params.set("tags", view.tags.join(","));
           for (const condition of view.conditions ?? []) params.append("when", condition);
+          if (view.rules && view.rules.length > 0) params.set("rules", view.rules.join(","));
           if (view.arrows) params.set("arrows", view.arrows);
           if (view.sequence) params.set("seq", "1");
           if (view.outline) params.set("outline", "1");

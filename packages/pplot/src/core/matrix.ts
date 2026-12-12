@@ -45,7 +45,7 @@ export interface MatrixModel {
  * among those that are free, the one with the earliest item comes first (Tarjan's
  * algorithm for the groups, then the order of use).
  */
-function groupsInOrderOfUse(size: number, leadsTo: (from: number, to: number) => boolean) {
+export function groupsInOrderOfUse(size: number, leadsTo: (from: number, to: number) => boolean) {
   const group = new Int32Array(size).fill(-1);
   const members: number[][] = [];
   // Tarjan: one depth-first walk; an item closes a group when nothing below it reaches higher.

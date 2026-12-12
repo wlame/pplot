@@ -65,6 +65,11 @@ The same demo is published as a static site on GitHub Pages
   pipeline). Click a process to see it alone, Shift-click to add another; `[` and `]` step
   through them and `A` changes the mode. The selected item always keeps its own arrows. A
   map can start with `arrows: processes`, so a busy system opens as its structure.
+- A map can carry rules: what its links must not do ("only the order service touches the
+  orders tables", "a layer uses only the layers below it", "no cycles between the
+  services"). The compiler reports every link that breaks a rule, `pplot check` fails in CI
+  when a rule with `severity: error` is broken, and the map key lists the rules: choose one
+  to see the links that break it.
 - A container whose children are linked with each other has a third picture, the matrix:
   the children as rows and columns, with the number of links in each square, in the order
   of use. A framed square is part of a cycle. Open it with "Show as a matrix" in the
@@ -561,7 +566,7 @@ nodes: [...], links: [...] }`. In that form every node carries its full `id` and
 | `up()`                                                               | Flies one level up.                                                                    |
 | `select(id)`                                                         | Selects a node, or nothing with `null`.                                                |
 | `getViewState()` / `setViewState(state)`                             | Saves and restores the view as small plain data.                                       |
-| `getFilters()` / `setFilters(filters)`                               | Reads and sets the filters: `{ hiddenKinds, tags, conditions, arrows }`.               |
+| `getFilters()` / `setFilters(filters)`                               | Reads and sets the filters: `{ hiddenKinds, tags, conditions, rules, arrows }`.        |
 | `showSequence()` / `hideSequence()`                                  | Shows the scenario in focus as a sequence diagram; goes back to the map.               |
 | `exportSequence()`                                                   | The sequence of the scenario in focus as SVG text, with its colours; null without one. |
 | `showPaths(id?)` / `hidePaths()`, `pathsOpen`, `exportPaths()`       | Shows the lanes of a container as paths; goes back; the picture as SVG text.           |
