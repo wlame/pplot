@@ -53,7 +53,8 @@ The same demo is published as a static site on GitHub Pages
 - Each arrow carries a pill with the kind and number of its links, for example "calls 3".
   On a large map only the 40 strongest arrows are drawn until you point at or select an
   item; a note at the bottom says so.
-- The search box at the top left finds items by name. Choosing a result selects the item and
+- The search box at the top left finds items by name, and by property with words such as
+  `kind:database`, `owner:payments`, `status:error`, `tag:team/orders` or `in:shop/api`. Choosing a result selects the item and
   flies to it. Press "/" on the map to jump into the search box.
 - The ☰ button opens the map key and filters. Link kinds are chips with counts: press one to
   hide that kind of arrow. Tags are shown as a tree: press any number of them to dim
@@ -74,6 +75,11 @@ The same demo is published as a static site on GitHub Pages
   the children as rows and columns, with the number of links in each square, in the order
   of use. A framed square is part of a cycle. Open it with "Show as a matrix" in the
   detail panel or with `X`; a click on a square goes to that arrow on the map.
+- The buttons beside the menu of perspectives, and the keys `,` and `.`, step through the
+  perspectives in their order. A caption shows the place ("3 of 7") and the description of
+  the one in use, so a map with good perspectives is its own guided tour.
+- The line of an arrow gets wider with the summed `weight` of its links, so a data-flow
+  map shows where most of the traffic goes.
 - Two questions need no preparation by the author. Select an item and press "Show what it
   reaches" (or `I`): the item, everything its links lead to and everything that leads to
   it stay bright, through any number of links, and a bar sets the direction and the

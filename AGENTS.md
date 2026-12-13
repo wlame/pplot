@@ -160,10 +160,17 @@ complete map in the docs against the source schema.
   `reach`. While the reader chooses the other end of a path (`#pathFrom`), the next chosen
   node goes to `#takePathEnd` and is not selected. `ViewState.reach` and a perspective's
   `reach` carry the question as a `ReachDef`.
+- **Search properties are a table.** `SEARCH_PROPERTIES` in `core/search.ts` maps a name
+  (`kind`, `tag`, `owner`, `status`, `in`, `lane`) to the test of one node. A word
+  `name:value` with a known name is a property; every other word is text. The search box,
+  the outline's filter and `find()` all go through `findNodes`.
 - **Perspectives are presets, not modes.** `core/perspectives.ts` reads the `perspectives`
   of a map into checked records. Using one sets the same state a reader can set by hand:
   the filters, the sequence, and the node the view starts on. The element only remembers
   its id (`perspective`), and forgets it when a filter is changed by hand.
+  `#stepPerspective` goes to the next or the previous one (keys `.` and `,`, and the two
+  buttons in the part `perspectives`); `#markPerspective` also fills the toolbar part
+  `caption` with the place and the description of the one in use.
 - **Colours are tokens.** `viewer/theme.ts` has one table (`THEME_TOKENS`): each token has a
   CSS custom property (`--pplot-accent`), a light and a dark default. `themeCss()` turns the
   table into the rules that feed the panels' stylesheet (as inner properties `--_accent`),

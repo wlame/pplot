@@ -47,7 +47,7 @@ import {
 } from "../core/keyboard";
 import { kindOf, resolveKinds, SYMBOL_SHAPES } from "../core/kinds";
 import { type LinkStyle, readLinkKinds } from "../core/link-kinds";
-import { findNodes } from "../core/search";
+import { findNodes, SEARCH_HELP } from "../core/search";
 import { type LayoutTable, resolveLayout } from "../core/layout/compute";
 import {
   buildLinks,
@@ -411,7 +411,24 @@ canvas.over-node { cursor: pointer; }
 }
 [part="search"] { position: relative; flex: 0 1 260px; min-inline-size: 140px; }
 [part="search"][hidden] { display: none; }
-[part="perspectives"] { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; }
+[part="perspectives"] { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; display: flex; align-items: center; gap: 4px; }
+[part="perspectives"] select { min-inline-size: 0; }
+[part="perspectives"] button {
+  all: unset; box-sizing: border-box; flex: none; padding: 5px 9px; border: 1px solid var(--_border);
+  border-radius: var(--_radius); background: var(--_surface); box-shadow: var(--_shadow); cursor: pointer;
+}
+[part="perspectives"] button:hover { background: var(--_hover); }
+[part="perspectives"] button:disabled { opacity: 0.45; cursor: default; }
+[part="perspectives"] button:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
+/* What the perspective in use shows: its place among the perspectives, and its description. */
+[part="caption"] {
+  flex: 0 1 auto; max-inline-size: min(100%, 560px); box-sizing: border-box; padding: 5px 10px; pointer-events: auto;
+  border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface);
+  box-shadow: var(--_shadow);
+}
+[part="caption"][hidden] { display: none; }
+[part="caption"] .place { color: var(--_text-muted); margin-inline-end: 6px; }
+:host([perspectives="none"]) [part="caption"] { display: none; }
 [part="perspectives"][hidden] { display: none; }
 :host([perspectives="none"]) [part="perspectives"] { display: none; }
 [part="perspectives"] select {
@@ -834,6 +851,10 @@ export class PplotMapElement extends BaseElement {
   /** The menu of perspectives. It is shown only for a map that has perspectives. */
   #perspectiveBox: HTMLElement;
   #perspectiveMenu: HTMLSelectElement;
+  /** The buttons that go to the perspective before and after the one in use. */
+  #perspectiveSteps: [HTMLButtonElement, HTMLButtonElement];
+  /** The description of the perspective in use, in the toolbar. */
+  #caption: HTMLElement;
   /** The id of the perspective in use, or null. */
   #perspective: string | null = null;
   /** The node the view starts on: the focus of the start perspective, or the whole map. */
@@ -1086,6 +1107,7 @@ export class PplotMapElement extends BaseElement {
     this.#searchInput.type = "search";
     this.#searchInput.placeholder = "Search items";
     this.#searchInput.setAttribute("aria-label", "Search items on the map");
+    this.#searchInput.title = SEARCH_HELP;
     this.#searchInput.autocomplete = "off";
     this.#searchResults = document.createElement("ul");
     this.#searchResults.hidden = true;
@@ -1099,7 +1121,27 @@ export class PplotMapElement extends BaseElement {
       "Perspective: a prepared way to look at the map",
     );
     this.#perspectiveMenu.addEventListener("change", () => this.#choosePerspective());
-    this.#perspectiveBox.append(this.#perspectiveMenu);
+    const stepButton = (text: string, label: string, direction: 1 | -1) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.setAttribute("aria-label", label);
+      button.title = `${label} (key ${direction > 0 ? "." : ","})`;
+      button.addEventListener("click", () => this.#stepPerspective(direction));
+      return button;
+    };
+    this.#perspectiveSteps = [
+      stepButton("‹", "Previous perspective", -1),
+      stepButton("›", "Next perspective", 1),
+    ];
+    this.#perspectiveBox.append(
+      this.#perspectiveSteps[0],
+      this.#perspectiveMenu,
+      this.#perspectiveSteps[1],
+    );
+    this.#caption = document.createElement("div");
+    this.#caption.setAttribute("part", "caption");
+    this.#caption.hidden = true;
     this.#processBar = new ProcessBar({
       setMode: (mode) => this.#setArrowsByReader(mode),
       choose: (tag, adding) => this.#chooseProcess(tag, adding),
@@ -1826,6 +1868,7 @@ export class PplotMapElement extends BaseElement {
       this.#processBar.element,
       this.#reachBar.element,
       this.#crumbs,
+      this.#caption,
     );
     toolbar.removeAttribute("class");
     toolbar.setAttribute("part", "toolbar");
@@ -2807,7 +2850,36 @@ export class PplotMapElement extends BaseElement {
   #markPerspective(id: string | null): void {
     this.#perspective = id;
     this.#perspectiveMenu.value = id ?? "";
-    this.#perspectiveMenu.title = this.#perspectiveById(id)?.description ?? "";
+    const perspectives = this.#scene?.perspectives ?? [];
+    const position = perspectives.findIndex((perspective) => perspective.id === id);
+    const description = perspectives[position]?.description ?? "";
+    this.#perspectiveMenu.title = description;
+    // The steps end at the first and the last perspective. From no perspective, both work.
+    this.#perspectiveSteps[0].disabled = position === 0;
+    this.#perspectiveSteps[1].disabled = position === perspectives.length - 1;
+    // The caption says where the reader is among the perspectives, and what this one shows.
+    this.#caption.replaceChildren();
+    this.#caption.hidden = position < 0 || description === "";
+    if (!this.#caption.hidden) {
+      this.#add(this.#caption, "span", `${position + 1} of ${perspectives.length}`, "place");
+      this.#caption.append(description);
+    }
+  }
+
+  /**
+   * The reader goes to the next or the previous perspective: with the buttons beside the
+   * menu, or the keys "." and ",". From no perspective, the next one is the first and the
+   * previous one is the last. At either end nothing happens.
+   */
+  #stepPerspective(direction: 1 | -1): void {
+    const perspectives = this.#scene?.perspectives ?? [];
+    if (perspectives.length === 0) return;
+    const current = perspectives.findIndex((perspective) => perspective.id === this.#perspective);
+    const start = current >= 0 ? current : direction > 0 ? -1 : perspectives.length;
+    const next = perspectives[start + direction];
+    if (!next) return;
+    this.#perspectiveMenu.value = next.id;
+    this.#choosePerspective();
   }
 
   /**
@@ -3572,6 +3644,7 @@ export class PplotMapElement extends BaseElement {
         "matrix",
         "help",
         "perspective",
+        "perspective-step",
         "perspectives",
       ];
       if (this.#covered && !allowed.includes(action.kind)) return;
@@ -3634,6 +3707,8 @@ export class PplotMapElement extends BaseElement {
       if (!perspective) return;
       this.#perspectiveMenu.value = perspective.id;
       this.#choosePerspective();
+    } else if (action.kind === "perspective-step") {
+      this.#stepPerspective(action.direction);
     } else if (action.kind === "sequence") {
       if (this.sequenceOpen) this.#closeSequenceByReader();
       else if (this.#renderSequence()) this.#viewChangedByReader();

@@ -222,6 +222,10 @@ Rules:
 - **Search finds a node by its label and its id**, not by its summary or tags. Put the
   words a reader will type into the label (or keep them in the id): a class known as
   "OrderService" must not be labelled only "Service".
+  A word `name:value` in the search text narrows the search by a property: `kind:`, `tag:`
+  (a tag also stands for the tags below it), `owner:`, `status:`, `in:` (the items inside a
+  node, by its id) and `lane:`. Every property must hold, and the other words are looked
+  for in the names: `order kind:service`, `status:error in:shop`.
 - Text is shown as plain text. Markup is not interpreted.
 
 ### Copies of a node: where things run
@@ -393,6 +397,11 @@ Rules:
   container whose children are linked this way, the children are placed as a flow that
   follows the arrows (section 8). So links between classes also arrange their services.
   `weight` makes a link count more, both for the layout and for the merged arrow.
+  The line of an arrow gets wider with the summed weight of its links: 0.6 pixels for every
+  doubling, up to 4 pixels (`arrows.widthStep`, `arrows.maxWidth`). A link without a
+  `weight` weighs 1, so a merged arrow grows with the number of its links. On a data-flow
+  map, write the volume as the weight (requests per second, rows per day) in one unit for
+  the whole map, and raise `arrows.maxWidth` when the volumes differ by more than 30 times.
 
 ### The look of arrows
 
@@ -825,6 +834,10 @@ perspectives:
 - With both `only` and `hide`, `only` is used and the compiler warns. A `focus` on a node
   that does not exist is a warning, and the view starts on the whole map.
 - A perspective changes only what is shown. It cannot change the tree or the layout.
+- The reader steps through the perspectives in their written order with the buttons beside
+  the menu, or the keys `,` and `.`. While a perspective is in use, a caption in the
+  toolbar shows its place ("3 of 7") and its `description`. Written in a good order, the
+  perspectives are a guided tour of the map.
 - After choosing a perspective, the reader is free: any filter change by hand ends it.
 
 Rules:
@@ -1072,6 +1085,10 @@ arrows:
   dimmedOpacity: 0.12
   # Opacity of the part of an arrow behind a card, as a share of the arrow's own; 0 hides it. Range 0 to 1.
   hiddenOpacity: 0.8
+  # The widest line of an arrow (px). Range 1 to 16.
+  maxWidth: 4
+  # Extra line width each time the summed weight of an arrow's links doubles (px); 0 draws all arrows alike. Range 0 to 4.
+  widthStep: 0.6
   # Corner radius of right-angle arrows (px). Range 0 to 40.
   cornerRadius: 8
   # Distance between arrow ends on one side of a card (px). Range 2 to 40.
@@ -1213,6 +1230,7 @@ Keys work after a click on the map or after the Tab key. "?" shows the list on t
 | `O`              | Open or close the outline of the whole map                       |
 | `P`              | Go to the menu of perspectives                                   |
 | `1` to `9`       | Switch to that perspective                                       |
+| `,` `.`          | Switch to the previous or the next perspective                   |
 | `S`              | Show the scenario as a sequence, or go back                      |
 | `L`              | Show the lanes of a container as paths, or go back               |
 | `X`              | Show the links inside a container as a matrix, or go back        |

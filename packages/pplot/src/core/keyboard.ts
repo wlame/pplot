@@ -31,6 +31,8 @@ export type HotkeyAction =
   | { kind: "perspectives" }
   /** Switch to the perspective at this place in the menu, counted from 1. */
   | { kind: "perspective"; number: number }
+  /** Switch to the perspective after (1) or before (-1) the one in use. */
+  | { kind: "perspective-step"; direction: 1 | -1 }
   | { kind: "sequence" }
   /** Show the lanes of a container as paths, or go back to the map. */
   | { kind: "paths" }
@@ -88,6 +90,8 @@ export const HOTKEYS: readonly HotkeyRule[] = [
   ),
   { keys: ["s"], action: { kind: "sequence" } },
   { keys: ["l"], action: { kind: "paths" } },
+  { keys: [".", ">"], action: { kind: "perspective-step", direction: 1 } },
+  { keys: [",", "<"], action: { kind: "perspective-step", direction: -1 } },
   { keys: ["x"], action: { kind: "matrix" } },
   { keys: ["i"], action: { kind: "reach" } },
   { keys: ["t"], action: { kind: "path-to" } },
@@ -114,6 +118,7 @@ export const KEY_HELP: readonly KeyHelp[] = [
   { keys: "1 to 9", does: "Switch to that perspective" },
   { keys: "S", does: "Show the scenario as a sequence, or go back" },
   { keys: "L", does: "Show the lanes of a container as paths, or go back" },
+  { keys: ",  .", does: "Switch to the previous or the next perspective" },
   { keys: "X", does: "Show the links inside a container as a matrix, or go back" },
   { keys: "I", does: "Show what the item leads to and what leads to it, or go back" },
   { keys: "T", does: "Find a path from the item: then choose the item at the other end" },

@@ -810,7 +810,11 @@ export function drawLinks(
     const b = group.to;
     const base = emphasis ? (related ? 1 : arrows.dimmedOpacity) : arrows.quietOpacity;
     const color = related ? theme.accent : theme.link;
-    const lineWidth = Math.min(4, 1 + Math.log2(group.count) * 0.6) + (hovered ? 1 : 0);
+    // The width follows the summed weight of the links behind the arrow. A link without a
+    // written weight weighs 1, so an arrow of plain links grows with their number.
+    const lineWidth =
+      Math.min(arrows.maxWidth, 1 + Math.log2(Math.max(1, group.weight)) * arrows.widthStep) +
+      (hovered ? 1 : 0);
     const last = points.length - 2;
 
     // The look of its kind; a merged arrow of mixed kinds has the plain look.

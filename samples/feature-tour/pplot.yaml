@@ -22,6 +22,12 @@ perspectives:
     label: 2. Arrows
     description: Looks, labels at the ends, loops, merged arrows, and the way around a card.
     focus: arrows
+  - id: weights
+    label: 2. Arrows by weight
+    description: >-
+      The line of an arrow is as wide as the summed weight of its links. Here the weights
+      are requests per second.
+    focus: arrows/weights
   - id: layouts
     label: 3. Layouts
     description: Grid, flow, lanes and trees.
@@ -307,6 +313,14 @@ nodes:
           - { id: first, kind: service }
           - { id: between, kind: service, summary: In the way. }
           - { id: last, kind: service }
+      - id: weights
+        label: Width by weight
+        summary: The weight of a link is its volume. A heavier arrow has a wider line.
+        children:
+          - { id: gateway, kind: service }
+          - { id: search, kind: service }
+          - { id: orders, kind: service }
+          - { id: reports, kind: service }
 
   # ---- 3. Layouts -------------------------------------------------------------------
   - id: layouts
@@ -456,6 +470,9 @@ links:
   - { from: arrows/merged/left/b, to: arrows/merged/right/x, kind: calls }
   - { from: arrows/merged/left/c, to: arrows/merged/right/y, kind: calls }
   - { from: arrows/around/first, to: arrows/around/last, kind: calls }
+  - { from: arrows/weights/gateway, to: arrows/weights/search, label: 30 per second, weight: 30 }
+  - { from: arrows/weights/gateway, to: arrows/weights/orders, label: 6 per second, weight: 6 }
+  - { from: arrows/weights/gateway, to: arrows/weights/reports, label: 1 per second, weight: 1 }
   # 3. Layouts
   - { from: layouts/flow/source, to: layouts/flow/parse }
   - { from: layouts/flow/parse, to: layouts/flow/check }

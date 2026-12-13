@@ -293,3 +293,18 @@ test("hidden parts are drawn dashed and fainter than the arrow, and not at all w
   drawHiddenParts(off, [part], LIGHT_THEME, { ...DEFAULT_CONFIG.arrows, hiddenOpacity: 0 });
   expect(off.calls).toEqual([]);
 });
+
+test("the line of an arrow gets wider with the weight of its links, up to the widest", () => {
+  /** The line width of one arrow of the given weight, read from its part behind a card. */
+  const widthOf = (weight: number, settings: Partial<typeof DEFAULT_CONFIG.arrows> = {}) =>
+    drawPairs(BLOCKED, [weight], { settings: { maxDetours: 0, ...settings } }).hidden[0]!.lineWidth;
+  expect(widthOf(1)).toBe(1);
+  // 0.6 pixels for every doubling.
+  expect(widthOf(2)).toBeCloseTo(1.6, 9);
+  expect(widthOf(8)).toBeCloseTo(2.8, 9);
+  expect(widthOf(1000)).toBe(4);
+  // A weight below 1 is as thin as 1.
+  expect(widthOf(0.25)).toBe(1);
+  expect(widthOf(1000, { maxWidth: 8 })).toBeCloseTo(6.98, 2);
+  expect(widthOf(64, { widthStep: 0 })).toBe(1);
+});

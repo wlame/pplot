@@ -270,6 +270,20 @@
               "default": 0.8,
               "description": "Opacity of the part of an arrow behind a card, as a share of the arrow's own; 0 hides it."
             },
+            "maxWidth": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 16,
+              "default": 4,
+              "description": "The widest line of an arrow (px)."
+            },
+            "widthStep": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4,
+              "default": 0.6,
+              "description": "Extra line width each time the summed weight of an arrow's links doubles (px); 0 draws all arrows alike."
+            },
             "cornerRadius": {
               "type": "number",
               "minimum": 0,

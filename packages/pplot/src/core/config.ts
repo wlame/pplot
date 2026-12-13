@@ -63,6 +63,10 @@ export interface ArrowConfig {
   dimmedOpacity: number;
   /** Opacity of the part of an arrow that a card covers, as a share of the arrow's own. */
   hiddenOpacity: number;
+  /** The widest line of an arrow, in pixels. */
+  maxWidth: number;
+  /** How many pixels wider an arrow gets each time the weight of its links doubles. */
+  widthStep: number;
   /** Radius of the rounded corners of a right-angle arrow, in pixels. */
   cornerRadius: number;
   /** Distance between two arrow ends on the same side of a card, in pixels. */
@@ -201,6 +205,13 @@ export const CONFIG_RULES: ConfigRules = {
       0,
       1,
       "Opacity of the part of an arrow behind a card, as a share of the arrow's own; 0 hides it.",
+    ),
+    maxWidth: rule(4, 1, 16, "The widest line of an arrow (px)."),
+    widthStep: rule(
+      0.6,
+      0,
+      4,
+      "Extra line width each time the summed weight of an arrow's links doubles (px); 0 draws all arrows alike.",
     ),
     cornerRadius: rule(8, 0, 40, "Corner radius of right-angle arrows (px)."),
     portSpacing: rule(9, 2, 40, "Distance between arrow ends on one side of a card (px)."),

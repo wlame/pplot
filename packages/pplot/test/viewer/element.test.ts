@@ -2774,6 +2774,7 @@ test("the controls share one layer: the toolbar holds search, perspectives and b
     "processes",
     "reach",
     "breadcrumbs",
+    "caption",
   ]);
   const layer = toolbar.parentElement!;
   for (const part of ["panel", "legend", "help", "minimap", "controls"]) {
@@ -3489,4 +3490,64 @@ test("a perspective puts rules in focus, and one without rules clears them", asy
   el.setFilters({ rules: ["no-reads"] });
   el.data = rulesMap();
   expect(el.getFilters().rules).toEqual([]);
+});
+
+// ---- Steps through the perspectives -----------------------------------------------
+
+const captionOf = (el: PplotMapElement) =>
+  el.shadowRoot!.querySelector<HTMLElement>("[part=caption]")!;
+const stepButtons = (el: PplotMapElement) => [
+  ...menuBoxOf(el).querySelectorAll<HTMLButtonElement>("button"),
+];
+
+test("the keys . and , and the buttons beside the menu step through the perspectives", async () => {
+  const el = await ready(perspectiveMap());
+  const ids = el.perspectives.map((perspective) => perspective.id);
+  const changes = listen("perspective-change");
+  const [previous, next] = stepButtons(el);
+  expect(captionOf(el).hidden).toBe(true);
+  // From no perspective, the next one is the first.
+  hotkey(el, ".");
+  expect(el.perspective).toBe(ids[0]!);
+  expect(previous!.disabled).toBe(true);
+  expect(next!.disabled).toBe(false);
+  next!.click();
+  expect(el.perspective).toBe(ids[1]!);
+  expect(changes.at(-1)!.detail.perspective).toBe(ids[1]!);
+  hotkey(el, ",");
+  expect(el.perspective).toBe(ids[0]!);
+  // At the first one, a step back does nothing.
+  hotkey(el, ",");
+  expect(el.perspective).toBe(ids[0]!);
+  // To the last one: the step forward ends there.
+  for (let i = 0; i < ids.length + 2; i++) hotkey(el, ".");
+  expect(el.perspective).toBe(ids.at(-1)!);
+  expect(next!.disabled).toBe(true);
+  // From no perspective, the previous one is the last.
+  choose(el, "");
+  expect(el.perspective).toBeNull();
+  expect(next!.disabled).toBe(false);
+  previous!.click();
+  expect(el.perspective).toBe(ids.at(-1)!);
+});
+
+test("the caption says the place of the perspective and what it shows", async () => {
+  const map = perspectiveMap();
+  map.perspectives = [
+    { id: "one", label: "One", description: "The <b>first</b> view." },
+    { id: "two", label: "Two" },
+  ];
+  const el = await ready(map);
+  hotkey(el, ".");
+  expect(captionOf(el).hidden).toBe(false);
+  expect(captionOf(el).textContent).toBe("1 of 2The <b>first</b> view.");
+  // A description from the map is text, never markup.
+  expect(captionOf(el).querySelector("b")).toBeNull();
+  // A perspective without a description has no caption.
+  hotkey(el, ".");
+  expect(captionOf(el).hidden).toBe(true);
+  // A filter set by hand ends the perspective, and its caption.
+  hotkey(el, ",");
+  el.setFilters({ tags: [] });
+  expect(captionOf(el).hidden).toBe(true);
 });
